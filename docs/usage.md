@@ -119,4 +119,4 @@ An alert that you do not stop goes on the missed list.
 | `dav_sync` | sync with the CalDAV server |
 
 ---
-[Home](index.md) · [How the skill reads times →](times.md)
+[Home](index.md) · [Alerts for other skills →](bus-api.md)
