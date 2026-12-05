@@ -1595,7 +1595,7 @@ class AlertSkill(ConversationalSkill):
             raise ValueError("expiration is in the past")
         repeat_days = {Weekdays(int(d)) for d in data.get("repeat_days") or []} or None
         pre = data.get("prenotification")
-        return Alert.create(
+        alert = Alert.create(
             expiration=expiration,
             alert_name=name or get_default_alert_name(expiration, alert_type, tz, lang=lang),
             alert_type=alert_type,
@@ -1605,6 +1605,9 @@ class AlertSkill(ConversationalSkill):
             until=when("until"),
             prenotification=-abs(int(pre)) if pre else None,
             message_context=message.context, lang=lang, timezone=tz)
+        if alert.expiration is None:
+            raise ValueError("expiration is in the past")
+        return alert
 
     def _event_cancel_alert(self, message):
         """
