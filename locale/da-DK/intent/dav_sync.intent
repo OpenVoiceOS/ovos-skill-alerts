@@ -6,3 +6,14 @@ synkroniser alle mine {davkind}
 synkroniser {davkind} og {davkind2}
 afstem min kalender med onlineserveren
 hent nyhederne i min kalender fra internettet
+(synkroniser|opdater|hent) {davkind}
+(synkroniser|opdater|hent) {davkind} nu
+(synkroniser|opdater|hent) min {davkind}
+(synkroniser|opdater|hent) mine {davkind}
+(synkroniser|opdater|hent) min {davkind} nu
+kan du (synkronisere|opdatere) min {davkind}
+vil du synkronisere {davkind}
+synkroniser min {davkind} og {davkind2}
+synkroniser venligst min {davkind}
+hent min kalender fra (serveren|skyen)
+hold min kalender synkroniseret på tværs af mine enheder
