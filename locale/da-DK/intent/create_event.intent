@@ -2,3 +2,16 @@
 ny (begivenhed|aftale) [{event}]
 skriv en lægeaftale ind i min kalender
 føj et arbejdsmøde til kalenderen på torsdag
+(opret|lav|tilføj|planlæg) en (begivenhed|aftale) for {event}
+ny aftale for {event}
+jeg har en (ny|) aftale om {event}
+jeg har en [arbejds] (begivenhed|aftale) [{event}]
+kan du oprette en begivenhed for {event}
+kan du planlægge en aftale for {event}
+kan du lave en aftale
+jeg skal have lavet en aftale om {event}
+jeg vil tilføje en aftale om {event}
+sæt en aftale i min kalender om {event}
+skriv {event} ind i min kalender
+tilføj {event} til min kalender
+book en aftale om {event}
