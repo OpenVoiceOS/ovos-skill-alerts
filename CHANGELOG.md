@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.4a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.13.4a2) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.13.4a1...0.13.4a2)
+
+**Merged pull requests:**
+
+- test: Occitan ordinals come from numtag; fallback test uses Aragonese [\#511](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/511) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- feat: create and cancel alerts over the bus, for other skills [\#508](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/508) ([andlo](https://github.com/andlo))
+
 ## [0.13.4a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.13.4a1) (2026-12-03)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.13.3a4...0.13.4a1)
