@@ -112,3 +112,38 @@ def test_what_can_not_be_made_is_answered_not_raised(skill, data):
     r = ask(skill, "ovos.alerts.create", data)
     assert r["ok"] is False and r["error"]
     assert pending(skill) == []
+
+
+def test_a_past_time_is_refused(skill):
+    past = ask(skill, "ovos.alerts.create", {"alert_type": "alarm", "expiration": "2000-01-01T00:00"})
+    assert past["ok"] is False and past["error"] == "expiration is in the past"
+    timer = ask(skill, "ovos.alerts.create", {"alert_type": "timer", "duration": -60})
+    assert timer["ok"] is False and timer["error"] == "expiration is in the past"
+    assert pending(skill) == []
+
+
+def test_a_repeating_alarm_with_a_past_anchor_is_kept(skill):
+    daily = ask(skill, "ovos.alerts.create", {"alert_type": "alarm", "expiration": "2000-01-01T07:00",
+                                              "repeat_days": [0, 1, 2, 3, 4, 5, 6]})
+    assert daily["ok"] is True
+    assert len(pending(skill)) == 1
+
+
+def test_an_alert_whose_until_has_passed_is_refused(skill):
+    ended = ask(skill, "ovos.alerts.create", {"alert_type": "alarm", "expiration": "2000-01-01T07:00",
+                                              "until": "2000-02-01T07:00", "repeat_days": [0, 1, 2, 3, 4, 5, 6]})
+    assert ended["ok"] is False and ended["error"] == "expiration is in the past"
+    assert pending(skill) == []
+
+
+def test_an_unhashable_ident_is_answered_not_raised(skill):
+    cancelled = ask(skill, "ovos.alerts.cancel", {"ident": ["x"]})
+    assert cancelled["ok"] is False and cancelled["error"] == "ident must be a string"
+
+
+def test_cancelling_a_list_cancels_its_items(skill):
+    listed = ask(skill, "ovos.alerts.create", {"alert_type": "todo", "name": "Indkøb"})["ident"]
+    ask(skill, "ovos.alerts.create", {"alert_type": "todo", "name": "mælk", "list": listed})
+    ask(skill, "ovos.alerts.create", {"alert_type": "todo", "name": "brød", "list": listed})
+    assert ask(skill, "ovos.alerts.cancel", {"ident": listed}) == {"ok": True, "ident": listed}
+    assert pending(skill) == []

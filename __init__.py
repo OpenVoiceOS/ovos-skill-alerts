@@ -1590,9 +1590,12 @@ class AlertSkill(ConversationalSkill):
             expiration = datetime.now(tz) + timedelta(seconds=float(data["duration"]))
         if expiration is None:
             raise ValueError("expiration (or duration, for a timer) is needed")
+        repeats = data.get("repeat_days") or data.get("repeat_frequency") or data.get("until")
+        if expiration <= datetime.now(tz) and not repeats:
+            raise ValueError("expiration is in the past")
         repeat_days = {Weekdays(int(d)) for d in data.get("repeat_days") or []} or None
         pre = data.get("prenotification")
-        return Alert.create(
+        alert = Alert.create(
             expiration=expiration,
             alert_name=name or get_default_alert_name(expiration, alert_type, tz, lang=lang),
             alert_type=alert_type,
@@ -1602,6 +1605,9 @@ class AlertSkill(ConversationalSkill):
             until=when("until"),
             prenotification=-abs(int(pre)) if pre else None,
             message_context=message.context, lang=lang, timezone=tz)
+        if alert.expiration is None:
+            raise ValueError("expiration is in the past")
+        return alert
 
     def _event_cancel_alert(self, message):
         """
@@ -1611,14 +1617,18 @@ class AlertSkill(ConversationalSkill):
         is removed, as when cancelled by voice. Nothing is spoken.
         """
         ident = (message.data or {}).get("ident")
-        status = self.alert_manager.get_alert_status(ident) if ident else None
-        if status in (None, AlertState.REMOVED):
+        if not isinstance(ident, str):
+            self.bus.emit(message.response({"ok": False, "error": "ident must be a string"}))
+            return
+        if self.alert_manager.get_alert_status(ident) == AlertState.REMOVED:
             self.bus.emit(message.response({"ok": False, "error": "not found"}))
             return
         alert = self.alert_manager.get_alert(ident)
         if alert.alert_type == AlertType.TODO and alert.related_to:
             self.alert_manager.mark_todo_complete(alert)
         else:
+            for child in self.alert_manager.get_children(ident):
+                self.alert_manager.mark_todo_complete(child)
             self._dismiss_alert(ident, drop_dav=True)
         self.bus.emit(message.response({"ok": True, "ident": ident}))
 
