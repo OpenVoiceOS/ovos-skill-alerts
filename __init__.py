@@ -235,6 +235,9 @@ class AlertSkill(ConversationalSkill):
             self.add_event("mycroft.ready", self.on_ready, once=True)
 
         self.add_event("ovos.alerts.get_alerts", self._event_get_alerts)
+        # what other skills may ask of alerts, quietly: the asker speaks
+        self.add_event("ovos.alerts.create", self._event_create_alert)
+        self.add_event("ovos.alerts.cancel", self._event_cancel_alert)
         self.add_event("ovos.alerts.dismiss_notification",
                        self._gui_dismiss_notification)
         self.add_event("ovos.gui.show.active.timers", self._on_display_gui)
@@ -1516,6 +1519,108 @@ class AlertSkill(ConversationalSkill):
 
         data = {alert.ident: alert.serialize for alert in matched}
         self.bus.emit(message.response(data))
+
+    def _event_create_alert(self, message):
+        """
+        Create an alert for another skill: ``ovos.alerts.create``, answered on
+        ``ovos.alerts.create.response`` with ``{ok, ident, alert}`` or
+        ``{ok: false, error}``. Nothing is spoken - the asking skill speaks.
+
+        Data: ``alert_type`` (alarm, timer, reminder, event, todo), ``name``,
+        ``expiration`` (ISO 8601; without an offset, the session's time zone),
+        ``duration`` (seconds, for a timer instead of ``expiration``),
+        ``until`` (ISO: an event's end, or the last repeat), ``repeat_days``
+        (weekdays, 0 = Monday), ``repeat_frequency`` (seconds),
+        ``prenotification`` (seconds before), ``lang``. A todo without a time
+        is a list; with ``list`` (the list's ident or name) it is an item on
+        that list.
+        """
+        data = message.data or {}
+        try:
+            alert = self._alert_from_data(data, message)
+        except (KeyError, ValueError, TypeError) as e:
+            self.bus.emit(message.response({"ok": False, "error": str(e)}))
+            return
+        ident = self.alert_manager.add_alert(alert)
+        if alert.expiration:
+            self._update_homescreen(alert)
+        self.bus.emit(message.response({"ok": True, "ident": ident,
+                                        "alert": alert.serialize}))
+
+    def _alert_from_data(self, data: dict, message) -> Alert:
+        from ovos_skill_alerts.util import Weekdays
+        from ovos_skill_alerts.util.parse_utils import get_default_alert_name
+        kind = str(data.get("alert_type", "")).upper()
+        if kind not in ("ALARM", "TIMER", "REMINDER", "EVENT", "TODO"):
+            raise ValueError("alert_type: alarm, timer, reminder, event or todo")
+        alert_type = AlertType[kind]
+        lang = data.get("lang") or self.lang
+        tz = get_session_tz(message)
+        name = str(data.get("name") or "").strip()
+
+        def when(key):
+            if not data.get(key):
+                return None
+            t = datetime.fromisoformat(str(data[key]))
+            return t if t.tzinfo else t.replace(tzinfo=tz)
+
+        if alert_type == AlertType.TODO:
+            if not name:
+                raise ValueError("a todo needs a name")
+            listed = data.get("list")
+            if not listed:
+                if any(not a.related_to and a.alert_name.lower() == name.lower()
+                       for a in self._get_alerts_list(AlertType.TODO)):
+                    raise ValueError(f"a list called {name!r} exists")
+                return Alert.create(alert_name=name, alert_type=AlertType.TODO,
+                                    dav_type=DAVType.VTODO, lang=lang)
+            # a list is a todo that is no list's item (an empty one has no children yet)
+            lists = [a for a in self._get_alerts_list(AlertType.TODO)
+                     if not a.related_to
+                     and (a.ident == listed or a.alert_name.lower() == str(listed).lower())]
+            if not lists:
+                raise ValueError(f"no list {listed!r}")
+            parent = lists[0]
+            return Alert.create(alert_name=name, alert_type=AlertType.TODO,
+                                dav_calendar=parent.calendar, dav_service=parent.service,
+                                context=dict(related_to=parent.ident), lang=lang)
+
+        expiration = when("expiration")
+        if alert_type == AlertType.TIMER and data.get("duration") is not None:
+            expiration = datetime.now(tz) + timedelta(seconds=float(data["duration"]))
+        if expiration is None:
+            raise ValueError("expiration (or duration, for a timer) is needed")
+        repeat_days = {Weekdays(int(d)) for d in data.get("repeat_days") or []} or None
+        pre = data.get("prenotification")
+        return Alert.create(
+            expiration=expiration,
+            alert_name=name or get_default_alert_name(expiration, alert_type, tz, lang=lang),
+            alert_type=alert_type,
+            dav_type=DAVType.VTODO if alert_type == AlertType.REMINDER else DAVType.VEVENT,
+            repeat_days=repeat_days,
+            repeat_frequency=int(data["repeat_frequency"]) if data.get("repeat_frequency") else None,
+            until=when("until"),
+            prenotification=-abs(int(pre)) if pre else None,
+            message_context=message.context, lang=lang, timezone=tz)
+
+    def _event_cancel_alert(self, message):
+        """
+        Cancel an alert for another skill: ``ovos.alerts.cancel`` with
+        ``{ident}``, answered on ``ovos.alerts.cancel.response`` ``{ok}``. An
+        item on a list is marked done (on a CalDAV server too); anything else
+        is removed, as when cancelled by voice. Nothing is spoken.
+        """
+        ident = (message.data or {}).get("ident")
+        status = self.alert_manager.get_alert_status(ident) if ident else None
+        if status in (None, AlertState.REMOVED):
+            self.bus.emit(message.response({"ok": False, "error": "not found"}))
+            return
+        alert = self.alert_manager.get_alert(ident)
+        if alert.alert_type == AlertType.TODO and alert.related_to:
+            self.alert_manager.mark_todo_complete(alert)
+        else:
+            self._dismiss_alert(ident, drop_dav=True)
+        self.bus.emit(message.response({"ok": True, "ident": ident}))
 
     def _get_alerts_list(self,
                          alert_type: AlertType,

@@ -26,6 +26,7 @@ Your alarm is set for eight a.m., in <time until the alert>.
 | Page | What you get there |
 | :--- | :--- |
 | [Alert types and phrases](usage.md) | what each alert type does, and the phrases that create, query, change and cancel it |
+| [Alerts for other skills](bus-api.md) | the bus messages other skills use to read, create and cancel alerts and list items |
 | [How the skill reads times](times.md) | how chronologia reads a time or a length, and why a bare time goes to its next occurrence |
 | [How the skill speaks numbers](numbers.md) | how numtag spells counts and ordinals in the gender of the noun, and the fallback languages |
 | [Settings and CalDAV sync](settings.md) | every setting with its default, and how to connect a CalDAV server |

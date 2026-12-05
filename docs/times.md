@@ -39,4 +39,4 @@ extract_duration("30 minutes", "en-US", anchor)[0]        # 0:30:00
 The skill reads the time in the time zone of the session. Without one, it uses the configured time zone.
 
 ---
-[← Alert types and phrases](usage.md) · [Home](index.md) · [How the skill speaks numbers →](numbers.md)
+[← Alerts for other skills](bus-api.md) · [Home](index.md) · [How the skill speaks numbers →](numbers.md)

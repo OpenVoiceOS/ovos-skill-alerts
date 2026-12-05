@@ -30,6 +30,7 @@ Remove the Mycroft alarm, reminder and timer skills first. Their intents collide
 | :--- | :--- |
 | [Docs index](docs/index.md) | the reading order |
 | [Alert types and phrases](docs/usage.md) | alarms, timers, reminders, events, todo lists |
+| [Alerts for other skills](docs/bus-api.md) | read, create and cancel alerts and list items over the bus |
 | [How the skill reads times](docs/times.md) | chronologia and the next-occurrence rule |
 | [How the skill speaks numbers](docs/numbers.md) | numtag, noun gender, fallback languages |
 | [Settings and CalDAV sync](docs/settings.md) | every setting and the DAV credentials |
