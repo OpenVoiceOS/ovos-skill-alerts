@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.5a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.13.5a1) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.13.4a2...0.13.5a1)
+
+**Merged pull requests:**
+
+- fix: the bus API rejects past times and bad input, and a list cancel takes its items [\#510](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/510) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.13.4a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.13.4a2) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.13.4a1...0.13.4a2)
@@ -375,10 +383,6 @@
 ## [0.12.32a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.32a1) (2026-10-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.31a10...0.12.32a1)
-
-**Merged pull requests:**
-
-- fix\(locale\): weekday abbreviations and in\_time say the English words in ten locales [\#396](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/396) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.31a10](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.31a10) (2026-10-01)
 
