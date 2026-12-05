@@ -122,6 +122,13 @@ def test_a_past_time_is_refused(skill):
     assert pending(skill) == []
 
 
+def test_a_repeating_alarm_with_a_past_anchor_is_kept(skill):
+    daily = ask(skill, "ovos.alerts.create", {"alert_type": "alarm", "expiration": "2000-01-01T07:00",
+                                              "repeat_days": [0, 1, 2, 3, 4, 5, 6]})
+    assert daily["ok"] is True
+    assert len(pending(skill)) == 1
+
+
 def test_an_unhashable_ident_is_answered_not_raised(skill):
     cancelled = ask(skill, "ovos.alerts.cancel", {"ident": ["x"]})
     assert cancelled["ok"] is False and cancelled["error"] == "ident must be a string"
