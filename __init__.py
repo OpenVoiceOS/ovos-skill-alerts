@@ -1590,6 +1590,8 @@ class AlertSkill(ConversationalSkill):
             expiration = datetime.now(tz) + timedelta(seconds=float(data["duration"]))
         if expiration is None:
             raise ValueError("expiration (or duration, for a timer) is needed")
+        if expiration <= datetime.now(tz):
+            raise ValueError("expiration is in the past")
         repeat_days = {Weekdays(int(d)) for d in data.get("repeat_days") or []} or None
         pre = data.get("prenotification")
         return Alert.create(
@@ -1611,14 +1613,18 @@ class AlertSkill(ConversationalSkill):
         is removed, as when cancelled by voice. Nothing is spoken.
         """
         ident = (message.data or {}).get("ident")
-        status = self.alert_manager.get_alert_status(ident) if ident else None
-        if status in (None, AlertState.REMOVED):
+        if not isinstance(ident, str):
+            self.bus.emit(message.response({"ok": False, "error": "ident must be a string"}))
+            return
+        if self.alert_manager.get_alert_status(ident) == AlertState.REMOVED:
             self.bus.emit(message.response({"ok": False, "error": "not found"}))
             return
         alert = self.alert_manager.get_alert(ident)
         if alert.alert_type == AlertType.TODO and alert.related_to:
             self.alert_manager.mark_todo_complete(alert)
         else:
+            for child in self.alert_manager.get_children(ident):
+                self.alert_manager.mark_todo_complete(child)
             self._dismiss_alert(ident, drop_dav=True)
         self.bus.emit(message.response({"ok": True, "ident": ident}))
 
