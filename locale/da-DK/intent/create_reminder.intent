@@ -15,3 +15,17 @@ mind mig hver hverdags aften om at ringe til mor klokken 6
 mind mig om at vande planterne hver weekend morgen klokken 8
 sig til mig hver hverdagsmorgen at jeg skal tage mine vitaminer
 mind mig hver søndag aften om at sætte papiraffaldet ud
+mind mig om {reminder}
+mind mig om at {reminder}
+mind mig om at {reminder} klokken {date:time}
+husk mig på at {reminder}
+kan du minde mig om at {reminder}
+vil du minde mig om at {reminder}
+jeg skal mindes om at {reminder}
+jeg vil have en påmindelse om at {reminder}
+lav en påmindelse om at {reminder}
+giv mig en påmindelse om at {reminder}
+mind mig om at {reminder} i morgen
+mind mig om at {reminder} senere
+lad mig ikke glemme at {reminder}
+sæt en gentagen påmindelse om at {reminder}

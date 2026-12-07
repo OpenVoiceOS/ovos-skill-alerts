@@ -5,3 +5,20 @@ start timere
 lav timer
 tæl fem minutter ned fra nu til pastaen
 start et æggeur på et kvarter til kagen
+(sæt|start|lav) en (timer|nedtælling) [på {duration:duration}]
+sæt timer [på] {duration:duration}
+timer [på] {duration:duration}
+start en timer på {duration:duration}
+kan du sætte en timer på {duration:duration}
+kan du starte en timer på {duration:duration}
+vil du sætte en timer til mig
+jeg skal bruge en timer
+jeg skal bruge en timer på {duration:duration}
+sæt en timer på {duration:duration} tak
+giv mig en timer på {duration:duration}
+start en nedtælling på {duration:duration}
+tæl ned fra {duration:duration}
+sig til om {duration:duration}
+start et æggeur på {duration:duration}
+sæt æggeuret på {duration:duration}
+start timeren nu
