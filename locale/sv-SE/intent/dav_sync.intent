@@ -4,3 +4,10 @@ ladda ner {davkind}
 ladda upp min {davkind}
 synkronisera alla mina {davkind}
 synkronisera {davkind} och {davkind2}
+(synkronisera|uppdatera|hämta) {davkind} [nu]
+(synkronisera|uppdatera|hämta) mina {davkind}
+kan du uppdatera min {davkind}
+hämta min kalender från (servern|molnet)
+håll min kalender synkroniserad på alla mina enheter
+ladda ner kalendern
+ladda upp mina kalendrar

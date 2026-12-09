@@ -2,3 +2,13 @@
 nytt (evenemang|möte) [{event}]
 (boka|planera) in {event} i (min|) kalender[n]
 jag (vill|behöver) boka ett [nytt] möte [om {event}]
+(skapa|lägg till|planera) ett (evenemang|möte) för {event}
+nytt möte om {event}
+jag har ett (nytt|) möte om {event}
+kan du skapa ett evenemang för {event}
+kan du boka ett möte
+skriv in {event} i min kalender
+lägg till {event} i min kalender
+boka ett möte om {event}
+skriv in ett läkarbesök i min kalender
+lägg ett jobbmöte i kalendern på torsdag
