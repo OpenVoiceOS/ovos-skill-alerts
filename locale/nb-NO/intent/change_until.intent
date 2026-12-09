@@ -1,0 +1,8 @@
+endre varigheten på {schedkind} til {duration:duration}
+forleng {schedkind} til {duration:duration}
+juster lengden på neste {schedkind} til {duration:duration}
+sørg for at {schedkind} varer {duration:duration}
+endre {schedkind} så den varer {duration:duration}
+forkort varigheten på {schedkind} til {duration:duration}
+ringetonen på vekkerklokka skal vare lenger
+la alarmen ringe i tre minutter i stedet for ett

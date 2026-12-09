@@ -1,0 +1,10 @@
+endre prioriteten på {schedkind} til {number:priority}
+øk prioriteten på {schedkind} til nivå {number:priority}
+juster prioriteten på neste {schedkind}
+sett {schedkind} til prioritet {number:priority}
+senk prioriteten på {schedkind}
+endre prioritetsnivået på {schedkind} til {number:priority}
+gi neste påminnelse høyere prioritet
+påminnelsen i morgen haster mindre enn de andre
+jeg vil endre hvor viktig (den|neste|den kommende) {schedkind} er
+gjør {schedkind} (mer|mindre) viktig

@@ -1,0 +1,16 @@
+hvor (lenge|mye tid) (har jeg|har vi|er det) igjen
+hvor (lenge|mye tid) er det igjen på (denne|den) (timeren|nedtellingen)
+hvor (lenge|mye tid) er det igjen på {name} (timeren|nedtellingen)
+hvor (lenge|mye tid) er det igjen på {timerkind}
+(fortell|vis|gi) (meg|oss) tiden som er igjen på {timerkind}
+hvor lenge til {timerkind} (er ferdig|ringer)
+er {timerkind} ferdig
+når er {timerkind} ferdig
+hvor mye tid er det igjen
+hva er status på {timerkind}
+hva er status på {name} (timeren|nedtellingen)
+{timerkind} status
+hvor mange minutter er det igjen til eggeklokka er ferdig
+hvor langt har nedtellingen jeg startet kommet
+hvor lang tid har timeren igjen
+hvor mye tid er det igjen på timeren
