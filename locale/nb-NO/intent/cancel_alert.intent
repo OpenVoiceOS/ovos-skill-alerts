@@ -1,0 +1,16 @@
+(avlys|slett|fjern|avbryt) (min|den|alle|alle mine|hver) (neste|kommende|ventende|lagrede|planlagte) {alertkind}
+(avlys|slett|fjern|avbryt) (min|den|alle|alle mine) {alertkind}
+(avlys|slett|fjern|avbryt) (alarm|alarmer|vekkerklokke|timer|timere|nedtelling|påminnelse|påminnelser|hendelse|hendelser|avtale|avtaler|varsel|varsler)
+(avlys|slett|fjern|avbryt) (min|den|alle|alle mine) {alertkind} og (min|den|alle|alle mine) {alertkind2}
+vær så snill og (avlys|slett|fjern|avbryt) (min|den|alle|alle mine) {alertkind}
+(avlys|slett|fjern|avbryt) {name} (alarmen|timeren|påminnelsen|avtalen)
+(avlys|slett|fjern|avbryt) {alertkind} (for|om) {name}
+(avlys|slett|fjern|avbryt) hele {alertkind} lista mi
+stopp den timeren jeg nettopp startet og fjern den
+jeg trenger ikke vekkerklokka i morgen tidlig, ta den bort
+skru av alarmen
+slett alle alarmene mine
+jeg vil ikke ha noen av alarmene mine lenger
+jeg trenger ikke (den|den alarmen|den timeren|alarmen|timeren) lenger
+bort med (den|alarmen|timeren)
+den alarmen trenger jeg ikke mer

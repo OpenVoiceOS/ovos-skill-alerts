@@ -1,0 +1,18 @@
+(vis|les|fortell) (meg|oss) (alle|alle mine|min|den) (alarm|alarmer|vekkerklokke|timer|timere|nedtelling|påminnelse|påminnelser|hendelse|hendelser|avtale|avtaler|varsel|varsler)
+(vis|les|fortell) (meg|oss) (alarm|alarmer|vekkerklokke|timer|timere|nedtelling|påminnelse|påminnelser|hendelse|hendelser|avtale|avtaler|varsel|varsler) (for|på) {timeframe}
+(vis|les|fortell) (meg|oss) (min|den) (ventende|kommende|lagrede) {alertkind}
+hva er (min|den) (ventende|kommende|lagrede) {alertkind}
+har jeg noen {alertkind}
+har jeg noen {alertkind} (for|på|mellom|neste) {timeframe}
+kan du fortelle meg hvilke {alertkind} jeg har
+har (jeg|vi) noe (planlagt|lagret) (for|på|i morgen|i dag) {timeframe}
+(hva|hvilke) {alertkind} er (lagret|satt|planlagt) (for|på) {timeframe}
+(hva|hvilke|hvor mange) {alertkind} (har jeg|har vi)
+(hva|hvilke) {alertkind} og {alertkind2} har jeg
+(når|hva) er (min|den) (neste|kommende) {alertkind}
+er det noen {alertkind}
+har du noen vekkerklokker planlagt til i morgen tidlig
+nevn alle påminnelser som er planlagt denne uka
+gi meg en oversikt over alarmene som er aktive
+les opp alle alarmene jeg har stilt
+hvilke alarmer har jeg
