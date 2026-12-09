@@ -4,3 +4,8 @@
 # machine draft, unvouched: written by Claude Opus 5.5. A native speaker checks the lines below.
 radera min {list_name} lista
 radera min (att göra|todo)[-lista]
+(ta bort|radera) listan som heter {list_name}
+(ta bort|radera) listan {list_name}
+den listan behöver jag inte längre
+släng listan [helt]
+släng den listan

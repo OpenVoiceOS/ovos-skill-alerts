@@ -9,3 +9,15 @@ finns det {alertkind} (sparade|inställda|planerade)
 vad har jag (sparat|inställt|planerat)
 hur många {alertkind} har jag [(inställda|planerade)]
 (kan du|skulle du kunna) (berätta|säga) vilka {alertkind} jag har
+(visa|läs|berätta) (alla|alla mina|mina) (larm|larmet|alarm|väckarklocka|väckarklockan|timer|timern|äggklocka|nedräkning|påminnelse|påminnelser|händelse|möte|möten)
+har jag några {alertkind} (för|på|mellan|nästa) {timeframe}
+(vilka|vad för) {alertkind} är (sparade|inställda|planerade) (för|på) {timeframe}
+(vilka|vad för) {alertkind} och {alertkind2} har jag
+har du några väckarklockor inställda till i morgon bitti
+nämn alla påminnelser som är planerade den här veckan
+när ringer väckarklockan [i morgon]
+ge mig en översikt över mina aktiva larm
+har jag ställt in (något|några) {alertkind}
+har jag ställt in något larm
+när ringer (mitt|min|den) [nästa] {alertkind}
+när ringer mitt nästa larm

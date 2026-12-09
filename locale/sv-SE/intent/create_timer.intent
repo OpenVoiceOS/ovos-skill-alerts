@@ -4,3 +4,14 @@ ny timer [på {duration:duration}]
 jag har Tidtagare
 schema Tidtagare
 skapa timer
+(sätt|starta|gör|ställ) en timer [på {duration:duration}]
+(sätt|starta|ställ) en (äggklocka|nedräkning) [på {duration:duration}]
+kan du (sätta|starta|ställa) en (timer|äggklocka) på {duration:duration}
+timer [på] {duration:duration}
+jag behöver en timer [på {duration:duration}]
+ge mig en timer på {duration:duration}
+räkna ned från {duration:duration}
+säg till om {duration:duration}
+starta timern nu
+ställ äggklockan på {duration:duration}
+räkna ned fem minuter till pastan

@@ -6,3 +6,10 @@ ställ in {schedkind} att spela {mediaform}
 jag vill att min nästa {schedkind} spelar min {mediakind}
 ändra (ljudet|signalen|larmsignalen) (på|för) (mitt|min) {schedkind} [till {mediakind}]
 (mitt|min) (Alarm|väckarklocka|Timer|tidtagare|nedräkning|påminnelse|påminnelser|händelse|händelser|möte|möten|larm|larmet|väckarklockan|timern|äggklocka|påminnelsen|mötet|händelsen) ska spela [upp] (musik|Radio|nyheterna|Podcast|Podcasts|Hörbok|Hörböcker|Video|ljud)
+(ändra|sätt) (min|mitt|den|nästa) {schedkind} så att (den|det) spelar {mediakind}
+(ändra|sätt) (min|mitt|den|nästa) {schedkind} så att (den|det) spelar upp {mediaform}
+låt mitt larm spela {mediakind}
+i stället för att pipa ska väckarklockan spela musik
+låt larmet spela upp en inspelning när det går
+ändra mitt larm så att det spelar upp ett ljud
+ändra väckarklockan så att den hörs
