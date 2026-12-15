@@ -8,7 +8,7 @@ from ovos_bus_client.message import Message
 from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang
 from numtag import SpokenForm, spell
-from ovos_number_parser import pronounce_number
+from ovos_number_parser import pronounce_number  # TODO numtag spell for fa, oc (no numtag writer)
 from ovos_date_parser import (
     nice_duration,
     nice_time,
