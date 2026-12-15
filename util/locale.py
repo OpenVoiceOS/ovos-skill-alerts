@@ -7,8 +7,8 @@ from typing import Optional, List, Union, Tuple
 from ovos_bus_client.message import Message
 from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang
-from numtag import SpokenForm, spell
-from ovos_number_parser import pronounce_number  # TODO numtag spell for fa, oc (no numtag writer)
+from numtag import SpokenForm, UnsupportedFormError, spell
+from ovos_number_parser import pronounce_number  # TODO numtag: an ordinals (no numtag writer)
 from ovos_date_parser import (
     nice_duration,
     nice_time,
@@ -50,8 +50,8 @@ def spoken_number(n: int, lang: str, dialog: Optional[str] = None,
     try:
         return spell(str(n), lang, gender=gender,
                      form=SpokenForm.ORDINAL if ordinal else SpokenForm.CARDINAL)[0].text
-    except ValueError:
-        # numtag has no writer for the language (fa) or no such form (oc ordinals)
+    except UnsupportedFormError:
+        # numtag has no Aragonese ordinal
         return pronounce_number(n, lang=lang, ordinals=ordinal)
 
 
