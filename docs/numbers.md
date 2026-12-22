@@ -30,7 +30,7 @@ spoken_number(2, "fa-IR")                           # دو   (fallback)
 1. The skill gives numtag the number, the language and the gender of the noun.
 2. The table `NOUN_GENDER` in `util/locale.py` holds the gender for each dialog and each language. A language that is not in the table gets the default gender of the numtag writer.
 3. The ordinals that name timers ("first timer", "second timer") use the gender of the `timer_status` row.
-4. numtag has no writer for fa and oc. For these languages, the skill uses `pronounce_number` from ovos-number-parser.
+4. For a language or a form that numtag does not write, the skill uses `pronounce_number` from ovos-number-parser.
 
 ## Reference
 
