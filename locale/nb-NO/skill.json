@@ -1,0 +1,26 @@
+{
+  "name": "Alarmer og påminnelser",
+  "description": "En ferdighet for alarmer, timere, påminnelser, hendelser og gjøremål, som også kan synkroniseres med en CalDAV-tjeneste.",
+  "examples": [
+    "Still en alarm til klokka 8.",
+    "Start en timer på 30 minutter.",
+    "Lag en avtale om tennis på fredag klokka 14.",
+    "Still en alarm klokka 8 på lørdager.",
+    "Minn meg på å ta ut søpla hver torsdag og søndag klokka 19.",
+    "Vekk meg klokka 8 med musikk.",
+    "Når er neste alarm?",
+    "Hvilke påminnelser har jeg?",
+    "Avlys alle alarmer.",
+    "Avlys alle timere.",
+    "Hva gikk jeg glipp av?"
+  ],
+  "tags": [
+    "produktivitet",
+    "daglig",
+    "varsel",
+    "alarm",
+    "timer",
+    "påminnelse",
+    "plan"
+  ]
+}

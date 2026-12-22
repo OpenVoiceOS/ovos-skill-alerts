@@ -1,0 +1,10 @@
+endre gjentakelsen på {schedkind} til hver {repeat}
+sørg for at {schedkind} gjentas hver {repeat}
+juster frekvensen på {schedkind} til {repeat}
+endre neste {schedkind} til å gjentas {repeat}
+jeg vil at {schedkind} skal gjentas hver {repeat}
+endre gjentakelsen på {schedkind} til {repeat}
+la vekkerklokka ringe igjen hver eneste hverdag
+denne påminnelsen skal gjentas hver mandag
+{schedkind} skal ringe hver (dag|eneste dag) fra nå av
+la {schedkind} ringe hver (dag|mandag|hverdag)

@@ -28,14 +28,14 @@ NOUN_GENDER = {
     # temporizador, minuteur, timer, temporitzador: masculine
     "timer_status": {"pt": "masculine", "es": "masculine", "fr": "masculine",
                      "it": "masculine", "ca": "masculine", "gl": "masculine"},
-    # itens, tareas, tâches, cose, Einträge, elements, elementos, elementer
+    # itens, tareas, tâches, cose, Einträge, elements, elementos, elementer, gjøremål
     "list_todo_num_deleted": {"pt": "masculine", "es": "feminine", "fr": "feminine",
                               "it": "feminine", "de": "masculine", "ca": "masculine",
-                              "gl": "masculine", "da": "neuter"},
-    # entradas, entrées, voci, Einträge, entrades, rexistros
+                              "gl": "masculine", "da": "neuter", "nb": "neuter"},
+    # entradas, entrées, voci, Einträge, entrades, rexistros, punkter
     "list_todo_subitems_added": {"pt": "feminine", "es": "feminine", "fr": "feminine",
                                  "it": "feminine", "de": "masculine", "ca": "feminine",
-                                 "gl": "masculine"},
+                                 "gl": "masculine", "nb": "neuter"},
     # lista, liste, Listen, llistes
     "list_todo_lists": {"pt": "feminine", "es": "feminine", "fr": "feminine",
                         "it": "feminine", "de": "feminine", "ca": "feminine",
