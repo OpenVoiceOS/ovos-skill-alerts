@@ -5,3 +5,6 @@ justera frekvensen på {schedkind} till {repeat}
 jag vill att {schedkind} återkommer varje {repeat}
 ändra upprepningen på min {schedkind} till {repeat}
 ändra (mitt|min) [(nästa|kommande)] {schedkind} så att (det|den) upprepas [varje] {repeat}
+låt (mitt|min) {schedkind} ringa (varje|alla) {repeat} [i stället]
+låt mitt larm ringa alla vardagar [i stället]
+ställ in {schedkind} så att (den|det) ringer varje {repeat}

@@ -14,3 +14,14 @@ påminn mig om att rasta hunden varje vardagsmorgon klockan 7
 påminn mig om att kolla mejlen varje vardagsmorgon klockan 9
 påminn mig varje vardagskväll om att ringa mamma klockan 6
 påminn mig om att vattna växterna varje helgmorgon klockan 8
+påminn mig om {reminder}
+påminn mig om att {reminder} klockan {date:time}
+kan du påminna mig (om att|att) {reminder}
+kan du påminna mig att {reminder} om {duration:duration}
+gör en påminnelse om att {reminder}
+ge mig en påminnelse om att {reminder}
+påminn mig om att {reminder} i morgon
+låt mig inte glömma att {reminder}
+sätt en återkommande påminnelse om att {reminder}
+säg till mig i eftermiddag att jag ska ringa rörmokaren
+påminn mig att {reminder} om {duration:duration}
