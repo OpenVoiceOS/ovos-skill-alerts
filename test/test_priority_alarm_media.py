@@ -1,4 +1,4 @@
-"""A request to change the sound of an alarm named by its priority is a media request.
+"""A request to change the media of an alarm named by its priority is a media request.
 
 Portuguese ships no `prioridade` line in `change_media_properties.blacklist`.
 en-US blacklists `priority` there. The difference is deliberate: the word would
@@ -19,7 +19,7 @@ def lang_and_container(request):
 
 UTTERANCES = {
     "pt-PT": "muda o som do meu alarme de prioridade alta para música",
-    "pt-BR": "mude o som do meu alarme de prioridade alta para música",
+    "pt-BR": "mude o meu alarme de prioridade alta para um podcast",
 }
 
 
