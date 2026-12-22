@@ -2,3 +2,22 @@
 (status för|statusen på) (min|) (timer|timern|timrar|timers|nedräkning|nedräkningen)
 hur går det med {timerkind}
 hur långt har (min|) {timerkind} kvar
+# machine translation from en-US, unvouched
+hur (lång tid|mycket tid) är kvar på (min|mitt|den) {timerkind}
+hur (lång tid|mycket tid) är kvar på {timerkind} som heter {name}
+hur (lång tid|länge) (är det|dröjer det) (innan|till) (min|mitt|den) {timerkind} (är klar|går ut)
+är (min|mitt|den) {timerkind} (klar|slut)
+(säg|ge) mig tiden som är kvar på (min|mitt|den) {timerkind}
+vad är statusen på (min|mitt|den) {timerkind}
+status på (min|mitt|den) {timerkind}
+när (är|blir) (min|mitt|den) {timerkind} (klar|slut)
+hur (lång tid|mycket tid) är det kvar
+hur (lång tid|mycket tid) har (jag|vi) kvar
+hur länge har timern kvar
+hur (lång tid|mycket tid) är kvar på timern
+hur många minuter är det kvar tills äggklockan är klar
+hur långt har nedräkningen kommit
+{timerkind} status
+vad är status på {timerkind}
+har (tiden på timern|timern) gått ut [än]
+har timern hunnit gå ut

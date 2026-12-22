@@ -140,6 +140,15 @@
    "winner": "delete_list"
   }
  },
+ "sv-FI": {
+  "radera listan med julklappar": {
+   "tied": [
+    "cancel_alert",
+    "delete_list"
+   ],
+   "winner": "delete_list"
+  }
+ },
  "sv-SE": {
   "ta bort listan som heter julklappar": {
    "tied": [
