@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.6a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.13.6a1) (2026-12-22)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.13.5a1...0.13.6a1)
+
+**Merged pull requests:**
+
+- fix: expect the Occitan ordinal "tresen" and raise the numtag floor [\#521](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/521) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- translate\(da-DK\): vouch for the machine-drafted lines [\#517](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/517) ([andlo](https://github.com/andlo))
+- translate\(sv-SE\): extend intents and vocab, add missing blacklists and entities [\#516](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/516) ([andlo](https://github.com/andlo))
+- feat: Norwegian Bokmål \(nb-NO\), machine translated [\#515](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/515) ([andlo](https://github.com/andlo))
+- translate\(da-DK\): fix wake.voc and extend intents [\#514](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/514) ([andlo](https://github.com/andlo))
+
 ## [0.13.5a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.13.5a1) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.13.4a2...0.13.5a1)
@@ -336,49 +348,25 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.32a6...0.12.32a7)
 
-**Merged pull requests:**
-
-- translate\(kab\): update create.voc [\#397](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/397) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
-
 ## [0.12.32a6](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.32a6) (2026-10-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.32a5...0.12.32a6)
-
-**Merged pull requests:**
-
-- translate\(kab\): update audio.dialog [\#398](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/398) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
 
 ## [0.12.32a5](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.32a5) (2026-10-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.32a4...0.12.32a5)
 
-**Merged pull requests:**
-
-- translate\(kab\): update tuesday.dialog [\#399](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/399) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
-
 ## [0.12.32a4](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.32a4) (2026-10-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.32a3...0.12.32a4)
-
-**Merged pull requests:**
-
-- translate\(kab\): update wake.voc [\#400](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/400) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
 
 ## [0.12.32a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.32a3) (2026-10-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.32a2...0.12.32a3)
 
-**Merged pull requests:**
-
-- translate\(kab\): update wednesday.dialog [\#401](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/401) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
-
 ## [0.12.32a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.32a2) (2026-10-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.32a1...0.12.32a2)
-
-**Merged pull requests:**
-
-- translate\(kab\): update weekend.dialog [\#402](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/402) ([ovos-localize[bot]](https://github.com/apps/ovos-localize))
 
 ## [0.12.32a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.32a1) (2026-10-01)
 
