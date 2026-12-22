@@ -12,5 +12,5 @@ def test_form_without_numtag_writer_uses_the_number_parser():
 
 
 def test_numtag_writes_occitan_ordinals():
-    # numtag oc lexicon: "tèrç" (IEA, Gramatica occitana, p. 37); "tresen" is a parsed variant
-    assert spoken_number(3, "oc-FR", ordinal=True) == "tèrç"
+    # IEA, Gramatica occitana, §36, pp. 36-37: lists "tèrç | tresen" and recommends the suffix -en
+    assert spoken_number(3, "oc-FR", ordinal=True) == "tresen"
