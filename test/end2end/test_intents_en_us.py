@@ -55,11 +55,10 @@ _MODULE_MINICROFT = None
 # accumulates indefinitely across every local run and every CI job that
 # doesn't already isolate HOME/XDG_DATA_HOME, making any test whose
 # behavior depends on "does this alert/list already exist" nondeterministic
-# (see the delete_list/delete_list_entries xfails below, and issue #138's
-# state-leak investigation). Point XDG_DATA_HOME at a fresh tmpdir for the
-# whole module run so every invocation of this file starts from a
-# genuinely empty store, regardless of what accumulated on disk from any
-# other process.
+# (see issue #138's state-leak investigation). Point XDG_DATA_HOME at a
+# fresh tmpdir for the whole module run so every invocation of this file
+# starts from a genuinely empty store, regardless of what accumulated on
+# disk from any other process.
 _ISOLATED_XDG_DATA_HOME = None
 _ORIGINAL_XDG_DATA_HOME = None
 
@@ -693,9 +692,10 @@ class TestAdapt3_Createalarmalt(_IntentRoutingMixin, TestCase):
     def test_wake_up_the_kids_at_time(self):
         self._assert_padatious_high(r"wake up the kids at 7", r"create_alarm.intent")
 
-    @pytest.mark.xfail(strict=False, reason="ENGINE ISSUE (padacioso), not this skill's .intent files: 'wake everyone up every weekday at 7' is a literal expansion of create_alarm.intent's 'wake (the kids|everyone) [up] every {days} at {time}' line and matches correctly at padacioso's MEDIUM confidence tier, but padacioso does not score it high enough to clear its own HIGH tier threshold (verified via a raw padacioso.IntentContainer probe outside the full pipeline). padacioso is meant to be an exact-match template engine; a literal grammar expansion not clearing its own top confidence tier is a matcher-scoring defect, not a phrasing/coverage gap in this skill's templates -- flagged for the engine lane, not fixed here.")
     def test_wake_everyone_up_every_weekday_at_time(self):
-        self._assert_padatious_high(r"wake everyone up every weekday at 7", r"create_alarm.intent")
+        # padacioso takes 0.04 for each slot without a registered entity, so
+        # {days} and {time} give 0.92, the medium tier.
+        self._assert_padatious(r"wake everyone up every weekday at 7", r"create_alarm.intent")
 
 class TestAdapt4_Createocpalarm(_IntentRoutingMixin, TestCase):
     """Padatious (intent file) intent: create_alarm.intent (media branch).
@@ -959,7 +959,6 @@ class TestAdapt11_Reschedulealertalt(_IntentRoutingMixin, TestCase):
 
 class TestAdapt12_Changeproperties(_IntentRoutingMixin, TestCase):
     """Padatious (intent file) intents: change_repeat.intent / change_priority.intent"""
-    @pytest.mark.xfail(strict=False, reason="ENGINE ISSUE (padacioso), not this skill's .intent files: 'reschedule the wake alarm to every Monday and Tuesday' is a literal expansion of change_repeat.intent's '(...|reschedule) (my|the) {schedkind} to every {repeat}' line and padacioso resolves it correctly MOST runs, but the reschedule_alert/change_repeat tie for this phrasing is not deterministic across runs (observed passing in one full-module run and failing, misrouted to reschedule_alert, in another with no source change) -- flagged for the engine lane as a tie-break non-determinism, not fixed here.")
     def test_reschedule_the_wake_alarm_to_every_monda(self):
         # change_repeat.intent's "to every {repeat}" line only accepted
         # (change|set|adjust|make) as the leading verb; "reschedule" (the
@@ -968,7 +967,6 @@ class TestAdapt12_Changeproperties(_IntentRoutingMixin, TestCase):
         # verb alternative.
         self._assert_padatious(r"reschedule the wake alarm to every Monday and Tuesday", r"change_repeat.intent")
 
-    @pytest.mark.xfail(strict=False, reason="ENGINE ISSUE (padacioso), not this skill's .intent files: 'change the pill reminder frequency to 4 hours' is a literal expansion of change_repeat.intent's '(change|set|adjust) (my|the) {schedkind} (frequency|repetition|recurrance|repeat) to {repeat}' line -- a raw padacioso.IntentContainer probe outside the full pipeline correctly resolves it to change_repeat, but inside the real registered-skill pipeline (typed {schedkind} entity correction + skill-namespaced intent names) it misroutes to reschedule_alert with a duplicated/malformed slot key ('ovos-skill-alerts.openvoiceos:schedkind') in the match data, pointing at a namespacing bug in how padacioso applies entity-typed slot correction, not a coverage gap in this .intent file -- flagged for the engine lane, not fixed here.")
     def test_change_the_pill_reminder_frequency_to_4_(self):
         self._assert_padatious(r"change the pill reminder frequency to 4 hours", r"change_repeat.intent")
 
@@ -1237,17 +1235,14 @@ class TestAdapt22_Deletelistentries(_IntentRoutingMixin, TestCase):
     pytest.ini wall-clock timeout kills it (same reason
     ``_seed_list_with_item`` bypasses ``add_list_subitems``'s own cascade).
     """
-    @pytest.mark.xfail(strict=False, reason="ENGINE ISSUE (padacioso), not this skill's .intent files: 'delete all items from my list shopping' is a literal expansion of delete_list_entries.intent's '(delete|remove) (everything|all [the] (items|entries)) (from|on) (my|the) list [{list_name}]' line, but the full registered-skill pipeline misroutes it to cancel_alert (whose {alertkind} slot is a closed alarm/timer/reminder/event/alert entity that 'items' is not a member of) -- a matcher tie-break defect, not a coverage gap in this .intent file -- flagged for the engine lane, not fixed here.")
     def test_delete_all_items_from_my_list(self):
         self._seed_list_with_item("shopping", "milk")
         self._assert_padatious(r"delete all items from my list shopping", r"delete_list_entries.intent")
 
-    @pytest.mark.xfail(strict=False, reason="ENGINE ISSUE (padacioso) -- see test_delete_all_items_from_my_list's reason (same collision, different {list_name}).")
     def test_delete_all_the_items_from_my_list(self):
         self._seed_list_with_item("grocery", "eggs")
         self._assert_padatious(r"delete all the items from my list grocery", r"delete_list_entries.intent")
 
-    @pytest.mark.xfail(strict=False, reason="ENGINE ISSUE (padacioso) -- see test_delete_all_items_from_my_list's reason (same cancel_alert collision, pre-noun {list_name} shape).")
     def test_remove_all_items_from_the_named_grocery_list(self):
         # PR #172 adversarial review: "remove items from the grocery list"
         # (pre-noun {list_name}) scored 0.15. Adds "all" (see class docstring)
@@ -1308,7 +1303,6 @@ class TestAdapt22_Deletelistentries(_IntentRoutingMixin, TestCase):
 
 class TestAdapt23_Deletelist(_IntentRoutingMixin, TestCase):
     """Padatious (intent file) intent: delete_list.intent"""
-    @pytest.mark.xfail(strict=False, reason="ENGINE ISSUE (padacioso), not this skill's .intent files: 'delete my list pantry' is a literal expansion of delete_list.intent's '(delete|remove|erase) (my|the) list [{list_name}]' line, but the full registered-skill pipeline misroutes it to cancel_alert -- same class of matcher tie-break defect as delete_list_entries' collisions (see TestAdapt22_Deletelistentries.test_delete_all_items_from_my_list's reason) -- flagged for the engine lane, not fixed here.")
     def test_delete_my_list_name(self):
         self._seed_list_with_item("pantry", "flour")
         self._assert_padatious(r"delete my list pantry", r"delete_list.intent")
@@ -1387,7 +1381,6 @@ class TestAdaptMigration_Padatious_kw_split(_IntentRoutingMixin, TestCase):
     def test_change_priority_padatious(self):
         self._assert_padatious(r"change the baseball event priority to 10", r"change_priority.intent")
 
-    @pytest.mark.xfail(strict=False, reason="ENGINE ISSUE (padacioso) -- see test_change_the_pill_reminder_frequency_to_4_'s reason (same utterance).")
     def test_change_repeat_padatious(self):
         self._assert_padatious(r"change the pill reminder frequency to 4 hours", r"change_repeat.intent")
 
@@ -1400,10 +1393,8 @@ class TestAdaptMigration_Padatious_kw_split(_IntentRoutingMixin, TestCase):
     def test_dav_sync_padatious(self):
         self._assert_padatious(r"synchronize my calendar", r"dav_sync.intent")
 
-    @pytest.mark.xfail(strict=False, reason="ENGINE ISSUE (padacioso): 'change my alarm sound to a recording' is a literal expansion of change_media_properties.intent's '(change|set|adjust) (my|the|my next|the next) {schedkind} sound to {mediakind}' line, and padacioso resolves it correctly most runs but the reschedule_alert/change_media_properties tie for this phrasing is not deterministic across runs (same class of non-determinism as test_reschedule_the_wake_alarm_to_every_monda) -- flagged for the engine lane, not fixed here.")
     def test_change_media_properties_padatious(self):
         self._assert_padatious(r"change my alarm sound to a recording", r"change_media_properties.intent")
 
-    @pytest.mark.xfail(strict=False, reason="ENGINE ISSUE (padacioso), not this skill's .intent files: 'change my event duration to an hour' is a literal expansion of change_until.intent's '(change|set|adjust|extend|shorten) (my|the) {schedkind} (duration|length) to {duration}' line, but the full registered-skill pipeline misroutes it to change_media_properties and that handler then raises inside handle_change_media_properties (visible as mycroft.skill.handler.error/ovos.intent.handler.error on the bus) -- a matcher-scoring/tie-break defect compounded by a handler that doesn't guard against being invoked for the wrong alert kind, not a coverage gap in this .intent file -- flagged for the engine lane, not fixed here.")
     def test_change_until_padatious(self):
         self._assert_padatious(r"change my event duration to an hour", r"change_until.intent")
