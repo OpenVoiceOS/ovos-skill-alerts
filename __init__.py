@@ -34,7 +34,7 @@ from threading import RLock
 from typing import List, Optional
 
 from dateutil.relativedelta import relativedelta
-from ovos_bus_client.message import Message
+from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.session import SessionManager
 from ovos_date_parser import nice_date_time, nice_time, nice_duration
 from ovos_skill_alerts.util import AlertState, MatchLevel, AlertPriority, WEEKDAYS
@@ -97,6 +97,8 @@ class AlertSkill(ConversationalSkill):
 
         self._alert_manager = None
         self._gui_timer_lock = RLock()
+        # ids of the sessions that show the Timer page
+        self._timer_page_sessions = set()
 
         super().__init__(*args, **kwargs)
 
@@ -1712,12 +1714,17 @@ class AlertSkill(ConversationalSkill):
                         self.alert_manager.active_gui_timers)):
                 self.alert_manager.add_timer_to_gui(timer)
 
-        # already an active gui page
-        if self.gui.page == "Timer":
-            return
-
-        self.gui.show_page("Timer", override_idle=True)
-        create_daemon(self._start_timer_gui_thread)
+        message = dig_for_message()
+        session_id = SessionManager.get(message).session_id
+        with self._gui_timer_lock:
+            refreshing = session_id in self._timer_page_sessions
+            if refreshing and self.gui.page == "Timer":
+                return
+            self.gui.show_page("Timer", override_idle=True)
+            if not refreshing:
+                self._timer_page_sessions.add(session_id)
+                create_daemon(self._refresh_timer_page,
+                              args=(session_id, message))
 
     def _display_list(self, alerts: List[Alert], header: str = "Todo"):
         """
@@ -1824,22 +1831,27 @@ class AlertSkill(ConversationalSkill):
         else:
             raise ValueError(f"Invalid GUI display request: {message.msg_type}")
 
-    def _start_timer_gui_thread(self):
+    def _refresh_timer_page(self, session_id: str, message: Optional[Message]):
         """
-        Start updating the Timer UI while there are still active timers and
-        refresh them every second.
+        Refresh the Timer page of one session every second and close it when
+        no timer is left. Runs in a thread of its own.
+        :param session_id: ID of the session that shows the page
+        :param message: Message that asked for the page. The GUI interface
+            finds it in this frame and sends the GUI Messages to its session.
         """
-        if not self._gui_timer_lock.acquire(True, 1):
-            return
-        while self.alert_manager.active_gui_timers:
-            timers_to_display = self.alert_manager.active_gui_timers[:10]
-            if timers_to_display:
-                display_data = [build_gui_data(timer)
-                                for timer in timers_to_display]
-                self.gui['activeTimers'] = {'timers': display_data}
+        while True:
+            with self._gui_timer_lock:
+                timers = self.alert_manager.active_gui_timers[:10]
+                if not timers:
+                    self._timer_page_sessions.remove(session_id)
+                    self.gui.release()
+                    return
+            # the GUI interface drops a value equal to its last one, so the
+            # session is part of the value: each session gets each refresh
+            self.gui['activeTimers'] = {
+                'timers': [build_gui_data(timer) for timer in timers],
+                'session_id': session_id}
             time.sleep(1)
-        self._gui_timer_lock.release()
-        self.gui.release()
 
     def _gui_cancel_timer(self, message: Message):
         """
