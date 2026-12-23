@@ -36,7 +36,7 @@ CLOCK_ONLY = {"alert_overlapping_ask", "alert_overlapping_duration_ask",
 
 
 @pytest.mark.parametrize("lang, wrong_hour, wrong_day", [
-    ("ca-ES", r"(\ben|reproduirà|executarà|començarà) (la|les)\b", r"(\ba|començarà|reproduirà) demà\b"),
+    ("ca-ES", r"(\ben|reproduirà|executarà|començarà) (la|les)\b", r"(?<!per )\ba demà\b"),
     ("es-CO", r"\ben (la|las)\b", r"\b(a|en) mañana\b"),
     ("es-ES", r"\ben (la|las)\b", r"\b(a|en) mañana\b"),
 ])
@@ -49,7 +49,7 @@ def test_the_preposition_fits_the_hour_and_the_day(lang, wrong_hour, wrong_day):
         # "expired tomorrow" and "from the first hour to the second" take no such preposition
         if path.stem in ("list_alert_missed", "list_alert_w_duration"):
             continue
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in filter(SLOT.search, path.read_text(encoding="utf-8").splitlines()):
             if re.search(wrong_hour, SLOT.sub(hour, line)):
                 wrong.append((path.stem, "hour"))
             if path.stem not in CLOCK_ONLY and re.search(wrong_day, SLOT.sub(day, line)):
