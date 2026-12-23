@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.1a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.1a2) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.1a1...0.14.1a2)
+
+**Merged pull requests:**
+
+- test: drop the expected failures that pass, and test the wake gate of naptime [\#529](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/529) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.1a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.1a1) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.0a1...0.14.1a1)
@@ -356,10 +364,6 @@
 ## [0.12.33a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.33a1) (2026-10-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.32a7...0.12.33a1)
-
-**Merged pull requests:**
-
-- fix\(pl-PL,ru-RU\): four alerts intents carry the slots their reference declares [\#410](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/410) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.32a7](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.32a7) (2026-10-01)
 
