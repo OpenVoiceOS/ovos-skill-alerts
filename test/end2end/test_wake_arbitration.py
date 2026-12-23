@@ -26,17 +26,8 @@ from ovoscope import get_minicroft
 
 from ._wait_trained import wait_for_minicroft_ready
 
-ADAPT_ONLY_PIPELINE = [
-    "ovos-adapt-pipeline-plugin-high",
-    "ovos-adapt-pipeline-plugin-medium",
-    "ovos-adapt-pipeline-plugin-low",
-]
-
-# This skill's wake templates (create_alarm_alt.intent, including its media
-# lines) are file intents; naptime's WakeUp intent is Adapt.
-# ADAPT_ONLY_PIPELINE alone cannot see this skill's side of the arbitration
-# at all. The file-intent tiers run ahead of the adapt tiers, as on a real
-# device, served by padacioso.
+# The wake requests of both skills are file intents, served by padacioso. The
+# adapt tiers stand between its tiers, as in the stock pipeline.
 MIXED_PIPELINE = [
     "ovos-padacioso-pipeline-plugin-high",
     "ovos-adapt-pipeline-plugin-high",
@@ -69,8 +60,8 @@ def minicroft():
     mc.stop()
 
 
-def _capture(mc, utterance, pipeline):
-    """Every bus message seen for one utterance turn."""
+def _capture(mc, utterance, pipeline, session=None):
+    """Every bus message seen for one utterance turn, and its last session."""
     recs = []
 
     def _rec(serialized):
@@ -82,10 +73,11 @@ def _capture(mc, utterance, pipeline):
         except Exception:  # noqa: BLE001 - corrupt payload, not fatal here
             pass
 
-    session = Session(f"wake-arbitration-{abs(hash((utterance, tuple(pipeline))))}")
-    session.lang = LANG
-    session.pipeline = list(pipeline)
-    session.blacklisted_intents = []
+    if session is None:
+        session = Session(f"wake-arbitration-{abs(hash((utterance, tuple(pipeline))))}")
+        session.lang = LANG
+        session.pipeline = list(pipeline)
+        session.blacklisted_intents = []
     msg = Message("recognizer_loop:utterance",
                   {"utterances": [utterance], "lang": LANG},
                   {"session": session.serialize(),
@@ -101,7 +93,10 @@ def _capture(mc, utterance, pipeline):
             time.sleep(0.05)
     finally:
         mc.bus.remove("message", _rec)
-    return [m.msg_type for m in recs]
+    for m in recs:
+        if m.msg_type == "ovos.utterance.handled" and m.context.get("session"):
+            session = Session.deserialize(m.context["session"])
+    return [m.msg_type for m in recs], session
 
 
 def _claimant(types):
@@ -116,14 +111,24 @@ def _claimant(types):
 
 
 @pytest.mark.timeout(300)
-@pytest.mark.xfail(strict=True, reason="upstream-blocked: a bare wake request should be claimed by ovos-skill-naptime, not left unmatched. ovos-core#857 (merged, released as ovos-core==2.6.4a1) was expected to fix this via session-scoped context, but confirmed this session that installing 2.6.4a1 does NOT clear it -- the utterance now comes back fully unmatched ('claimed by None') rather than mis-attributed, across every supported Python version. The underlying fix (likely a companion change delegating set_context from ovos-workshop, per the naptime/context-gate work in flight) has not landed yet. strict=True so this XPASSes loudly (and the alarm to re-check is the point) the moment the real upstream fix releases.")
 @pytest.mark.parametrize("utterance", ["wake up", "wake"])
-def test_bare_wake_belongs_to_naptime(minicroft, utterance):
-    """A bare wake request with no time attached is not an alarm."""
-    types = _capture(minicroft, utterance, ADAPT_ONLY_PIPELINE)
+def test_bare_wake_is_not_an_alarm(minicroft, utterance):
+    """A bare wake request names no time and no person. It wakes a sleeping
+    device; an awake one has nothing to do, and no skill claims it."""
+    types, _ = _capture(minicroft, utterance, MIXED_PIPELINE)
+    assert _claimant(types) is None, (
+        f"{utterance!r} was claimed by {_claimant(types)!r}. messages: {types!r}")
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("utterance", ["wake up", "wake"])
+def test_bare_wake_of_a_sleeping_device_belongs_to_naptime(minicroft, utterance):
+    """naptime gates its wake intent on the ``sleeping_state`` context."""
+    types, session = _capture(minicroft, "go to sleep", MIXED_PIPELINE)
+    assert _claimant(types) == NAPTIME_ID, types
+    types, _ = _capture(minicroft, utterance, MIXED_PIPELINE, session)
     assert _claimant(types) == NAPTIME_ID, (
-        f"{utterance!r} was claimed by {_claimant(types)!r}, "
-        f"expected {NAPTIME_ID!r}. pipeline=adapt_only. messages: {types!r}")
+        f"{utterance!r} was claimed by {_claimant(types)!r}. messages: {types!r}")
 
 
 @pytest.mark.timeout(300)
@@ -136,7 +141,7 @@ def test_bare_wake_belongs_to_naptime(minicroft, utterance):
 ])
 def test_scheduled_wake_requests_still_belong_to_alerts(minicroft, utterance):
     """Every "wake me/us ..." alarm phrasing keeps working."""
-    types = _capture(minicroft, utterance, MIXED_PIPELINE)
+    types, _ = _capture(minicroft, utterance, MIXED_PIPELINE)
     assert _claimant(types) == ALERTS_ID, (
         f"{utterance!r} was claimed by {_claimant(types)!r}, "
         f"expected {ALERTS_ID!r}. pipeline=mixed. messages: {types!r}")
@@ -156,7 +161,7 @@ def test_third_person_wake_belongs_to_alerts(minicroft, utterance):
     must not widen the bare "wake"/"wake up" naptime-theft gap above --
     every line here still names a target ("the kids", "everyone").
     """
-    types = _capture(minicroft, utterance, MIXED_PIPELINE)
+    types, _ = _capture(minicroft, utterance, MIXED_PIPELINE)
     assert _claimant(types) == ALERTS_ID, (
         f"{utterance!r} was claimed by {_claimant(types)!r}, "
         f"expected {ALERTS_ID!r}. pipeline=mixed. messages: {types!r}")
