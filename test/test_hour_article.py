@@ -1,0 +1,29 @@
+"""nice_time writes the article of the hour in ca, es and gl, so no dialog line
+writes it again, and no gl line puts a preposition that contracts before it."""
+import datetime as dt
+import re
+from pathlib import Path
+
+import pytest
+from ovos_date_parser import nice_time
+
+LOCALE = Path(__file__).parents[1] / "locale"
+SLOT = re.compile(r"\{(begin|end|prenotification)\}")
+WRONG = {
+    "ca-ES": r"\b(la|les) (la|les)\b",
+    "es-CO": r"\b(la|las) (la|las)\b",
+    "es-ES": r"\b(la|las) (la|las)\b",
+    # a + as is "ás" and de + as is "das"
+    "gl-ES": r"\b(á|ás|as|a|de) (as|a) (nove|unha)\b",
+}
+
+
+@pytest.mark.parametrize("hour", [1, 9])
+@pytest.mark.parametrize("lang", sorted(WRONG))
+def test_a_spoken_hour_has_one_article(lang, hour):
+    spoken = nice_time(dt.datetime(2026, 1, 1, hour), lang=lang)
+    lines = {f"{path.name}: {line}": SLOT.sub(spoken, line)
+             for path in (LOCALE / lang / "dialog").glob("*.dialog")
+             for line in path.read_text(encoding="utf-8").splitlines() if SLOT.search(line)}
+    assert lines
+    assert [line for line, text in lines.items() if re.search(WRONG[lang], text)] == []
