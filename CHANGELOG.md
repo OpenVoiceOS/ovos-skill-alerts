@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.2a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.2a1) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.1a2...0.14.2a1)
+
+**Merged pull requests:**
+
+- fix: alarm screen on a 12-hour clock and doubled hour articles [\#533](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/533) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.1a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.1a2) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.1a1...0.14.1a2)
@@ -356,10 +364,6 @@
 ## [0.12.34a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.34a1) (2026-10-04)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.33a1...0.12.34a1)
-
-**Merged pull requests:**
-
-- fix\(locale\): add the sv-SE store name and description [\#412](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/412) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.33a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.33a1) (2026-10-01)
 
