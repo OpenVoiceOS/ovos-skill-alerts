@@ -2014,10 +2014,9 @@ class AlertSkill(ConversationalSkill):
 
         # check if a ocp request is successful
         # if request can't be served, fallback to default behaviour
-        if alert.media_type in ("ocp", "file"):
+        if alert.media_type == "ocp":
             to_play = "ocp"
-            # send ocp request
-            if ocp_request(alert, self.bus) is None:
+            if not ocp_request(alert, self.bus):
                 alert.ocp_request = None
 
         if not alert.ocp_request:

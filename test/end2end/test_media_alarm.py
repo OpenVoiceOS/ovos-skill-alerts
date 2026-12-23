@@ -85,7 +85,7 @@ class TestMediaAlarm(TestCase):
 
     def _remove_alarms(self):
         manager = self.skill.alert_manager
-        for alarm in [*self._alarms(), *manager.active_alerts]:
+        for alarm in [*self._alarms(), *manager.active_alerts.values()]:
             self.skill._dismiss_alert(alarm.ident)
 
     def _wait(self, condition, seconds=20):

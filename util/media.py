@@ -1,20 +1,11 @@
-from typing import List 
+from threading import Event
+from typing import Optional
 
 from ovos_utils.log import LOG
+from ovos_utils.ocp import PlayerState, TrackState
 from ovos_bus_client import Message, MessageBusClient
+from ovos_bus_client.apis.ocp import OCPInterface
 from ovos_bus_client.util import get_message_lang
-try:
-    from ovos_plugin_common_play.ocp.status import MediaType
-    from ovos_plugin_common_play.ocp.search import OCPQuery
-    from ovos_plugin_common_play.ocp.media import (
-        MediaEntry,
-        PlaybackType
-    )
-    OCP_RUNNNING = True
-
-except ImportError:
-    OCP_RUNNNING = False
-    pass
 
 from ovos_skill_alerts.util.alert import Alert
 from ovos_skill_alerts.util.locale import locale_voc_match, voc_match
@@ -26,53 +17,59 @@ MEDIA_TYPES = ("audiobook", "podcast", "music", "radio", "news", "video",
                "audio")
 
 
-def ocp_query(phrase: str, message: Message, bus: MessageBusClient) \
-    -> List[dict]:
+# A search with no answer takes the OCP pipeline 15 s, and 18 s more for its
+# fallback search.
+SEARCH_TIMEOUT = 45
+PLAY_TIMEOUT = 10
+
+# What a player reports when a track starts.
+PLAYING = {
+    "ovos.common_play.player.state": {PlayerState.PLAYING},
+    "ovos.common_play.track.state": {
+        TrackState.PLAYING_SKILL, TrackState.PLAYING_AUDIOSERVICE,
+        TrackState.PLAYING_VIDEO, TrackState.PLAYING_AUDIO,
+        TrackState.PLAYING_MPRIS, TrackState.PLAYING_WEBVIEW},
+}
+
+
+def ocp_query(phrase: str, message: Message,
+              bus: MessageBusClient) -> Optional[dict]:
+    """The best media for the phrase, or None.
+
+    The OCP pipeline does the search: only it reaches the MediaProvider
+    plugins as well as the OCP skills.
     """
-    Checks if there are results found in the search and returns the
-    best
-    """
-    result = None
-    if not OCP_RUNNNING:
-        return result
-
-    type_str = get_ocp_media_type(message).upper()
-
-    query = OCPQuery(phrase, media_type=MediaType[type_str], bus=bus)
-    query.send()
-    query.wait()
-    
-    if query.search_playlist:
-        query.search_playlist.sort_by_conf()
-        result = query.search_playlist[0]
-        if isinstance(result, MediaEntry):
-            result = result.as_dict
-    
-    return result
+    utterance = phrase
+    if get_ocp_media_type(message) != "generic":
+        # the pipeline reads the kind of media from the utterance
+        kind = message.data.get("mediakind") or message.data["media"]
+        utterance = f"{kind} {phrase}"
+    response = bus.wait_for_response(
+        message.forward("ovos.common_play.search",
+                        {"query": phrase, "utterance": utterance,
+                         "lang": get_message_lang(message)}),
+        timeout=SEARCH_TIMEOUT)
+    return response.data["best"] if response else None
 
 
-def ocp_request(alert: Alert, bus: MessageBusClient):
-    if not OCP_RUNNNING:
-        return None
-    elif alert.media_type not in ("ocp", "file",):
-        LOG.error(f"Wrong type for ocp request: {alert.media_type}")
-        return None
+def ocp_request(alert: Alert, bus: MessageBusClient) -> bool:
+    """Play the media of the alert; True when the player starts it."""
+    started = Event()
 
-    media = dict()
-    if alert.media_type == "file":
-        media["playback"] = PlaybackType.AUDIO
-        media["uri"] = alert.audio_file
-        media["titel"] = alert.alert_name
-    elif alert.media_type == "ocp":  # change to "ocp_query"
-        media = alert.ocp_request
-    
-    request_msg = Message("ovos.common_play.play", {"media": media})
-    LOG.debug("started common play request")
-    result = bus.wait_for_response(request_msg,
-                                   "ovos.common_play.track_info.response",
-                                   timeout=6)
-    LOG.debug(f"OCP request success: {True if result is not None else False}")
-    return result
+    def on_state(message: Message):
+        if message.data.get("state") in PLAYING[message.msg_type]:
+            started.set()
+
+    for topic in PLAYING:
+        bus.on(topic, on_state)
+    try:
+        OCPInterface(bus).play([alert.ocp_request])
+        success = started.wait(PLAY_TIMEOUT)
+    finally:
+        for topic in PLAYING:
+            bus.remove(topic, on_state)
+    LOG.debug(f"OCP request success: {success}")
+    return success
 
 
 def get_ocp_media_type(message: Message) -> str:
