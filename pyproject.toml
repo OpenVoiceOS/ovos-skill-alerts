@@ -22,7 +22,7 @@ dependencies = [
     "ovos-date-parser>=0.37.1a1,<1.0.0",
     "chronologia>=0.33.2a1",
     "numtag>=4.24.0a1",
-    "ovos-spec-tools>=1.12.0a1",
+    "ovos-spec-tools>=1.17.0a1",  # language tags without langcodes
 ]
 
 [project.optional-dependencies]
