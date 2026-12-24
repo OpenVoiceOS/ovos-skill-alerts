@@ -701,17 +701,49 @@ def test_alarms_ring_on_the_real_clock(tmp_path):
     tomorrow = Weekdays((due + DAY).weekday())
     alarms = {"one time": {}, "daily": {"repeat_frequency": DAY},
               "every two minutes": {"repeat_frequency": dt.timedelta(minutes=2)},
-              "weekday": {"repeat_days": {today, tomorrow}},
-              "another weekday": {"repeat_days": {tomorrow}}}
+              "weekday": {"repeat_days": {today, tomorrow}}}
     run = Assistant(str(tmp_path), Clock(due)).start()
     try:
         for name, repeat in alarms.items():
             run.manager.add_alert(alarm(due, name, timezone="UTC", **repeat))
+        # the daily call of an alarm for tomorrow comes today
+        other = run.manager.add_alert(alarm(due + DAY, "another weekday", timezone="UTC",
+                                            repeat_days={tomorrow}))
         run.await_requests_sent(*run.manager.pending_ids)
+        run.scheduled.clear()
+        run.skill.schedule_repeating_event(
+            run.manager._handle_alert_expiration, due, DAY.total_seconds(),
+            {"alert_reason": "expiration"}, name=other)
+        run.await_requests_sent(other)
         while dt.datetime.now(dt.timezone.utc) < due + dt.timedelta(seconds=3):
             run.service.tick()
             time.sleep(0.1)
         assert sorted(alert.alert_name for alert in run.expired) == \
-            sorted(alarms.keys() - {"another weekday"})
+            sorted(alarms)
+        assert other in run.manager.pending_alerts
     finally:
         run.stop()
+
+
+def test_a_first_time_outside_the_list_of_weekdays(ringing):
+    """"Wake me tomorrow at 7 and every weekday", said on a Friday."""
+    run = ringing().start()
+    ident = run.manager.add_alert(alarm(SEVEN + 5 * DAY, **REPEATS["weekdays"]))  # Saturday
+    run.await_requests_sent(ident)
+    assert [day for day in range(9) if run.rings_at(SEVEN + day * DAY)] == [5, 7, 8]
+
+
+@pytest.mark.parametrize("rang_before", [False, True])
+def test_a_series_that_is_moved_to_a_saturday(ringing, rang_before):
+    """"Move my alarm to Saturday at 9", and yes to the question about the series."""
+    run = ringing().start()
+    ident = run.add(**REPEATS["weekdays"])
+    if rang_before:
+        assert run.rings_at(SEVEN)
+    run.scheduled.clear()
+    nine = SEVEN + dt.timedelta(hours=2)
+    run.manager.reschedule_alert(run.manager._pending_alerts[ident], nine + 5 * DAY)
+    run.await_requests_sent(ident)
+    rings = [moment for day in range(1, 9) for moment in (SEVEN + day * DAY, nine + day * DAY)
+             if run.rings_at(moment)]
+    assert rings == [nine + day * DAY for day in (5, 7, 8)]
