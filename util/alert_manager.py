@@ -941,11 +941,12 @@ class AlertManager:
         second one beside it. A single occurrence keeps the instant it was
         always going to fire at.
         """
-        for ident, alert in self.pending_alerts.items():
+        for ident in self.pending_ids | self.missed_ids:
             if self._schedule_name(ident, "expiration") != ident:
                 # older versions scheduled it under a name that cannot fire
                 self._skill.cancel_scheduled_event(ident)
                 self._skill.cancel_scheduled_event(f"{ident}.pre")
+        for ident, alert in self.pending_alerts.items():
             if alert.expiration:
                 self._schedule_alert(alert, ident)
             if alert.prenotification:
