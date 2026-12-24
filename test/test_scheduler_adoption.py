@@ -711,6 +711,8 @@ def test_alarms_ring_on_the_real_clock(tmp_path):
                                             repeat_days={tomorrow}))
         run.await_requests_sent(*run.manager.pending_ids)
         run.scheduled.clear()
+        # a name that already repeats is not scheduled again
+        run.skill.cancel_scheduled_event(other)
         run.skill.schedule_repeating_event(
             run.manager._handle_alert_expiration, due, DAY.total_seconds(),
             {"alert_reason": "expiration"}, name=other)
