@@ -29,7 +29,7 @@ def _cancel(utterance, alerts, lang):
         lang=lang, alert_manager=SimpleNamespace(),
         _get_alerts_list=lambda *a, **k: list(alerts),
         _pick_one_by_name=Mock(return_value=None),
-        _dismiss_alert=Mock(), speak_dialog=Mock())
+        _cancel_alert=Mock(), speak_dialog=Mock())
     skill._resolve_requested_alert = \
         lambda message, alert_type: AlertSkill._resolve_requested_alert(
             skill, message, alert_type)
@@ -49,5 +49,5 @@ def _cancel(utterance, alerts, lang):
 def test_next_cancels_the_soonest_of_several(lang, utterance):
     soonest, later = _alarm("one", 3), _alarm("two", 30)
     skill = _cancel(utterance, [soonest, later], lang)
-    skill._dismiss_alert.assert_called_once_with(soonest.ident, drop_dav=True)
+    skill._cancel_alert.assert_called_once_with(soonest.ident)
     assert skill.speak_dialog.call_args[0][0] == "confirm_cancel_alert"
