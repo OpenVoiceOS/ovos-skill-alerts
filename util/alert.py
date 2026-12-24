@@ -359,6 +359,7 @@ class Alert:
                 .replace(tzinfo=self.timezone)
         self._data["next_expiration_time"] = new_expiration.isoformat()
         self._data.pop("passed_expiration_time", None)
+        self._data.pop("repeat_time_of_day", None)
 
     @property
     def awaited_expiration(self) -> Optional[dt.datetime]:

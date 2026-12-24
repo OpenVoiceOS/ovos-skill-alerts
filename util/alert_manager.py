@@ -839,11 +839,14 @@ class AlertManager:
         Whether an occurrence is the one the alert is waiting for, rather than
         the recurrence that carries it coming round in between.
         """
-        if alert.repeat_days:
+        late = due - alert.awaited_expiration
+        if late > MISSED_AFTER and alert.repeat_days:
+            # The awaited occurrence never came, so this one has to be on the
+            # list. The awaited one rings on any day: a user can name a first
+            # time that is not on the list.
             local = due.astimezone(gettz(alert.timezone_name))
-            if Weekdays(local.weekday()) not in alert.repeat_days:
-                return False
-        return due >= alert.awaited_expiration - MISSED_AFTER
+            return Weekdays(local.weekday()) in alert.repeat_days
+        return late >= -MISSED_AFTER
 
     @staticmethod
     def _delivered_late(scheduler: dict) -> bool:
