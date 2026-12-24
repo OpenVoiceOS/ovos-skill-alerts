@@ -21,15 +21,19 @@ import datetime as dt
 import json
 import os
 import time
+from threading import RLock
 from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
+import time_machine
+from ovos_bus_client.message import Message
 from ovos_bus_client.util.scheduled_events import ScheduledEventService
 from ovos_utils.fakebus import FakeBus
 from ovos_workshop.skills.ovos import OVOSSkill
 
-from ovos_skill_alerts.util import AlertType, Weekdays
+from ovos_skill_alerts import AlertSkill
+from ovos_skill_alerts.util import AlertState, AlertType, Weekdays
 from ovos_skill_alerts.util.alert import Alert
 from ovos_skill_alerts.util.alert_manager import AlertManager, SCHEDULER_MISSED
 
@@ -445,3 +449,306 @@ def test_build_alert_from_intent_captures_the_message_context():
     assert alert.message_context.get("session", {}).get("session_id") == \
         "abc123:def456"
     assert alert.message_context.get("source") == satellite_context["source"]
+
+
+# A repeating alert keeps its ident, so its ringing copy, its missed copy and
+# its next occurrence share one. These tests run the ringing code of the skill,
+# and move the clock of the alerts together with the clock of the service.
+
+SUNDAY = dt.datetime(2026, 11, 1, 20, tzinfo=dt.timezone.utc)
+SEVEN = dt.datetime(2026, 11, 2, 7, tzinfo=dt.timezone.utc)
+DAY = dt.timedelta(days=1)
+REPEATS = {"daily": {"repeat_frequency": DAY},
+           "weekdays": {"repeat_days": {Weekdays(day) for day in range(5)}}}
+every_repeat = pytest.mark.parametrize("repeat", REPEATS.values(), ids=REPEATS)
+
+
+class RingingAssistant(Assistant):
+    """An assistant that rings its alarms until somebody dismisses them."""
+
+    BOUND = ("_play_notify_expired", "_speak_notify_expired", "_dismiss_alert",
+             "_cancel_alert", "_snooze_alert", "_get_alerts_list", "_ring",
+             "_raise_volume", "_restore_volume")
+    MOCKED = ("speak_dialog", "deactivate", "_activate", "_display_expiration",
+              "_create_homescreen_notification", "_delete_homescreen_notification",
+              "_release_gui_alarm", "_update_homescreen")
+
+    def __init__(self, home, traveller):
+        super().__init__(home, Clock(SUNDAY))
+        self.traveller = traveller
+        self.rang = 0
+        self.on_sound = self.on_prenotification = lambda: None
+        skill = self.skill
+        skill.alert_manager = self.manager
+        skill.alarm_sound_file = "beep.mp3"
+        skill.play_volume, skill.alert_timeout_seconds = 0.9, 1
+        skill.speak_alarm = skill.speak_timer = False
+        skill.snooze_duration = dt.timedelta(minutes=10)
+        skill.original_volume, skill._loud_alerts = None, set()
+        skill._volume_lock = RLock()
+        for name in self.MOCKED:
+            setattr(skill, name, Mock())
+        for name in filter(lambda name: hasattr(AlertSkill, name), self.BOUND):
+            setattr(skill, name, getattr(AlertSkill, name).__get__(skill))
+        self.manager._callback_prenotify = self._prenotify
+        self.manager._callback_expiration = \
+            lambda alert: AlertSkill._alert_expired(skill, alert)
+        self.bus.on("mycroft.volume.get", lambda message:
+                    self.bus.emit(message.response({"percent": 0.3})))
+
+    def _prenotify(self, alert):
+        self.on_prenotification()
+        AlertSkill._alert_prenotification(self.skill, alert)
+
+    def _play(self, sound):
+        self.rang += 1
+        self.on_sound()
+        return Mock()
+
+    def run_until(self, moment):
+        self.traveller.move_to(moment)
+        with patch("ovos_skill_alerts.play_audio", side_effect=self._play):
+            super().run_until(moment)
+        # the requests of the skill to the scheduler are sent from threads
+        time.sleep(0.5)
+
+    def rings_at(self, moment):
+        """Whether the alarm sound plays when this moment comes."""
+        before = self.rang
+        self.run_until(moment + dt.timedelta(seconds=5))
+        return self.rang > before
+
+    def add(self, **kwargs):
+        ident = self.manager.add_alert(alarm(SEVEN, **kwargs))
+        self.await_requests_sent(ident)
+        return ident
+
+
+@pytest.fixture
+def ringing(tmp_path):
+    """A factory for successive runs of the skill that rings, on one store."""
+    runs = []
+    with time_machine.travel(SUNDAY) as traveller:
+        def run():
+            runs.append(RingingAssistant(str(tmp_path), traveller))
+            return runs[-1]
+
+        yield run
+        for assistant in runs:
+            assistant.stop()
+
+
+@every_repeat
+def test_a_missed_alarm_rings_the_next_day(ringing, repeat):
+    run = ringing().start()
+    ident = run.add(**repeat)
+    for day in range(3):
+        assert run.rings_at(SEVEN + day * DAY), f"day {day + 1}"
+        assert list(run.manager.missed_alerts) == [ident]
+
+
+def test_a_weekday_alarm_rings_on_monday_after_a_missed_friday(ringing):
+    run = ringing().start()
+    run.add(**REPEATS["weekdays"])
+    assert [day for day in range(8) if run.rings_at(SEVEN + day * DAY)] == [0, 1, 2, 3, 4, 7]
+
+
+@every_repeat
+def test_a_dismissed_alarm_rings_the_next_days(ringing, repeat):
+    run = ringing().start()
+    ident = run.add(**repeat)
+    run.on_sound = lambda: run.skill._dismiss_alert(ident)
+    for day in range(3):
+        assert run.rings_at(SEVEN + day * DAY), f"day {day + 1}"
+        assert run.manager.missed_alerts == run.manager.active_alerts == {}
+
+
+@every_repeat
+def test_an_alarm_rings_after_a_question_for_missed_alerts(ringing, repeat):
+    run = ringing().start()
+    ident = run.add(**repeat)
+    assert run.rings_at(SEVEN)
+    AlertSkill.handle_missed_alerts(run.skill, None)
+    assert run.manager.missed_alerts == {}
+    assert run.rings_at(SEVEN + DAY)
+    assert list(run.manager.pending_alerts) == [ident]
+
+
+@every_repeat
+def test_an_alarm_rings_after_its_notification_is_dismissed(ringing, repeat):
+    run = ringing().start()
+    ident = run.add(**repeat)
+    assert run.rings_at(SEVEN)
+    missed = run.manager.missed_alerts[ident]
+    AlertSkill._gui_dismiss_notification(run.skill, Message("", {"alert": missed.data}))
+    assert run.manager.missed_alerts == {}
+    assert run.rings_at(SEVEN + DAY)
+
+
+@every_repeat
+def test_a_snoozed_alarm_rings_again_and_the_next_day(ringing, repeat):
+    run = ringing().start()
+    ident = run.add(**repeat)
+    run.on_sound = lambda: run.skill._snooze_alert(run.manager.get_alert(ident))
+    assert run.rings_at(SEVEN)
+    run.on_sound = lambda: None
+    assert run.rings_at(SEVEN + dt.timedelta(minutes=10, seconds=10))
+    assert run.rings_at(SEVEN + DAY)
+    assert run.rings_at(SEVEN + 2 * DAY)
+
+
+@every_repeat
+def test_a_missed_alarm_rings_after_a_restart(ringing, repeat):
+    first = ringing().start()
+    ident = first.add(**repeat)
+    assert first.rings_at(SEVEN)
+    first.stop()
+
+    second = ringing()
+    second.await_requests_sent(ident)
+    second.start()
+    assert second.rings_at(SEVEN + DAY)
+
+
+@pytest.mark.parametrize("repeat", [{}, *REPEATS.values()], ids=["once", *REPEATS])
+@pytest.mark.parametrize("dismissed", [False, True])
+def test_an_alarm_rings_after_its_prenotification(ringing, repeat, dismissed):
+    run = ringing().start()
+    ident = run.add(prenotification=-3600, **repeat)
+    run.await_requests_sent(f"{ident}.pre")
+    if dismissed:
+        run.on_prenotification = lambda: run.skill._dismiss_alert(ident)
+    assert not run.rings_at(SEVEN - dt.timedelta(hours=1))
+    assert list(run.manager.missed_alerts) == ([] if dismissed else [ident])
+    assert run.rings_at(SEVEN)
+
+
+def test_a_missed_single_alarm_stays_missed(ringing):
+    run = ringing().start()
+    ident = run.add()
+    daily = run.add(**REPEATS["daily"])
+    assert run.rings_at(SEVEN)
+    assert run.rings_at(SEVEN + DAY)
+    assert set(run.manager.missed_alerts) == {ident, daily}
+    assert list(run.manager.pending_alerts) == [daily]
+
+
+def _cancel_by_voice(run, ident):
+    with patch("ovos_skill_alerts.get_alert_type_from_intent",
+               return_value=(AlertType.ALARM, "alarm")), \
+            patch("ovos_skill_alerts.parse_timeframe_from_message",
+                  return_value=(None, None)):
+        AlertSkill.handle_cancel_alert(run.skill, Message(""))
+
+
+def _cancel_by_another_skill(run, ident):
+    answers = []
+    run.bus.on("ovos.alerts.cancel.response", lambda message: answers.append(message.data))
+    AlertSkill._event_cancel_alert(run.skill, Message("ovos.alerts.cancel", {"ident": ident}))
+    assert answers == [{"ok": True, "ident": ident}]
+
+
+@every_repeat
+@pytest.mark.parametrize("when", ["ringing", "missed"])
+@pytest.mark.parametrize("cancel", [_cancel_by_voice, _cancel_by_another_skill])
+def test_a_cancelled_alarm_never_rings_again(ringing, repeat, when, cancel):
+    run = ringing().start()
+    ident = run.add(**repeat)
+    if when == "ringing":
+        run.on_sound = lambda: cancel(run, ident)
+    assert run.rings_at(SEVEN)
+    if when == "missed":
+        cancel(run, ident)
+    assert run.manager.get_alert_status(ident) == AlertState.REMOVED
+    run.await_schedules()
+    assert not run.rings_at(SEVEN + DAY)
+
+
+def test_two_alarms_at_the_same_time_both_ring(ringing):
+    """The first one lists the alerts while the second one is due."""
+    run = ringing().start()
+    idents = {run.add(**REPEATS["daily"]), run.add(**REPEATS["weekdays"])}
+    run.on_sound = run.manager.get_alerts
+    for day in range(2):
+        run.run_until(SEVEN + day * DAY + dt.timedelta(seconds=5))
+        missed = run.manager.missed_alerts
+        assert set(missed) == idents, f"day {day + 1}"
+        assert {alert.expiration or dt.datetime.fromisoformat(alert.data["next_expiration_time"])
+                for alert in missed.values()} == {SEVEN + day * DAY}
+        for ident in idents:
+            run.manager.rm_alert(ident, AlertState.MISSED)
+
+
+@pytest.mark.parametrize("listed", [False, True])
+def test_the_daily_carrier_does_not_ring_on_a_weekend(ringing, listed):
+    """The schedule of a weekday alarm comes every day when the request that
+    moves it to the next weekday gets lost."""
+    run = ringing().start()
+    ident = run.add(**REPEATS["weekdays"])
+    for day in range(4):
+        assert run.rings_at(SEVEN + day * DAY)
+    with patch.object(run.manager, "_reschedule"):
+        assert run.rings_at(SEVEN + 4 * DAY)
+    if listed:
+        run.manager.get_alerts()
+    assert not run.rings_at(SEVEN + 5 * DAY)
+    run.await_next_occurrence(ident)
+    assert run.next_occurrence(ident) == SEVEN + 7 * DAY
+    assert run.rings_at(SEVEN + 7 * DAY)
+
+
+def test_alarms_ring_on_the_real_clock(tmp_path):
+    """No clock is moved or replaced here."""
+    due = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=3)
+    today = Weekdays(due.weekday())
+    tomorrow = Weekdays((due + DAY).weekday())
+    alarms = {"one time": {}, "daily": {"repeat_frequency": DAY},
+              "every two minutes": {"repeat_frequency": dt.timedelta(minutes=2)},
+              "weekday": {"repeat_days": {today, tomorrow}}}
+    run = Assistant(str(tmp_path), Clock(due)).start()
+    try:
+        for name, repeat in alarms.items():
+            run.manager.add_alert(alarm(due, name, timezone="UTC", **repeat))
+        # the daily call of an alarm for tomorrow comes today
+        other = run.manager.add_alert(alarm(due + DAY, "another weekday", timezone="UTC",
+                                            repeat_days={tomorrow}))
+        run.await_requests_sent(*run.manager.pending_ids)
+        run.scheduled.clear()
+        # a name that already repeats is not scheduled again
+        run.skill.cancel_scheduled_event(other)
+        run.skill.schedule_repeating_event(
+            run.manager._handle_alert_expiration, due, DAY.total_seconds(),
+            {"alert_reason": "expiration"}, name=other)
+        run.await_requests_sent(other)
+        while dt.datetime.now(dt.timezone.utc) < due + dt.timedelta(seconds=3):
+            run.service.tick()
+            time.sleep(0.1)
+        assert sorted(alert.alert_name for alert in run.expired) == \
+            sorted(alarms)
+        assert other in run.manager.pending_alerts
+    finally:
+        run.stop()
+
+
+def test_a_first_time_outside_the_list_of_weekdays(ringing):
+    """"Wake me tomorrow at 7 and every weekday", said on a Friday."""
+    run = ringing().start()
+    ident = run.manager.add_alert(alarm(SEVEN + 5 * DAY, **REPEATS["weekdays"]))  # Saturday
+    run.await_requests_sent(ident)
+    assert [day for day in range(9) if run.rings_at(SEVEN + day * DAY)] == [5, 7, 8]
+
+
+@pytest.mark.parametrize("rang_before", [False, True])
+def test_a_series_that_is_moved_to_a_saturday(ringing, rang_before):
+    """"Move my alarm to Saturday at 9", and yes to the question about the series."""
+    run = ringing().start()
+    ident = run.add(**REPEATS["weekdays"])
+    if rang_before:
+        assert run.rings_at(SEVEN)
+    run.scheduled.clear()
+    nine = SEVEN + dt.timedelta(hours=2)
+    run.manager.reschedule_alert(run.manager._pending_alerts[ident], nine + 5 * DAY)
+    run.await_requests_sent(ident)
+    rings = [moment for day in range(1, 9) for moment in (SEVEN + day * DAY, nine + day * DAY)
+             if run.rings_at(moment)]
+    assert rings == [nine + day * DAY for day in (5, 7, 8)]

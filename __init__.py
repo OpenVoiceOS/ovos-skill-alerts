@@ -773,7 +773,11 @@ class AlertSkill(ConversationalSkill):
             for alert in missed_alerts:
                 data = get_alert_dialog_data(alert, self.lang)
                 self.speak_dialog("list_alert_missed", data, wait=True)
-                self._dismiss_alert(alert.ident, speak=False)
+                if alert.ident in self.alert_manager.active_alerts:
+                    # its next occurrence rings now, and goes on
+                    self.alert_manager.rm_alert(alert.ident, AlertState.MISSED)
+                else:
+                    self._dismiss_alert(alert.ident, speak=False)
         else:
             self.speak_dialog("list_alert_none_missed", wait=True)
 
@@ -805,7 +809,7 @@ class AlertSkill(ConversationalSkill):
         if message.data.get("stored") or (begin and end):
             # TODO add saveguard for DAV conten?
             for alert in alerts:
-                self._dismiss_alert(alert.ident, drop_dav=True)
+                self._cancel_alert(alert.ident)
             return self.speak_dialog("confirm_cancel_timeframe" if begin else "confirm_cancel_all",
                                      {"kind": spoken_type, "num": len(alerts)},
                                      wait=True)
@@ -823,7 +827,7 @@ class AlertSkill(ConversationalSkill):
         # if default name, replace alert_type substring
         name = alert.alert_name.replace(spoken_type, "").strip()
 
-        self._dismiss_alert(alert.ident, drop_dav=True)
+        self._cancel_alert(alert.ident)
         self.speak_dialog('confirm_cancel_alert',
                           {'kind': spoken_type,
                            'name': name}, wait=True)
@@ -1632,7 +1636,7 @@ class AlertSkill(ConversationalSkill):
         else:
             for child in self.alert_manager.get_children(ident):
                 self.alert_manager.mark_todo_complete(child)
-            self._dismiss_alert(ident, drop_dav=True)
+            self._cancel_alert(ident)
         self.bus.emit(message.response({"ok": True, "ident": ident}))
 
     def _get_alerts_list(self,
@@ -1916,12 +1920,12 @@ class AlertSkill(ConversationalSkill):
         alert = Alert.from_dict(message.data['alert'])
         alert_id = alert.ident
         if alert_id in self.alert_manager.active_alerts:
-            self.alert_manager.rm_alert(alert_id)
+            self.alert_manager.rm_alert(alert_id, AlertState.ACTIVE)
             self.speak_dialog("confirm_dismiss_alert",
                               {"kind": spoken_alert_type(alert.alert_type)})
         elif alert_id in self.alert_manager.missed_alerts:
             #self.alert_manager.dismiss_missed_alert(alert_id)
-            self.alert_manager.rm_alert(alert_id)
+            self.alert_manager.rm_alert(alert_id, AlertState.MISSED)
         # the notification has to be explicitly removed to not force the user to
         # additionally push the trashbin button
         # TODO: remove with https://github.com/OpenVoiceOS/ovos-skill-homescreen/pull/92
@@ -2149,6 +2153,17 @@ class AlertSkill(ConversationalSkill):
         # deativate skill if no more active alerts
         if not self.alert_manager.get_active_alerts():
             self.deactivate()
+
+    def _cancel_alert(self, alert_id: str):
+        """Remove every copy of an alert, on the DAV server too: the one that
+        rings, the one that was missed and the next occurrence."""
+        dropped = False
+        for _ in range(3):
+            if self.alert_manager.get_alert_status(alert_id) == AlertState.REMOVED:
+                return
+            synchronized = self.alert_manager.get_alert(alert_id).synchronized
+            self._dismiss_alert(alert_id, drop_dav=not dropped)
+            dropped = dropped or synchronized
 
     def _dismiss_alert(self, alert_id: str, drop_dav: bool = False, speak: bool = False):
         """

@@ -33,6 +33,7 @@ from copy import deepcopy
 from typing import List, Dict, Tuple, Optional, Union, Any
 
 from dateutil.relativedelta import relativedelta
+from dateutil.tz import gettz
 import caldav
 from caldav.lib.error import NotFoundError
 from combo_lock import NamedLock
@@ -40,7 +41,7 @@ from json_database import JsonStorage
 from ovos_bus_client.message import Message
 from ovos_utils.log import LOG
 
-from ovos_skill_alerts.util import AlertState, AlertType, DAVType, LOCAL_USER
+from ovos_skill_alerts.util import AlertState, AlertType, DAVType, LOCAL_USER, Weekdays
 from ovos_skill_alerts.util.alert import Alert, alert_time_in_range, is_alert_type, properties_changed
 from ovos_skill_alerts.util.dav_utils import get_dav_items, DAVCredentials
 from ovos_skill_alerts.util.parse_utils import get_default_alert_name, has_default_name
@@ -256,10 +257,10 @@ class AlertManager:
         :param alert_id: ID of alert to query
         :returns: AlertState of the requested alert or None if alert not found
         """
-        if alert_id in self._missed_alerts:
-            return AlertState.MISSED
         if alert_id in self._active_alerts:
             return AlertState.ACTIVE
+        if alert_id in self._missed_alerts:
+            return AlertState.MISSED
         if alert_id in self._pending_alerts:
             return AlertState.PENDING
         return AlertState.REMOVED
@@ -615,7 +616,8 @@ class AlertManager:
         LOG.info((f"Removing {disposition.name} {removed_alert.alert_type.name}:"
                   f" {removed_alert.alert_name} ({alert_id})"))
 
-        if removed_alert.has_expiration:
+        # the next occurrence is scheduled under the ident of the removed one
+        if removed_alert.has_expiration and alert_id not in self._pending_alerts:
             self._cancel_scheduled_event(removed_alert)
         if removed_alert.related_to:
             parents = self.get_parents(alert_id)
@@ -757,13 +759,18 @@ class AlertManager:
 
         LOG.debug(f'alert {reason}: {alert_id} ({alert_name})')
         if reason == "expiration":
-            if not self._is_due(alert, scheduler):
+            due = dt.datetime.fromisoformat(scheduler["due"]) \
+                if scheduler.get("due") else None
+            if due and not self._is_due(alert, due):
                 # the recurrence carrying a wall-clock repeat came round
                 # before the alert did; there is nothing to ring yet
                 self._reschedule(alert, alert_id)
                 return
+            due = due or alert.awaited_expiration
+            if self._moved_past(alert, due):
+                alert_cpy.expiration = due.astimezone(alert.timezone)
             self._active_alerts[alert_id] = alert_cpy
-            self._advance_or_drop(alert, alert_id)
+            self._advance_or_drop(alert, alert_id, due)
             if self._delivered_late(scheduler):
                 # the assistant was not there to ring at the time, and an
                 # alarm going off long after it was due is worse than one that
@@ -794,13 +801,20 @@ class AlertManager:
                     self._missed_alerts.pop(alert_id)
             return alert
 
-    def _advance_or_drop(self, alert: Alert, alert_id: str):
+    @staticmethod
+    def _moved_past(alert: Alert, due: dt.datetime) -> bool:
+        """Whether a read of `alert.expiration` already moved the alert on
+        from this occurrence."""
+        stored = alert.data["next_expiration_time"]
+        return dt.datetime.fromisoformat(stored) > due + MISSED_AFTER
+
+    def _advance_or_drop(self, alert: Alert, alert_id: str, due: dt.datetime):
         """
         Move an alert on to its next occurrence, or forget it when it has run
         out of them. A fixed period is already held by the scheduler; a
         wall-clock repeat is moved on here.
         """
-        if alert.advance() is None:
+        if not self._moved_past(alert, due) and alert.advance() is None:
             self.rm_alert(alert_id, AlertState.PENDING)
             return
         # only relevant to DAV, so the alert isn't overwritten there
@@ -820,15 +834,19 @@ class AlertManager:
         self._schedule_alert(alert, alert_id)
 
     @staticmethod
-    def _is_due(alert: Alert, scheduler: dict) -> bool:
+    def _is_due(alert: Alert, due: dt.datetime) -> bool:
         """
         Whether an occurrence is the one the alert is waiting for, rather than
         the recurrence that carries it coming round in between.
         """
-        due = scheduler.get("due")
-        if not due or alert.expiration is None:
-            return True
-        return dt.datetime.fromisoformat(due) >= alert.expiration - MISSED_AFTER
+        late = due - alert.awaited_expiration
+        if late > MISSED_AFTER and alert.repeat_days:
+            # The awaited occurrence never came, so this one has to be on the
+            # list. The awaited one rings on any day: a user can name a first
+            # time that is not on the list.
+            local = due.astimezone(gettz(alert.timezone_name))
+            return Weekdays(local.weekday()) in alert.repeat_days
+        return late >= -MISSED_AFTER
 
     @staticmethod
     def _delivered_late(scheduler: dict) -> bool:
