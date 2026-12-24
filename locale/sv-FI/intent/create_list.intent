@@ -1,3 +1,5 @@
 # Finland-Swedish machine draft, unvouched
 ny lista [{list_name}]
 jag vill ha en ny lista [som heter {list_name}]
+(skapa|gör|lägg till) en [ny] lista [som heter {list_name}]
+(skapa|gör|lägg till) en [ny] {list_name} lista

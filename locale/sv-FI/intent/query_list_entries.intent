@@ -1,3 +1,14 @@
 # Finland-Swedish machine draft, unvouched
 vad finns det på min (att göra|todo)-lista
 vilka saker står på listan [{list_name}]
+(vilka poster|vad) (står|finns) på [min|] lista[n] [{list_name}]
+(läs|visa) [mig] posterna på lista[n] [{list_name}]
+(vilka poster|vad) (står|finns) på {list_name} lista[n]
+(läs|visa) [mig] posterna på {list_name} lista[n]
+vad (står|finns) på min (att göra|todo)[-lista]
+vad ska jag göra
+vad har jag att göra
+vad är det jag fortfarande behöver göra
+kan du läsa upp (min att göra-lista|allt på min att göra-lista)
+kan du läsa upp allt som jag har skrivit på min att göra-lista
+vad står det på inköpslistan
