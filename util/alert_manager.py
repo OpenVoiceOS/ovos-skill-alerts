@@ -28,6 +28,7 @@
 
 import datetime as dt
 import os
+import re
 from uuid import uuid4
 from copy import deepcopy
 from typing import List, Dict, Tuple, Optional, Union, Any
@@ -62,6 +63,11 @@ MISSED_AFTER = dt.timedelta(seconds=60)
 #: held as because a spent single occurrence is retired by the scheduler once
 #: the handler it called returns, which would take the replacement with it.
 _CARRIER_PERIOD = 24 * 60 * 60
+#: what OVOS-MSG-1 §2.1 allows in a message type, without the ":" that the
+#: scheduler refuses. The scheduler fires an event with the name of a schedule.
+_VALID_NAME = re.compile(r"[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*")
+#: before the hex form of an ident that is no valid name
+_HEX = "hex_"
 
 
 
@@ -661,10 +667,22 @@ class AlertManager:
     def _schedule_name(ident: str, reason: str) -> str:
         """
         The name one alert's timing is known by. The name is the identity a
-        schedule is replaced and cancelled by, so it is the alert's own uuid,
-        with the prenotification hanging off it.
+        schedule is replaced and cancelled by, so it is the alert's own ident,
+        with the prenotification hanging off it. The UID of a calendar entry
+        can be no valid name, and then its hex form is used.
         """
+        if not _VALID_NAME.fullmatch(ident) or ident.startswith(_HEX) \
+                or ident.endswith(".pre"):
+            ident = _HEX + ident.encode().hex()
         return ident if reason == "expiration" else f"{ident}.pre"
+
+    @staticmethod
+    def _scheduled_ident(name: str) -> str:
+        """The ident of the alert that a schedule name belongs to."""
+        ident = name[:-len(".pre")] if name.endswith(".pre") else name
+        if ident.startswith(_HEX):
+            return bytes.fromhex(ident[len(_HEX):]).decode()
+        return ident
 
     def _schedule_alert(self, alrt: Alert, ident: str, reason: str = "expiration"):
         """
@@ -740,9 +758,8 @@ class AlertManager:
         :param message: Message associated with expired alert
         """
         scheduler = message.context.get("scheduler") or dict()
-        name = scheduler.get("id") or message.context.get("ident") or \
-            message.data.get("context", {}).get("ident", "")
-        alert_id = name[:-len(".pre")] if name.endswith(".pre") else name
+        alert_id = self._scheduled_ident(scheduler["id"]) if scheduler.get("id") else \
+            message.context.get("ident") or message.data.get("context", {}).get("ident", "")
         reason = message.data.get("alert_reason") or \
             message.context.get("alert_reason")
         alert_name = message.data.get("alert_name")
@@ -925,6 +942,10 @@ class AlertManager:
         always going to fire at.
         """
         for ident, alert in self.pending_alerts.items():
+            if self._schedule_name(ident, "expiration") != ident:
+                # older versions scheduled it under a name that cannot fire
+                self._skill.cancel_scheduled_event(ident)
+                self._skill.cancel_scheduled_event(f"{ident}.pre")
             if alert.expiration:
                 self._schedule_alert(alert, ident)
             if alert.prenotification:
@@ -950,12 +971,12 @@ class AlertManager:
             set(message.data.get("fired_late") or ())
         if not undelivered or message.data.get("next") is not None:
             return
+        alert_id = self._scheduled_ident(schedule_id)
         with self._read_lock:
-            if schedule_id not in self._pending_alerts:
+            if alert_id not in self._pending_alerts:
                 return
-            LOG.info(f"Alert {schedule_id} was due while nothing was listening")
-            self._missed_alerts[schedule_id] = \
-                self._pending_alerts.pop(schedule_id)
+            LOG.info(f"Alert {alert_id} was due while nothing was listening")
+            self._missed_alerts[alert_id] = self._pending_alerts.pop(alert_id)
         self._dump_cache()
 
     def write_cache_now(self):
