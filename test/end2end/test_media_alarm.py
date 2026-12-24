@@ -98,6 +98,9 @@ class TestMediaAlarm(TestCase):
         self.log.append("play")
         self.played.append(message.data["media"]["uri"])
         for delay, kind, state in self.reports:
+            if not delay:  # the player reports from inside the play call
+                self._report(kind, state)
+                continue
             timer = Timer(delay, self._report, (kind, state))
             timer.daemon = True
             timer.start()
@@ -208,7 +211,15 @@ class TestMediaAlarm(TestCase):
 
     def test_an_error_before_the_player_says_that_it_plays(self):
         self.reports = [(0, "media", MediaState.INVALID_MEDIA),
-                        (0.5, "player", PlayerState.PLAYING)]
+                        (0, "player", PlayerState.PLAYING),
+                        (0.5, "player", PlayerState.STOPPED)]
+        self._ring()
+        self._assert_the_sound_replaces_the_media()
+
+    def test_an_error_with_no_other_report(self):
+        """A stream that fails the validation: the player never says PLAYING."""
+        self.reports = [(0, "media", MediaState.INVALID_MEDIA)]
+        self._patch("ovos_skill_alerts.util.media.PLAY_TIMEOUT", 60)
         self._ring()
         self._assert_the_sound_replaces_the_media()
 
