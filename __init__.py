@@ -97,7 +97,9 @@ class AlertSkill(ConversationalSkill):
 
         self._alert_manager = None
         self._gui_timer_lock = RLock()
-        self.original_volume = None  # before a ringing alert, None when unknown
+        self.original_volume = None  # before the first ringing alert, None when unknown
+        self._loud_alerts = set()  # idents of the alerts that need the alert volume
+        self._volume_lock = RLock()
 
         super().__init__(*args, **kwargs)
 
@@ -1993,8 +1995,6 @@ class AlertSkill(ConversationalSkill):
         :param alert: Alert that has expired
         """
         # volume handling
-        response = self.bus.wait_for_response(Message("mycroft.volume.get"))
-        self.original_volume = response.data.get("percent") if response else None
         secs_played = 0
         timeout = self.alert_timeout_seconds
         max_volume = self.play_volume
@@ -2008,9 +2008,8 @@ class AlertSkill(ConversationalSkill):
             steps = int(timeout / 2 / ((max_volume - volume) / 0.1))
         else:
             volume = max_volume
-        self.bus.emit(Message("mycroft.volume.set", {"percent": volume}))
-
         alert_id = alert.ident
+        self._raise_volume(alert_id, volume)
 
         # check if a ocp request is successful
         # if request can't be served, fallback to default behaviour
@@ -2035,6 +2034,7 @@ class AlertSkill(ConversationalSkill):
 
             if not to_play:
                 self._speak_notify_expired(alert)
+                self._restore_volume(alert_id)
                 return
 
         # display card and register with notification system
@@ -2058,12 +2058,25 @@ class AlertSkill(ConversationalSkill):
 
         # reset volume
         if not to_play == "ocp":
-            self._restore_volume()
+            self._restore_volume(alert_id)
 
-    def _restore_volume(self):
-        """Put the volume back, when the device told it before the alert."""
-        if self.original_volume is not None:
-            self.bus.emit(Message("mycroft.volume.set", {"percent": self.original_volume}))
+    def _raise_volume(self, alert_id: str, volume: float):
+        """Set the volume of a ringing alert, and keep the one from before."""
+        with self._volume_lock:
+            if not self._loud_alerts:
+                response = self.bus.wait_for_response(Message("mycroft.volume.get"))
+                self.original_volume = response.data.get("percent") if response else None
+            self._loud_alerts.add(alert_id)
+            self.bus.emit(Message("mycroft.volume.set", {"percent": volume}))
+
+    def _restore_volume(self, alert_id: str):
+        """Put the volume back after the last ringing alert, when it is known."""
+        with self._volume_lock:
+            if alert_id not in self._loud_alerts:
+                return
+            self._loud_alerts.remove(alert_id)
+            if not self._loud_alerts and self.original_volume is not None:
+                self.bus.emit(Message("mycroft.volume.set", {"percent": self.original_volume}))
 
     def _speak_notify_expired(self, alert: Alert):
 
@@ -2124,15 +2137,11 @@ class AlertSkill(ConversationalSkill):
         """
         duration = duration or self.snooze_duration
         self._delete_homescreen_notification(alert)
+        self._restore_volume(alert.ident)
         if alert.alert_type == AlertType.ALARM:
-            if not self.speak_alarm:
-                self._restore_volume()
             if alert.ocp_request:
                 self.bus.emit(Message("ovos.common_play.stop", {}))
             self._release_gui_alarm(alert.ident)
-        elif alert.alert_type == AlertType.TIMER:
-            if not self.speak_timer:
-                self._restore_volume()
 
         snoozed_alert = self.alert_manager.snooze_alert(alert.ident,
                                                         duration)
@@ -2157,14 +2166,12 @@ class AlertSkill(ConversationalSkill):
             LOG.debug(f"{alert_id} already removed")
             return
 
+        self._restore_volume(alert_id)
+
         # release from gui
         if alert.alert_type == AlertType.TIMER:
             self.alert_manager.dismiss_alert_from_gui(alert_id)
-            if disposition == AlertState.ACTIVE and not self.speak_timer:
-                self._restore_volume()
         elif alert.alert_type == AlertType.ALARM:
-            if disposition == AlertState.ACTIVE and not self.speak_alarm:
-                self._restore_volume()
             # stop ocp alarm
             if alert.ocp_request and alert.is_expired:
                 self.bus.emit(Message("ovos.common_play.stop", {}))
