@@ -5,6 +5,7 @@ A UID holds characters, above all "@", that a bus message type does not allow
 """
 import datetime as dt
 import re
+from unittest.mock import patch
 
 import pytest
 
@@ -103,9 +104,11 @@ def test_a_calendar_event_during_a_time_off_is_missed(assistant, clock, uid):  #
     assert second.manager.pending_alerts == {}
 
 
+@pytest.mark.parametrize("cleared", [False, True])
 @pytest.mark.parametrize("uid", [UIDS["google"], UIDS["other"]], ids=["google", "other"])
-def test_a_missed_event_that_an_older_version_saved(ringing, uid):  # noqa: F811
-    """No alert is pending, and the old schedule would be due at each start."""
+def test_a_missed_event_that_an_older_version_saved(ringing, uid, cleared):  # noqa: F811
+    """No alert is pending, and the old schedule would be due at each start.
+    The user can have cleared the missed alert before the update."""
     first = ringing().start()
     first.manager.add_alert(Alert.create(expiration=SEVEN, alert_name="dentist",
                                          alert_type=AlertType.EVENT, context={"ident": uid}))
@@ -114,12 +117,17 @@ def test_a_missed_event_that_an_older_version_saved(ringing, uid):  # noqa: F811
     first.await_schedules()
     first.skill.schedule_event(lambda message: None, SEVEN, {}, name=uid)
     first.await_schedules(uid)
+    if cleared:
+        with patch.object(first.manager, "_cancel_scheduled_event"):
+            first.manager.rm_alert(uid, AlertState.PENDING)
     first.stop()
 
-    second = ringing(SEVEN + dt.timedelta(hours=1))
+    first.traveller.move_to(SEVEN + dt.timedelta(hours=1))
+    second = ringing()
+    second.clock.now = SEVEN + dt.timedelta(hours=1)
     second.await_schedules()
     second.start()
-    assert list(second.manager.missed_alerts) == [uid]
+    assert list(second.manager.missed_alerts) == ([] if cleared else [uid])
     assert second.manager.pending_alerts == {}
 
 

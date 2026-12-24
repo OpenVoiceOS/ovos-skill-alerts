@@ -29,6 +29,7 @@
 import datetime as dt
 import os
 import re
+from threading import Thread
 from uuid import uuid4
 from copy import deepcopy
 from typing import List, Dict, Tuple, Optional, Union, Any
@@ -39,6 +40,7 @@ import caldav
 from caldav.lib.error import NotFoundError
 from combo_lock import NamedLock
 from json_database import JsonStorage
+from ovos_bus_client.apis.scheduler import SchedulerError
 from ovos_bus_client.message import Message
 from ovos_utils.log import LOG
 
@@ -128,6 +130,8 @@ class AlertManager:
         self._load_cache()
         if self._skill.bus:
             self._skill.bus.on(SCHEDULER_MISSED, self._handle_missed_occurrence)
+            # the answer of the scheduler must not hold up the start
+            Thread(target=self._drop_schedules_that_cannot_fire, daemon=True).start()
         self.reschedule_pending_alerts()
 
     @property
@@ -941,16 +945,27 @@ class AlertManager:
         second one beside it. A single occurrence keeps the instant it was
         always going to fire at.
         """
-        for ident in self.pending_ids | self.missed_ids:
-            if self._schedule_name(ident, "expiration") != ident:
-                # older versions scheduled it under a name that cannot fire
-                self._skill.cancel_scheduled_event(ident)
-                self._skill.cancel_scheduled_event(f"{ident}.pre")
         for ident, alert in self.pending_alerts.items():
             if alert.expiration:
                 self._schedule_alert(alert, ident)
             if alert.prenotification:
                 self._schedule_alert(alert, ident, "prenotification")
+
+    def _drop_schedules_that_cannot_fire(self):
+        """
+        Remove the schedules that older versions named after the UID of a
+        calendar entry. One that is due can stop the scheduler at its start.
+        The user may have cleared its alert, so the scheduler is asked.
+        """
+        try:
+            schedules = self._skill.event_scheduler.list()
+        except SchedulerError as err:
+            LOG.debug(f"The scheduler lists no schedules: {err}")
+            return
+        for schedule in schedules:
+            name = schedule["record"]["id"]
+            if not _VALID_NAME.fullmatch(name):
+                self._skill.cancel_scheduled_event(name)
 
     def _handle_missed_occurrence(self, message: Message):
         """
