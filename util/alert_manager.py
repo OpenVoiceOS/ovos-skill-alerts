@@ -1135,9 +1135,10 @@ class AlertManager:
                         )
                     # check if the event got edited upstream to replace the alert
                     else:
-                        stored_alert = self.get_alert(alert.ident)
+                        # a ringing or missed copy can have the same ident
+                        stored_alert = self.pending_alerts.get(alert.ident)
                         if stored_alert and properties_changed(stored_alert, alert):
-                            self.rm_alert(stored_alert.ident)
+                            self.rm_alert(stored_alert.ident, AlertState.PENDING)
                             self.add_alert(alert)
                             # keep the alert type as it is hard to determine reminder/event
                             alert.alert_type = stored_alert.alert_type
