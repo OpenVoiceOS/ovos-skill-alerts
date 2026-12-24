@@ -659,3 +659,59 @@ def test_a_cancelled_alarm_never_rings_again(ringing, repeat, when, cancel):
     assert run.manager.get_alert_status(ident) == AlertState.REMOVED
     run.await_schedules()
     assert not run.rings_at(SEVEN + DAY)
+
+
+def test_two_alarms_at_the_same_time_both_ring(ringing):
+    """The first one lists the alerts while the second one is due."""
+    run = ringing().start()
+    idents = {run.add(**REPEATS["daily"]), run.add(**REPEATS["weekdays"])}
+    run.on_sound = run.manager.get_alerts
+    for day in range(2):
+        run.run_until(SEVEN + day * DAY + dt.timedelta(seconds=5))
+        missed = run.manager.missed_alerts
+        assert set(missed) == idents, f"day {day + 1}"
+        assert {alert.expiration or dt.datetime.fromisoformat(alert.data["next_expiration_time"])
+                for alert in missed.values()} == {SEVEN + day * DAY}
+        for ident in idents:
+            run.manager.rm_alert(ident, AlertState.MISSED)
+
+
+@pytest.mark.parametrize("listed", [False, True])
+def test_the_daily_carrier_does_not_ring_on_a_weekend(ringing, listed):
+    """The schedule of a weekday alarm comes every day when the request that
+    moves it to the next weekday gets lost."""
+    run = ringing().start()
+    ident = run.add(**REPEATS["weekdays"])
+    for day in range(4):
+        assert run.rings_at(SEVEN + day * DAY)
+    with patch.object(run.manager, "_reschedule"):
+        assert run.rings_at(SEVEN + 4 * DAY)
+    if listed:
+        run.manager.get_alerts()
+    assert not run.rings_at(SEVEN + 5 * DAY)
+    run.await_next_occurrence(ident)
+    assert run.next_occurrence(ident) == SEVEN + 7 * DAY
+    assert run.rings_at(SEVEN + 7 * DAY)
+
+
+def test_alarms_ring_on_the_real_clock(tmp_path):
+    """No clock is moved or replaced here."""
+    due = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=3)
+    today = Weekdays(due.weekday())
+    tomorrow = Weekdays((due + DAY).weekday())
+    alarms = {"one time": {}, "daily": {"repeat_frequency": DAY},
+              "every two minutes": {"repeat_frequency": dt.timedelta(minutes=2)},
+              "weekday": {"repeat_days": {today, tomorrow}},
+              "another weekday": {"repeat_days": {tomorrow}}}
+    run = Assistant(str(tmp_path), Clock(due)).start()
+    try:
+        for name, repeat in alarms.items():
+            run.manager.add_alert(alarm(due, name, timezone="UTC", **repeat))
+        run.await_requests_sent(*run.manager.pending_ids)
+        while dt.datetime.now(dt.timezone.utc) < due + dt.timedelta(seconds=3):
+            run.service.tick()
+            time.sleep(0.1)
+        assert sorted(alert.alert_name for alert in run.expired) == \
+            sorted(alarms.keys() - {"another weekday"})
+    finally:
+        run.stop()
