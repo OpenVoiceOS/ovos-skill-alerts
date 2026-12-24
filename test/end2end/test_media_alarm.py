@@ -155,7 +155,8 @@ class TestMediaAlarm(TestCase):
             alert_name="wake up", alert_type=AlertType.ALARM, lang=LANG)
         alarm.ocp_request = media
         self.skill.alert_manager.add_alert(alarm)
-        self.assertTrue(self._wait(lambda: len(self.played) > plays))
+        if media:
+            self.assertTrue(self._wait(lambda: len(self.played) > plays))
         return alarm
 
     def test_the_alarm_gets_the_best_result_and_plays_it(self):
@@ -273,6 +274,9 @@ class TestMediaAlarm(TestCase):
         self.assertEqual(self.skill.alert_manager.get_alert_status(alarm.ident),
                          AlertState.REMOVED)
 
+    def _watches(self):
+        return len(self.bus.ee.listeners("ovos.common_play.media.state"))
+
     def _stop_player(self):
         self.bus.emit(Message("ovos.common_play.stop"))
         self._report("media", MediaState.END_OF_MEDIA)
@@ -297,6 +301,30 @@ class TestMediaAlarm(TestCase):
         self._assert_silence(alarm)
         self.assertNotIn("stop", self.log)
 
+    def test_a_satellite_does_not_dismiss_the_alarm(self):
+        alarm = self._ring()
+        self.assertTrue(self._wait(lambda: "card" in self.log))
+        context = {"session": Session("another room").serialize()}
+        self.bus.emit(Message("ovos.common_play.stop", {}, context))
+        self.bus.emit(Message("ovos.common_play.play", {"media": MEDIA, "utterance": "play jazz"}, context))
+        time.sleep(3)
+        self.assertIn(alarm.ident, self.skill.alert_manager.active_alerts)
+
+    def test_a_snooze_ends_the_ringing(self):
+        for media in (MEDIA, None):
+            with self.subTest(media=media), patch("ovos_skill_alerts.LOG.exception") as error:
+                self.log.clear()
+                before = self._watches()
+                alarm = self._ring(media)
+                self.assertTrue(self._wait(lambda: "card" in self.log))
+                self.skill._snooze_alert(self.skill.alert_manager.get_alert(alarm.ident))
+                self.assertTrue(self._wait(lambda: self._watches() == before))
+                time.sleep(2)
+                sounds = self.log.count("sound")
+                time.sleep(3)
+                self.assertEqual(self.log.count("sound"), sounds)
+                error.assert_not_called()
+
     def test_the_dismissal_of_one_music_alarm_keeps_the_other(self):
         first, second = self._ring(), self._ring({**MEDIA, "title": "Second"})
         self.skill._dismiss_alert(second.ident)
@@ -305,10 +333,7 @@ class TestMediaAlarm(TestCase):
         self.assertIn(first.ident, self.skill.alert_manager.active_alerts)
 
     def test_an_alarm_that_goes_off_again_has_one_watch(self):
-        def watches():
-            return len(self.bus.ee.listeners("ovos.common_play.media.state"))
-
-        before = watches()
+        before = self._watches()
         alarm = self._ring()
         for _ in range(2):
             again = deepcopy(self.skill.alert_manager.get_alert(alarm.ident))
@@ -318,7 +343,7 @@ class TestMediaAlarm(TestCase):
             handler.join(5)
             self.assertFalse(handler.is_alive())
         self.assertTrue(self._wait(lambda: len(self.played) == 3))
-        self.assertTrue(self._wait(lambda: watches() == before + 1), watches())
+        self.assertTrue(self._wait(lambda: self._watches() == before + 1), self._watches())
         time.sleep(3)
         self.assertNotIn("stop", self.log)
         self.assertNotIn("sound", self.log)
