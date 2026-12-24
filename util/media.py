@@ -1,8 +1,7 @@
-from threading import Event
-from typing import Optional
+import time
+from typing import Callable, Optional
 
-from ovos_utils.log import LOG
-from ovos_utils.ocp import PlayerState, TrackState
+from ovos_utils.ocp import MediaState, PlayerState, TrackState
 from ovos_bus_client import Message, MessageBusClient
 from ovos_bus_client.apis.ocp import OCPInterface
 from ovos_bus_client.util import get_message_lang
@@ -22,14 +21,10 @@ MEDIA_TYPES = ("audiobook", "podcast", "music", "radio", "news", "video",
 SEARCH_TIMEOUT = 45
 PLAY_TIMEOUT = 10
 
-# What a player reports when a track starts.
-PLAYING = {
-    "ovos.common_play.player.state": {PlayerState.PLAYING},
-    "ovos.common_play.track.state": {
-        TrackState.PLAYING_SKILL, TrackState.PLAYING_AUDIOSERVICE,
-        TrackState.PLAYING_VIDEO, TrackState.PLAYING_AUDIO,
-        TrackState.PLAYING_MPRIS, TrackState.PLAYING_WEBVIEW},
-}
+PLAYING_TRACK = {
+    TrackState.PLAYING_SKILL, TrackState.PLAYING_AUDIOSERVICE,
+    TrackState.PLAYING_VIDEO, TrackState.PLAYING_AUDIO,
+    TrackState.PLAYING_MPRIS, TrackState.PLAYING_WEBVIEW}
 
 
 def ocp_query(phrase: str, message: Message,
@@ -52,24 +47,68 @@ def ocp_query(phrase: str, message: Message,
     return response.data["best"] if response else None
 
 
-def ocp_request(alert: Alert, bus: MessageBusClient) -> bool:
-    """Play the media of the alert; True when the player starts it."""
-    started = Event()
+class MediaPlayback:
+    """The media of an alert, from the play request to its end."""
 
-    def on_state(message: Message):
-        if message.data.get("state") in PLAYING[message.msg_type]:
-            started.set()
+    def __init__(self, media: dict, bus: MessageBusClient):
+        self.bus = bus
+        self.playing = False
+        self.failed = False
+        self.player_answers = True
+        self._handlers = {
+            "ovos.common_play.player.state": self._on_player_state,
+            "ovos.common_play.track.state": self._on_track_state,
+            "ovos.common_play.media.state": self._on_media_state,
+        }
+        for topic, handler in self._handlers.items():
+            bus.on(topic, handler)
+        OCPInterface(bus).play([media])
 
-    for topic in PLAYING:
-        bus.on(topic, on_state)
-    try:
-        OCPInterface(bus).play([alert.ocp_request])
-        success = started.wait(PLAY_TIMEOUT)
-    finally:
-        for topic in PLAYING:
-            bus.remove(topic, on_state)
-    LOG.debug(f"OCP request success: {success}")
-    return success
+    def _on_player_state(self, message: Message):
+        state = message.data.get("state")
+        if state == PlayerState.PLAYING:
+            self.playing = not self.failed
+        elif state == PlayerState.STOPPED:
+            self.playing = False
+
+    def _on_track_state(self, message: Message):
+        if message.data.get("state") in PLAYING_TRACK:
+            self.playing = not self.failed
+
+    def _on_media_state(self, message: Message):
+        # A player can say PLAYING before or after it finds a dead address, so
+        # an error is final.
+        state = message.data.get("state")
+        if state == MediaState.INVALID_MEDIA:
+            self.failed = True
+        if state in (MediaState.INVALID_MEDIA, MediaState.END_OF_MEDIA):
+            self.playing = False
+
+    def wait_for_start(self, is_wanted: Callable[[], bool]):
+        """Wait until the media plays, fails or is not wanted any more."""
+        end = time.monotonic() + PLAY_TIMEOUT
+        while is_wanted() and not (self.playing or self.failed) \
+                and time.monotonic() < end:
+            time.sleep(0.1)
+
+    def check_player(self):
+        """A player that died sends no state, so ask it."""
+        self.player_answers = self.bus.wait_for_response(
+            Message("ovos.common_play.ping"), "ovos.common_play.pong") is not None
+
+    @property
+    def is_silent(self) -> bool:
+        return not (self.playing and self.player_answers)
+
+    def close(self):
+        """Stop listening to the player; the media plays on."""
+        for topic, handler in self._handlers.items():
+            self.bus.remove(topic, handler)
+
+    def stop(self):
+        """Stop the media, or keep it from starting late."""
+        self.close()
+        self.bus.emit(Message("ovos.common_play.stop"))
 
 
 def get_ocp_media_type(message: Message) -> str:
