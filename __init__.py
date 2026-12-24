@@ -2004,7 +2004,8 @@ class AlertSkill(ConversationalSkill):
         :param message: the Message of the expiration, in a thread of its own;
             speak() finds it here and answers the right session
         """
-        self._ringing[alert.ident] = alert
+        alert_id = alert.ident  # a snooze renames the alert
+        self._ringing[alert_id] = alert
         if alert.ocp_request or alert.audio_file:
             self._play_notify_expired(alert)
         elif alert.alert_type == AlertType.ALARM and not self.speak_alarm:
@@ -2019,19 +2020,20 @@ class AlertSkill(ConversationalSkill):
         if alert.ocp_request or alert.alert_type == AlertType.TIMER:
             return
 
-        if self._is_ringing(alert):
-            self.alert_manager.mark_alert_missed(alert.ident)
+        if self._is_ringing(alert_id, alert):
+            self.alert_manager.mark_alert_missed(alert_id)
 
-    def _is_ringing(self, alert: Alert) -> bool:
+    def _is_ringing(self, alert_id: str, alert: Alert) -> bool:
         """Whether nobody dismissed the alert, and it did not go off again."""
-        return self._ringing[alert.ident] is alert and \
-            self.alert_manager.get_alert_status(alert.ident) == AlertState.ACTIVE
+        return self._ringing[alert_id] is alert and \
+            self.alert_manager.get_alert_status(alert_id) == AlertState.ACTIVE
 
     def _play_notify_expired(self, alert: Alert):
         """
         Handle audio playback on alert expiration
         :param alert: Alert that has expired
         """
+        alert_id = alert.ident
         # volume handling
         self.original_volume = self.bus.wait_for_response(
             Message("mycroft.volume.get")
@@ -2054,12 +2056,12 @@ class AlertSkill(ConversationalSkill):
         media = to_play = None
         if alert.media_type == "ocp":
             media = MediaPlayback(alert.ocp_request, self.bus)
-            media.wait_for_start(lambda: self._is_ringing(alert))
+            media.wait_for_start(lambda: self._is_ringing(alert_id, alert))
             if media.ended_by_user:
-                return self._dismiss_stopped_media(media, alert)
-            if self._ringing[alert.ident] is not alert:
+                return self._dismiss_stopped_media(media, alert_id, alert)
+            if self._ringing[alert_id] is not alert:
                 return media.close()
-            if not self._is_ringing(alert):
+            if not self._is_ringing(alert_id, alert):
                 return media.stop()
             if not media.playing:
                 media = self._give_up_media(media, alert)
@@ -2076,7 +2078,7 @@ class AlertSkill(ConversationalSkill):
         # the timeout is for the sound: media is watched until the alert is
         # dismissed, because it can fail or end at any time
         silent_secs = 0
-        while self._is_ringing(alert) and (media or secs_played < timeout):
+        while self._is_ringing(alert_id, alert) and (media or secs_played < timeout):
             secs_played += 1
             if escalate and secs_played % steps == 0 \
                     and volume < max_volume:
@@ -2088,7 +2090,7 @@ class AlertSkill(ConversationalSkill):
                 self.bus.emit(Message("mycroft.volume.increase", _data))
             if media:
                 if media.ended_by_user:
-                    return self._dismiss_stopped_media(media, alert)
+                    return self._dismiss_stopped_media(media, alert_id, alert)
                 if silent_secs or secs_played % 10 == 0:
                     media.check_player()
                 # a dismissal and the next track of a playlist also stop the
@@ -2108,17 +2110,17 @@ class AlertSkill(ConversationalSkill):
 
         if media:
             media.close()
-        elif self._ringing[alert.ident] is alert:
+        elif self._ringing[alert_id] is alert:
             # reset volume
             self.bus.emit(Message("mycroft.volume.set", {"percent": self.original_volume}))
 
-    def _dismiss_stopped_media(self, media: MediaPlayback, alert: Alert):
+    def _dismiss_stopped_media(self, media: MediaPlayback, alert_id: str, alert: Alert):
         """Dismiss an alert whose media a person stopped or replaced."""
         media.close()
-        if self._is_ringing(alert):
+        if self._is_ringing(alert_id, alert):
             # the player already does what the person asked for
             alert.ocp_request = None
-            self._dismiss_alert(alert.ident)
+            self._dismiss_alert(alert_id)
 
     @staticmethod
     def _give_up_media(media: MediaPlayback, alert: Alert) -> None:

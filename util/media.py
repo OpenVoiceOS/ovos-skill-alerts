@@ -5,6 +5,7 @@ from ovos_utils.log import LOG
 from ovos_utils.ocp import MediaState, PlayerState, TrackState
 from ovos_bus_client import Message, MessageBusClient
 from ovos_bus_client.apis.ocp import OCPInterface
+from ovos_bus_client.session import SessionManager
 from ovos_bus_client.util import get_message_lang
 
 from ovos_skill_alerts.util.alert import Alert
@@ -57,6 +58,11 @@ def stop_media(bus: MessageBusClient):
     bus.emit(Message("ovos.common_play.stop", {}, dict(OWN_REQUEST)))
 
 
+def _is_local(message: Message) -> bool:
+    """Whether the message is from this device, not from a satellite."""
+    return SessionManager.get(message).session_id == "default"
+
+
 class MediaPlayback:
     """The media of an alert, from the play request to its end."""
 
@@ -81,13 +87,15 @@ class MediaPlayback:
             LOG.exception("The media of the alert cannot be sent to the player")
             self.failed = True
 
+    # the player also obeys the default session only
+
     def _on_stop(self, message: Message):
-        if not message.context.get("alert_media"):
+        if not message.context.get("alert_media") and _is_local(message):
             self.ended_by_user = True
 
     def _on_play(self, message: Message):
         # a skill that streams its own track also sends this, with no utterance
-        if message.data.get("utterance"):
+        if message.data.get("utterance") and _is_local(message):
             self.ended_by_user = True
 
     def _on_player_state(self, message: Message):
