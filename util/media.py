@@ -1,6 +1,7 @@
 import time
 from typing import Callable, Optional
 
+from ovos_utils.log import LOG
 from ovos_utils.ocp import MediaState, PlayerState, TrackState
 from ovos_bus_client import Message, MessageBusClient
 from ovos_bus_client.apis.ocp import OCPInterface
@@ -47,6 +48,15 @@ def ocp_query(phrase: str, message: Message,
     return response.data["best"] if response else None
 
 
+# in the context of what this skill asks of the player, to tell it from a person
+OWN_REQUEST = {"alert_media": True}
+
+
+def stop_media(bus: MessageBusClient):
+    """Stop the player for this skill, not for a person."""
+    bus.emit(Message("ovos.common_play.stop", {}, dict(OWN_REQUEST)))
+
+
 class MediaPlayback:
     """The media of an alert, from the play request to its end."""
 
@@ -54,15 +64,31 @@ class MediaPlayback:
         self.bus = bus
         self.playing = False
         self.failed = False
+        self.ended_by_user = False
         self.player_answers = True
         self._handlers = {
             "ovos.common_play.player.state": self._on_player_state,
             "ovos.common_play.track.state": self._on_track_state,
             "ovos.common_play.media.state": self._on_media_state,
+            "ovos.common_play.stop": self._on_stop,
+            "ovos.common_play.play": self._on_play,
         }
         for topic, handler in self._handlers.items():
             bus.on(topic, handler)
-        OCPInterface(bus).play([media])
+        try:
+            OCPInterface(bus).play([media], source_message=Message("", {}, dict(OWN_REQUEST)))
+        except Exception:
+            LOG.exception("The media of the alert cannot be sent to the player")
+            self.failed = True
+
+    def _on_stop(self, message: Message):
+        if not message.context.get("alert_media"):
+            self.ended_by_user = True
+
+    def _on_play(self, message: Message):
+        # a skill that streams its own track also sends this, with no utterance
+        if message.data.get("utterance"):
+            self.ended_by_user = True
 
     def _on_player_state(self, message: Message):
         state = message.data.get("state")
@@ -87,7 +113,8 @@ class MediaPlayback:
     def wait_for_start(self, is_wanted: Callable[[], bool]):
         """Wait until the media plays, fails or is not wanted any more."""
         end = time.monotonic() + PLAY_TIMEOUT
-        while is_wanted() and not (self.playing or self.failed) \
+        while is_wanted() \
+                and not (self.playing or self.failed or self.ended_by_user) \
                 and time.monotonic() < end:
             time.sleep(0.1)
 
@@ -108,7 +135,7 @@ class MediaPlayback:
     def stop(self):
         """Stop the media, or keep it from starting late."""
         self.close()
-        self.bus.emit(Message("ovos.common_play.stop"))
+        stop_media(self.bus)
 
 
 def get_ocp_media_type(message: Message) -> str:
