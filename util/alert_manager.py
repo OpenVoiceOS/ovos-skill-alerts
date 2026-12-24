@@ -256,10 +256,10 @@ class AlertManager:
         :param alert_id: ID of alert to query
         :returns: AlertState of the requested alert or None if alert not found
         """
-        if alert_id in self._missed_alerts:
-            return AlertState.MISSED
         if alert_id in self._active_alerts:
             return AlertState.ACTIVE
+        if alert_id in self._missed_alerts:
+            return AlertState.MISSED
         if alert_id in self._pending_alerts:
             return AlertState.PENDING
         return AlertState.REMOVED
@@ -615,7 +615,8 @@ class AlertManager:
         LOG.info((f"Removing {disposition.name} {removed_alert.alert_type.name}:"
                   f" {removed_alert.alert_name} ({alert_id})"))
 
-        if removed_alert.has_expiration:
+        # the next occurrence is scheduled under the ident of the removed one
+        if removed_alert.has_expiration and alert_id not in self._pending_alerts:
             self._cancel_scheduled_event(removed_alert)
         if removed_alert.related_to:
             parents = self.get_parents(alert_id)
