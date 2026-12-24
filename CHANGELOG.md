@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.3a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.3a1) (2026-12-24)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.2a1...0.14.3a1)
+
+**Merged pull requests:**
+
+- fix\(locale\): the preposition before a spoken hour in Spanish and Catalan [\#536](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/536) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.2a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.2a1) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.1a2...0.14.2a1)
@@ -356,10 +364,6 @@
 ## [0.12.35a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.35a1) (2026-10-04)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.34a1...0.12.35a1)
-
-**Merged pull requests:**
-
-- fix\(locale\): pt-BR store examples match their own intents [\#413](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/413) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.34a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.34a1) (2026-10-04)
 
