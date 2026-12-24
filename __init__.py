@@ -34,7 +34,7 @@ from threading import RLock
 from typing import List, Optional
 
 from dateutil.relativedelta import relativedelta
-from ovos_bus_client.message import Message
+from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.session import SessionManager
 from ovos_date_parser import nice_date_time, nice_time, nice_duration
 from ovos_skill_alerts.util import AlertState, MatchLevel, AlertPriority, WEEKDAYS
@@ -55,8 +55,9 @@ from ovos_skill_alerts.util.locale import (
 from ovos_skill_alerts.util.parse_utils import parse_media_time_from_message
 from ovos_skill_alerts.util.media import (
     ocp_query,
-    ocp_request,
-    get_media_source_from_intent
+    MediaPlayback,
+    get_media_source_from_intent,
+    stop_media
 )
 from ovos_skill_alerts.util.parse_utils import (
     tokenize_utterance,
@@ -97,6 +98,8 @@ class AlertSkill(ConversationalSkill):
 
         self._alert_manager = None
         self._gui_timer_lock = RLock()
+        # the alert that rings, by ident; a repeating alert keeps its ident
+        self._ringing = {}
 
         super().__init__(*args, **kwargs)
 
@@ -322,20 +325,39 @@ class AlertSkill(ConversationalSkill):
         handle_create_alarm's {mediakind} branch (create_alarm.intent) --
         this used to be its own dedicated intent file/decorator, now folded
         in.
+        The alarm is set before the search, so a search that fails leaves an
+        alarm with the normal sound.
         :param message: Message associated with request
         :param alarm: The new alarm, with its expiration already resolved
         """
+        self.confirm_alert(alarm, message)
         if not self.bus.wait_for_response(Message("ovos.common_play.ping"),
                                           "ovos.common_play.pong"):
             return self.speak_dialog("ocp_missing")
 
-        ocp_result = self._ocp_query(message)
+        cancelled = []
+
+        def on_answer(answer: Message):
+            # get_response gives None for a cancel and for no answer
+            if SessionManager.get(answer).session_id == SessionManager.get(message).session_id:
+                cancelled.append(voc_match(answer.data["utterances"][0], "cancel", self.lang))
+
+        topic = f"{self.skill_id}.converse.get_response"
+        self.bus.on(topic, on_answer)
+        try:
+            ocp_result = self._ocp_query(message)
+        finally:
+            self.bus.remove(topic, on_answer)
         if ocp_result is None:
-            return self.speak_dialog("ocp_breaking_up")
+            if any(cancelled):
+                self._dismiss_alert(alarm.ident, drop_dav=True, speak=True)
+            return
 
         alarm.ocp_request = ocp_result
-        assert alarm.media_type == "ocp"
-        self.confirm_alert(alarm, message)
+        self.alert_manager.write_cache_now()
+        self.alert_manager.sync_dav_item(alarm)
+        self.speak_dialog("media_type_set",
+                          {"new": ocp_result.get("title") or message.data["mediakind"]})
 
     #@killable_intent()
     @intent_handler("create_timer.intent")
@@ -1968,7 +1990,22 @@ class AlertSkill(ConversationalSkill):
         :param alert: expired Alert object
         """
         self._activate()
+        if alert.media_type == "ocp":
+            # media is watched for as long as it plays, and a bus handler that
+            # long would hold a thread of the bus client
+            create_daemon(self._notify_expired, (alert, dig_for_message()))
+        else:
+            self._notify_expired(alert)
 
+    def _notify_expired(self, alert: Alert, message: Optional[Message] = None):
+        """
+        Ring or speak an expired alert until it is dismissed or missed
+        :param alert: expired Alert object
+        :param message: the Message of the expiration, in a thread of its own;
+            speak() finds it here and answers the right session
+        """
+        alert_id = alert.ident  # a snooze renames the alert
+        self._ringing[alert_id] = alert
         if alert.ocp_request or alert.audio_file:
             self._play_notify_expired(alert)
         elif alert.alert_type == AlertType.ALARM and not self.speak_alarm:
@@ -1983,14 +2020,20 @@ class AlertSkill(ConversationalSkill):
         if alert.ocp_request or alert.alert_type == AlertType.TIMER:
             return
 
-        if self.alert_manager.get_alert_status(alert.ident) == AlertState.ACTIVE:
-            self.alert_manager.mark_alert_missed(alert.ident)
+        if self._is_ringing(alert_id, alert):
+            self.alert_manager.mark_alert_missed(alert_id)
+
+    def _is_ringing(self, alert_id: str, alert: Alert) -> bool:
+        """Whether nobody dismissed the alert, and it did not go off again."""
+        return self._ringing[alert_id] is alert and \
+            self.alert_manager.get_alert_status(alert_id) == AlertState.ACTIVE
 
     def _play_notify_expired(self, alert: Alert):
         """
         Handle audio playback on alert expiration
         :param alert: Alert that has expired
         """
+        alert_id = alert.ident
         # volume handling
         self.original_volume = self.bus.wait_for_response(
             Message("mycroft.volume.get")
@@ -2010,29 +2053,21 @@ class AlertSkill(ConversationalSkill):
             volume = max_volume
         self.bus.emit(Message("mycroft.volume.set", {"percent": volume}))
 
-        alert_id = alert.ident
+        media = to_play = None
+        if alert.media_type == "ocp":
+            media = MediaPlayback(alert.ocp_request, self.bus)
+            media.wait_for_start(lambda: self._is_ringing(alert_id, alert))
+            if media.ended_by_user:
+                return self._dismiss_stopped_media(media, alert_id, alert)
+            if self._ringing[alert_id] is not alert:
+                return media.close()
+            if not self._is_ringing(alert_id, alert):
+                return media.stop()
+            if not media.playing:
+                media = self._give_up_media(media, alert)
 
-        # check if a ocp request is successful
-        # if request can't be served, fallback to default behaviour
-        if alert.media_type in ("ocp", "file"):
-            to_play = "ocp"
-            # send ocp request
-            if ocp_request(alert, self.bus) is None:
-                alert.ocp_request = None
-
-        if not alert.ocp_request:
-            if alert.audio_file:
-                LOG.debug(alert.audio_file)
-                self.speak_dialog("expired_audio_alert_intro", wait=True)
-                to_play = self.find_resource(alert.audio_file, "snd")
-            elif alert.alert_type == AlertType.ALARM:
-                to_play = self.alarm_sound_file
-            elif alert.alert_type == AlertType.TIMER:
-                to_play = self.timer_sound_file
-            else:
-                LOG.error(f"Audio File Not Specified")
-                to_play = None
-
+        if not media:
+            to_play = self._expiration_sound(alert)
             if not to_play:
                 self._speak_notify_expired(alert)
                 return
@@ -2040,8 +2075,10 @@ class AlertSkill(ConversationalSkill):
         # display card and register with notification system
         self._display_expiration(alert)
 
-        while self.alert_manager.get_alert_status(alert_id) == \
-                AlertState.ACTIVE and secs_played < timeout:
+        # the timeout is for the sound: media is watched until the alert is
+        # dismissed, because it can fail or end at any time
+        silent_secs = 0
+        while self._is_ringing(alert_id, alert) and (media or secs_played < timeout):
             secs_played += 1
             if escalate and secs_played % steps == 0 \
                     and volume < max_volume:
@@ -2051,14 +2088,59 @@ class AlertSkill(ConversationalSkill):
                 if volume_step != 0.1:
                     _data["percent"] = volume_step
                 self.bus.emit(Message("mycroft.volume.increase", _data))
-            if not to_play == "ocp":
+            if media:
+                if media.ended_by_user:
+                    return self._dismiss_stopped_media(media, alert_id, alert)
+                if silent_secs or secs_played % 10 == 0:
+                    media.check_player()
+                # a dismissal and the next track of a playlist also stop the
+                # player for a moment
+                silent_secs = silent_secs + 1 if media.is_silent else 0
+                if silent_secs > 3:
+                    media = self._give_up_media(media, alert)
+                    to_play = self._expiration_sound(alert)
+                    if not to_play:
+                        return self._speak_notify_expired(alert)
+                    secs_played = 0
+                    continue
+            else:
                 play_audio(to_play).wait(60)
             # TODO this depends on the length of the audio file
             time.sleep(1)
 
-        # reset volume
-        if not to_play == "ocp":
+        if media:
+            media.close()
+        elif self._ringing[alert_id] is alert:
+            # reset volume
             self.bus.emit(Message("mycroft.volume.set", {"percent": self.original_volume}))
+
+    def _dismiss_stopped_media(self, media: MediaPlayback, alert_id: str, alert: Alert):
+        """Dismiss an alert whose media a person stopped or replaced."""
+        media.close()
+        if self._is_ringing(alert_id, alert):
+            # the player already does what the person asked for
+            alert.ocp_request = None
+            self._dismiss_alert(alert_id)
+
+    @staticmethod
+    def _give_up_media(media: MediaPlayback, alert: Alert) -> None:
+        """Stop the media of a ringing alert, so that its sound can play."""
+        LOG.warning(f"The media of {alert.alert_name} does not play")
+        media.stop()
+        alert.ocp_request = None
+
+    def _expiration_sound(self, alert: Alert) -> Optional[str]:
+        """The sound file of a ringing alert, or None when it has none."""
+        if alert.audio_file:
+            LOG.debug(alert.audio_file)
+            self.speak_dialog("expired_audio_alert_intro", wait=True)
+            return self.find_resource(alert.audio_file, "snd")
+        if alert.alert_type == AlertType.ALARM:
+            return self.alarm_sound_file
+        if alert.alert_type == AlertType.TIMER:
+            return self.timer_sound_file
+        LOG.error("Audio File Not Specified")
+        return None
 
     def _speak_notify_expired(self, alert: Alert):
 
@@ -2124,7 +2206,7 @@ class AlertSkill(ConversationalSkill):
                 self.bus.emit(Message("mycroft.volume.set",
                                       {"percent": self.original_volume}))
             if alert.ocp_request:
-                self.bus.emit(Message("ovos.common_play.stop", {}))
+                stop_media(self.bus)
             self._release_gui_alarm(alert.ident)
         elif alert.alert_type == AlertType.TIMER:
             if not self.speak_timer:
@@ -2166,7 +2248,7 @@ class AlertSkill(ConversationalSkill):
                                       {"percent": self.original_volume}))
             # stop ocp alarm
             if alert.ocp_request and alert.is_expired:
-                self.bus.emit(Message("ovos.common_play.stop", {}))
+                stop_media(self.bus)
             self._release_gui_alarm(alert_id)
 
         self.alert_manager.rm_alert(alert_id, disposition, drop_dav)
