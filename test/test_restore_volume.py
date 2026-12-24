@@ -50,7 +50,7 @@ def _skill(device, *alerts, timeout=0):
         _release_gui_alarm=Mock(), _update_homescreen=Mock(), _speak_notify_expired=Mock(),
         alert_manager=Mock(get_alert=alerts.get,
                            get_alert_status=Mock(return_value=AlertState.ACTIVE)))
-    for name in ("_raise_volume", "_restore_volume"):
+    for name in ("_raise_volume", "_restore_volume", "_ring"):
         if hasattr(AlertSkill, name):
             setattr(skill, name, getattr(AlertSkill, name).__get__(skill))
     return skill
@@ -116,3 +116,34 @@ def test_a_timer_during_an_alarm(alarm_ends_first):
         AlertSkill._play_notify_expired(skill, alarm)
     assert during == [ALARM_VOLUME]
     assert device.volume == 0.3
+
+
+def _ring_a_timer(skill, device):
+    """Whether the volume from before returns after a timer the next day."""
+    device.volume = 0.4
+    timer = _alert(AlertType.TIMER)
+    with patch("ovos_skill_alerts.play_audio"):
+        AlertSkill._play_notify_expired(skill, timer)
+    return device.volume == 0.4
+
+
+def test_a_media_alarm_that_nobody_dismisses():
+    device, alarm = Device(0.3), _alert()
+    alarm.ocp_request = {"uri": "http://example.com/a.mp3"}
+    skill = _skill(device, alarm)
+    with patch("ovos_skill_alerts.ocp_request", return_value=True):
+        AlertSkill._play_notify_expired(skill, alarm)
+    assert device.volume == 0.3
+    assert _ring_a_timer(skill, device)
+
+
+def test_a_sound_that_cannot_play():
+    """play_audio gives None when the device has no player."""
+    device, alarm = Device(0.3), _alert()
+    skill = _skill(device, alarm, timeout=1)
+    with patch("ovos_skill_alerts.play_audio", return_value=None), \
+            pytest.raises(AttributeError):
+        AlertSkill._play_notify_expired(skill, alarm)
+    assert device.volume == 0.3
+    skill.alert_timeout_seconds = 0
+    assert _ring_a_timer(skill, device)
