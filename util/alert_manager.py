@@ -901,17 +901,20 @@ class AlertManager:
         for ident, alert_json in pending.items():
             alert = Alert.deserialize(alert_json)
             if alert.is_expired:  # Alert expired while shut down
+                missed_alert = deepcopy(alert)
+                missed_alert.remove_repeat()
                 with self._read_lock:
-                    self._missed_alerts[ident] = alert
-            else:
-                with self._read_lock:
-                    self._pending_alerts[ident] = alert
-                if alert.synchronized:
-                    self._synchron_ids.add(alert.ident)
-                if alert.alert_type == AlertType.TIMER and \
-                        alert.user == LOCAL_USER:
-                    LOG.debug(f'Adding timer to GUI: {alert.alert_name}')
-                    self._active_gui_timers.append(alert)
+                    self._missed_alerts[ident] = missed_alert
+                if alert.expiration is None:  # it has no other occurrence
+                    continue
+            with self._read_lock:
+                self._pending_alerts[ident] = alert
+            if alert.synchronized:
+                self._synchron_ids.add(alert.ident)
+            if alert.alert_type == AlertType.TIMER and \
+                    alert.user == LOCAL_USER:
+                LOG.debug(f'Adding timer to GUI: {alert.alert_name}')
+                self._active_gui_timers.append(alert)
 
     def reschedule_pending_alerts(self):
         """
