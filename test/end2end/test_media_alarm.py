@@ -5,7 +5,8 @@ the media player.
 """
 import datetime as dt
 import time
-from threading import Event, Timer
+from copy import deepcopy
+from threading import Event, Thread, Timer
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
@@ -123,24 +124,30 @@ class TestMediaAlarm(TestCase):
             time.sleep(0.1)
         return condition()
 
-    def _ask(self, *answers):
-        """Ask for a music alarm; ``answers`` are the replies to the questions."""
+    def _request(self):
+        """Ask for a music alarm, and return what the skill says."""
         session = Session("media-alarm", lang=LANG)
         session.pipeline = PIPELINE
         said, done = [], Event()
         self._on("ovos.utterance.speak", lambda m: said.append(m.data["meta"].get("dialog")))
         self._on("ovos.utterance.handled", lambda m: done.set())
+        self.bus.emit(Message(
+            "recognizer_loop:utterance",
+            {"utterances": ["set an alarm that plays music at 6 am"], "lang": LANG},
+            {"session": session.serialize()}))
+        self.assertTrue(done.wait(60))
+        return said
+
+    def _ask(self, *answers):
+        """Ask for a music alarm; ``answers`` are the replies to the questions."""
         with patch.object(self.skill, "get_response", side_effect=answers):
-            self.bus.emit(Message(
-                "recognizer_loop:utterance",
-                {"utterances": ["set an alarm that plays music at 6 am"], "lang": LANG},
-                {"session": session.serialize()}))
-            self.assertTrue(done.wait(60))
+            said = self._request()
         alarms = self._alarms()
         self.assertEqual([a.expiration.hour for a in alarms], [6])
         return alarms[0], said
 
     def _ring(self, media=MEDIA):
+        plays = len(self.played)
         from ovos_skill_alerts.util import AlertType
         from ovos_skill_alerts.util.alert import Alert
         alarm = Alert.create(
@@ -148,7 +155,7 @@ class TestMediaAlarm(TestCase):
             alert_name="wake up", alert_type=AlertType.ALARM, lang=LANG)
         alarm.ocp_request = media
         self.skill.alert_manager.add_alert(alarm)
-        self.assertTrue(self._wait(lambda: self.played))
+        self.assertTrue(self._wait(lambda: len(self.played) > plays))
         return alarm
 
     def test_the_alarm_gets_the_best_result_and_plays_it(self):
@@ -250,6 +257,80 @@ class TestMediaAlarm(TestCase):
         self._ring()
         time.sleep(8)
         self.assertEqual(self.log, ["play", "card"])
+
+    def test_a_player_that_cannot_be_asked(self):
+        self._patch("ovos_skill_alerts.util.media.OCPInterface.play",
+                    side_effect=lambda *args, **kwargs: self.played.append("") or 1 / 0)
+        self._ring()
+        self.assertTrue(self._wait(lambda: self.log.count("sound") > 1, 40), self.log)
+
+    # A person who uses the player is awake.
+
+    def _assert_silence(self, alarm):
+        from ovos_skill_alerts.util import AlertState
+        time.sleep(8)
+        self.assertNotIn("sound", self.log)
+        self.assertEqual(self.skill.alert_manager.get_alert_status(alarm.ident),
+                         AlertState.REMOVED)
+
+    def _stop_player(self):
+        self.bus.emit(Message("ovos.common_play.stop"))
+        self._report("media", MediaState.END_OF_MEDIA)
+        self._report("player", PlayerState.STOPPED)
+
+    def test_stop_music_dismisses_the_alarm(self):
+        alarm = self._ring()
+        self.assertTrue(self._wait(lambda: "card" in self.log))
+        self._stop_player()
+        self._assert_silence(alarm)
+
+    def test_a_stop_while_the_media_loads_dismisses_the_alarm(self):
+        self.reports = []
+        alarm = self._ring()
+        self._stop_player()
+        self._assert_silence(alarm)
+
+    def test_other_music_dismisses_the_alarm_and_plays_on(self):
+        alarm = self._ring()
+        self.assertTrue(self._wait(lambda: "card" in self.log))
+        self.bus.emit(Message("ovos.common_play.play", {"media": MEDIA, "utterance": "play jazz"}))
+        self._assert_silence(alarm)
+        self.assertNotIn("stop", self.log)
+
+    def test_the_dismissal_of_one_music_alarm_keeps_the_other(self):
+        first, second = self._ring(), self._ring({**MEDIA, "title": "Second"})
+        self.skill._dismiss_alert(second.ident)
+        self._report("player", PlayerState.STOPPED)
+        self.assertTrue(self._wait(lambda: self.log.count("sound") > 1, 40), self.log)
+        self.assertIn(first.ident, self.skill.alert_manager.active_alerts)
+
+    def test_an_alarm_that_goes_off_again_has_one_watch(self):
+        def watches():
+            return len(self.bus.ee.listeners("ovos.common_play.media.state"))
+
+        before = watches()
+        alarm = self._ring()
+        for _ in range(2):
+            again = deepcopy(self.skill.alert_manager.get_alert(alarm.ident))
+            self.skill.alert_manager._active_alerts[alarm.ident] = again
+            handler = Thread(target=self.skill._alert_expired, args=(again,), daemon=True)
+            handler.start()
+            handler.join(5)
+            self.assertFalse(handler.is_alive())
+        self.assertTrue(self._wait(lambda: len(self.played) == 3))
+        self.assertTrue(self._wait(lambda: watches() == before + 1), watches())
+        time.sleep(3)
+        self.assertNotIn("stop", self.log)
+        self.assertNotIn("sound", self.log)
+
+    def test_cancel_at_the_question_leaves_no_alarm(self):
+        def cancel(message):
+            self.bus.emit(message.forward(f"{SKILL_ID}.converse.get_response",
+                                          {"utterances": ["cancel"]}))
+
+        self._on(f"{SKILL_ID}.get_response.waiting", cancel)
+        self.assertIn("confirm_dismiss_alert", self._request())
+        self.assertEqual(self._alarms(), [])
 
     def test_a_stop_before_the_media_starts(self):
         self.reports = []
