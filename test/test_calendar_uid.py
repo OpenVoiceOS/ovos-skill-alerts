@@ -11,7 +11,7 @@ import pytest
 from ovos_skill_alerts.util import AlertState, AlertType
 from ovos_skill_alerts.util.alert import Alert
 from ovos_skill_alerts.util.alert_manager import AlertManager
-from test_scheduler_adoption import SKILL_ID, assistant, clock  # noqa: F401
+from test_scheduler_adoption import SEVEN, SKILL_ID, assistant, clock, ringing  # noqa: F401
 
 # the forms in which calendars write a UID (RFC 5545 §3.8.4.7)
 UIDS = {
@@ -99,6 +99,26 @@ def test_a_calendar_event_during_a_time_off_is_missed(assistant, clock, uid):  #
     second.start()
     second.service.tick()
     assert second.expired == []
+    assert list(second.manager.missed_alerts) == [uid]
+    assert second.manager.pending_alerts == {}
+
+
+@pytest.mark.parametrize("uid", [UIDS["google"], UIDS["other"]], ids=["google", "other"])
+def test_a_missed_event_that_an_older_version_saved(ringing, uid):  # noqa: F811
+    """No alert is pending, and the old schedule would be due at each start."""
+    first = ringing().start()
+    first.manager.add_alert(Alert.create(expiration=SEVEN, alert_name="dentist",
+                                         alert_type=AlertType.EVENT, context={"ident": uid}))
+    first.await_requests_sent(_names(uid)[0])
+    first.skill.cancel_scheduled_event(_names(uid)[0])
+    first.await_schedules()
+    first.skill.schedule_event(lambda message: None, SEVEN, {}, name=uid)
+    first.await_schedules(uid)
+    first.stop()
+
+    second = ringing(SEVEN + dt.timedelta(hours=1))
+    second.await_schedules()
+    second.start()
     assert list(second.manager.missed_alerts) == [uid]
     assert second.manager.pending_alerts == {}
 
