@@ -1,25 +1,66 @@
-# Troubleshooting
+# Known limits
 <!-- agent-hint
-covers: known problems, incompatible skills and support links
-source: README.md
+covers: requests that fail or give a wrong result, the skills that collide, and support
+source: __init__.py, util/, the open issues of the repository
 generated: no
-verify: test -f docs/troubleshooting.md
+verify: python3 docs/check_examples.py
 see: index.md
 -->
 
-This page lists known problems and the skills that collide with this skill.
+This page lists requests that fail or give a wrong result, and what to say in their place.
 
-## Known problems
+## Alarms with music or other media
 
-- **The skill does not understand an utterance.** Look in the log for the intent and the transcribed utterance. The STT can give wrong words. Try a different STT service.
-- **Missed alerts do not show.** Use the latest `ovos-gui-plugin-shell-companion` and remove `ovos-PHAL-plugin-notification-widgets`. The home screen shows the number of missed alerts in the upper left corner.
-- **An "unknown" answer comes after the last list item.** This comes from how the skill reads answers in a response context. The list items are correct.
+An alarm cannot play media ([#537](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/537)).
+The skill says that the media player is not running, or its search finds nothing.
+Set a plain alarm.
 
-The skill needs ovos-core 0.0.8 or later. For the GUI, use `skill-ovos-homescreen>=0.0.3a6`.
+## Times and names
 
-## Incompatible skills
+| You say | What can happen | Say in its place |
+| :--- | :--- | :--- |
+| "set a daily alarm for 7 am" | the skill takes "daily" as media ([#499](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/499)) | "set an alarm every day at 7 am" |
+| "set an alarm in 30 minutes" | no intent matches ([#155](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/155)) | "wake me up in 30 minutes" |
+| "every morning at 8" | the alarm can be at 20:00 ([#480](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/480)) | "set an alarm every day at 8 am" |
 
-This skill replaces these skills, and their intents collide. Remove them before you install this skill:
+The name of an alert can be a word of the command, such as "set" ([#499](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/499)).
+
+## Questions and cancels
+
+- A timer question with no timer name can answer "There are no active timers." while a timer runs.
+  See [#499](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/499).
+- "cancel all alarms" does not cancel all of them when you have two or more.
+  The same applies to timers and reminders. Name a day, or cancel one at a time.
+- When only one list has items, the skill reads or deletes that list, also when you name a different list.
+  This includes "delete my groceries list", so check the name in the answer.
+- When the skill asks "which one", a number above the count of the choices gives no answer
+  ([#481](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/481)).
+
+## Changes
+
+- A request to change the repeat of an alert, such as "change my alarm to repeat every monday", does not change it.
+  With "every day", "on weekdays" or "on weekends", the skill can say that it did.
+  Cancel the alert and set it again, for example "set an alarm every weekday at 7 am".
+- A request such as "extend my event to last for 2 hours" fails, and the end of the alert stays the same.
+  A new spoken request with a length does not help: "at 3 pm for 2 hours" gives a start 2 hours from the request, and no end.
+  With CalDAV sync, change the end of the event on the server.
+  Without it, cancel the event and create it over the [bus](bus-api.md) with `until`.
+
+## Sound and screen
+
+- After an alert sound, the volume can stay at the level of the alert.
+- The timer count on the home screen is one behind ([#420](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/420)).
+
+## CalDAV
+
+When the skill says "DAV is inactive at the moment.", check two things.
+The `services` value in `settings.json` must name an entry of `dav_credentials.json`.
+The entry must have a `url` with a scheme and a host, and the server must answer.
+Then restart OpenVoiceOS. See [Settings and CalDAV sync](settings.md).
+
+## Skills that collide
+
+The intents of these skills collide with this skill. Remove them first:
 
 - [skill-reminder.mycroftAI](https://github.com/mycroftai/skill-reminder)
 - [skill-alarm.mycroftAI](https://github.com/mycroftai/skill-alarm)
