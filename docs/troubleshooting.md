@@ -42,7 +42,9 @@ The name of an alert can be a word of the command, such as "set" ([#499](https:/
   With "every day", "on weekdays" or "on weekends", the skill can say that it did.
   Cancel the alert and set it again, for example "set an alarm every weekday at 7 am".
 - A request such as "extend my event to last for 2 hours" fails, and the end of the alert stays the same.
-  Cancel the alert and create it again.
+  A new spoken request with a length does not help: "at 3 pm for 2 hours" gives a start 2 hours from the request, and no end.
+  With CalDAV sync, change the end of the event on the server.
+  Without it, cancel the event and create it over the [bus](bus-api.md) with `until`.
 
 ## Sound and screen
 

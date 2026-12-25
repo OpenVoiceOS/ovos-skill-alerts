@@ -27,7 +27,7 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
 ## Rules
 
 1. When you create an alert, a length of time counts from the time of the request.
-   The length of an event counts from its start.
+   This is also true for the length of an event: "at 3 pm for 2 hours" gives a start 2 hours from the request, and no end.
    When you move an alert by a length of time, such as "two hours earlier", it counts from the time of the alert.
 2. A part of the day with no clock time, such as "tomorrow morning", gives the middle of that part.
    For a night that goes past midnight, only the part before midnight counts.
