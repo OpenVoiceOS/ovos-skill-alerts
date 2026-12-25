@@ -28,6 +28,8 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
 
 1. A length of time counts from the time of the request.
 2. A part of the day with no clock time, such as "tomorrow morning", gives the middle of that part.
+   For a night that goes past midnight, only the part before midnight counts.
+   In English, "tonight" gives 22:30.
    When you are in that part and its middle has passed, it gives the current time.
 3. A span of whole days, such as "tomorrow", covers each of its days in a question or a cancel.
 4. When you move an alert to a time of day, the alert keeps its date.

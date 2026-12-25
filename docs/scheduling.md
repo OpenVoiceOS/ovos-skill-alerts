@@ -51,7 +51,8 @@ The skill then removes these entries from the list.
 The skill has no clock of its own.
 It asks the OVOS scheduled-events service to call it.
 
-- Each alert is one schedule, with the id of the alert as its name.
+- Each alert with a time is one schedule, with the id of the alert as its name.
+  A todo, a list and a timer with no length have no schedule.
 - A notice before an event is a second schedule.
 - An alert that repeats at a fixed interval is one periodic schedule.
 - For named weekdays or an end date, the skill calculates each next time.
