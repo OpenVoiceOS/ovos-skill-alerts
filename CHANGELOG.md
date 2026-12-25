@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.4a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.4a2) (2026-12-25)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.4a1...0.14.4a2)
+
+**Merged pull requests:**
+
+- docs: rewrite the README and add a docs folder [\#548](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/548) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.4a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.4a1) (2026-12-24)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.3a1...0.14.4a1)
@@ -327,7 +335,6 @@
 **Merged pull requests:**
 
 - fix\(locale\): read words and vocabularies through ovos-spec-tools [\#432](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/432) ([JarbasAl](https://github.com/JarbasAl))
-- test: wait for the restarted skill to subscribe before the replay [\#418](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/418) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.40a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.40a1) (2026-10-15)
 
@@ -847,15 +854,15 @@
 
 ## [0.3.0a4](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a4) (2026-08-12)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a3...0.3.0a4)
-
-## [0.3.0a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a3) (2026-08-11)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a2...0.3.0a3)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a2...0.3.0a4)
 
 ## [0.3.0a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a2) (2026-08-11)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a1...0.3.0a2)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a3...0.3.0a2)
+
+## [0.3.0a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a3) (2026-08-11)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a1...0.3.0a3)
 
 ## [0.3.0a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a1) (2026-08-11)
 
