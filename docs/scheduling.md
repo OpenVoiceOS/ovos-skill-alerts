@@ -35,7 +35,9 @@ A notice before an event says `I want to remind you about {reminder} in {time_un
 | "remind me at 10 am" | the alert rings again at 10 am |
 
 The words for each language are in `locale/<lang>/vocab/dismiss.voc` and `snooze.voc`.
-When the skill does not understand the answer, it says `Sorry. i couldn't catch that. Please repeat.`
+The skill takes a sentence that is a dismiss phrase and nothing more, or that holds a snooze word.
+Any other sentence goes to the other intents.
+When a sentence holds a snooze word but the skill cannot read the rest, it says `Sorry. i couldn't catch that. Please repeat.`
 
 ## Missed alerts
 

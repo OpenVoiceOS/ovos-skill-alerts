@@ -34,8 +34,11 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    The skill counts from today when you name another day or "tonight".
    It also counts from today when the time on that date has passed.
 
-The skill reads a time in the time zone of the session.
+When you create an alert, the skill reads the time in that sentence in the time zone of the session.
 Without one, it uses the time zone in `mycroft.conf`.
+Questions, cancels, changes and answers to a question of the skill use the time zone in `mycroft.conf`.
+A move to another day also uses it.
+A move to a time on the date of the alert, and "snooze until", use the time zone of the alert.
 
 ## Spoken results
 

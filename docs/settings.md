@@ -29,8 +29,8 @@ It does not read these keys from `mycroft.conf` ([#66](https://github.com/OpenVo
 | :--- | :--- | :--- |
 | `speak_alarm` | `false` | speak an alarm in place of the sound |
 | `speak_timer` | `true` | speak a timer in place of the sound |
-| `sound_alarm` | `"constant_beep.mp3"` | sound of an alarm: a full path, or a file name in the skill folder |
-| `sound_timer` | `"beep4.mp3"` | sound of a timer: a full path, or a file name in the skill folder |
+| `sound_alarm` | `"constant_beep.mp3"` | sound of an alarm: a full path, or the name of a file in `locale/<lang>/` of the skill |
+| `sound_timer` | `"beep4.mp3"` | sound of a timer: a full path, or the name of a file in `locale/<lang>/` of the skill |
 | `snooze_mins` | `15` | snooze length in whole minutes, when you give no length |
 | `timeout_min` | `1` | how long an alert rings, see [How alerts ring](scheduling.md) |
 | `play_volume` | `90` | volume of the alert sound, in percent |

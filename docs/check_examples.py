@@ -199,10 +199,21 @@ def check_genders():
 
 
 def check_times():
-    test = read("test/test_chronologia_direct.py")
+    test = " ".join(read("test/test_chronologia_direct.py").split())
+    expected = {
+        "27 June, 13:34": "ANCHOR + dt.timedelta(minutes=30)",
+        "28 June, 10:00": "dt.datetime(2017, 6, 28, 10, 0, tzinfo=UTC)",
+        "27 June, 20:00": "dt.datetime(2017, 6, 27, 20, 0, tzinfo=UTC)",
+        "28 June, 09:00": "dt.datetime(2017, 6, 28, 9, 0, tzinfo=UTC)",
+        "27 June, 16:30": "later)",
+        "4 July, 09:00": "ANCHOR.replace(hour=9, minute=0) + dt.timedelta(weeks=1)",
+    }
     table = rows("docs/times.md", "Language", "Utterance")
-    for _, utterance, _ in table:
-        check(f"not in the test: {utterance}", quoted(utterance)[0] in test)
+    for lang, utterance, result in table:
+        call = f'"{quoted(utterance)[0]}", "{lang}")'
+        case = test.partition(call)[2].split("def test_")[0]
+        check(f"time example: {lang} {utterance} {result}",
+              result in expected and expected[result] in case)
     print(f"time examples: {len(table)}")
 
 

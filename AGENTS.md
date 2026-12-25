@@ -32,7 +32,7 @@ uv pip install --python .venv/bin/python --prerelease=allow -e '.[test]'
 | `.github/workflows/ovoscope.yml` | `pytest` on `test/end2end/`, with no parallel workers |
 | `.github/workflows/coverage.yml` | coverage of `test/` |
 | `.github/workflows/lint.yml` | `ruff check` |
-| `.github/workflows/skill-check.yml` | skill files; a missing `en-US` file fails |
+| `.github/workflows/skill-check.yml` | locale report and `ovos-spec-lint`. A missing `locale/en-US/` folder or a lint error fails |
 
 ```bash
 .venv/bin/python -m pytest test/ --ignore=test/end2end
