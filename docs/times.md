@@ -1,0 +1,54 @@
+# How the skill reads times
+<!-- agent-hint
+covers: which time a phrase gives, with examples that a test asserts
+source: util/parse_utils.py, test/test_chronologia_direct.py
+generated: no
+verify: python3 docs/check_examples.py
+see: bus-api.md
+-->
+
+This page tells which time the skill takes from what you say.
+The skill reads times and lengths with chronologia, and counts with numtag.
+
+## Examples
+
+The test file `test/test_chronologia_direct.py` asserts these results.
+The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says a different time.
+
+| Language | Utterance | Result |
+| :--- | :--- | :--- |
+| pt-PT | "põe um temporizador de meia hora" | 27 June, 13:34 |
+| de-DE | "plane eine Erinnerung, dass ich morgen um zehn den Arzt anrufe" | 28 June, 10:00 |
+| pt-BR | "me lembre de tomar o remédio às oito da noite" | 27 June, 20:00 |
+| pt-PT | "lembra-me amanhã de manhã de ligar à mãe" | 28 June, 09:00 |
+| en-US | "remind me this afternoon to call mom" (at 16:30) | 27 June, 16:30 |
+| it-IT | "segna un appuntamento dal dentista martedì alle 9" | 4 July, 09:00 |
+
+## Rules
+
+1. When you create an alert, a length of time counts from the time of the request.
+   This is also true for the length of an event: "at 3 pm for 2 hours" gives a start 2 hours from the request, and no end.
+   When you move an alert by a length of time, such as "two hours earlier", it counts from the time of the alert.
+2. A part of the day with no clock time, such as "tomorrow morning", gives the middle of that part.
+   For a night that goes past midnight, only the part before midnight counts.
+   In English, "tonight" gives 22:30.
+   When you are in that part and its middle has passed, it gives the current time.
+3. A span of whole days, such as "tomorrow", covers each of its days in a question or a cancel.
+4. When you move an alert to a time of day, the alert keeps its date.
+   The skill counts from today when you name another day or "tonight".
+   It also counts from today when the time on that date has passed.
+
+When you create an alert, the skill reads the time in that sentence in the time zone of the session.
+Without one, it uses the time zone in `mycroft.conf`.
+Questions, cancels, changes and answers to a question of the skill use the time zone in `mycroft.conf`.
+A move to another day also uses it.
+A move to a time on the date of the alert, and "snooze until", use the time zone of the alert.
+
+## Spoken results
+
+`ovos-date-parser` writes the times and lengths that the skill says.
+The `time_format` value in `mycroft.conf` selects the 12-hour or the 24-hour clock.
+Two questions always use the 12-hour clock: the one about an alert at the same time, and the one about the notice of a moved alert.
+
+---
+[← How alerts ring](scheduling.md) · [Home](index.md) · [Bus messages →](bus-api.md)

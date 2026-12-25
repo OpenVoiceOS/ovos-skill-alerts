@@ -1,0 +1,7 @@
+(slet|fjern) [min|] liste[n] [{list_name}]
+(slet|fjern) [alle] [mine] lister
+(slet|fjern) {list_name} liste[n]
+fjern indkøbslisten fra enheden for altid
+gavelisten bruger jeg ikke mere, slet den helt
+slet min {list_name} liste
+slet min (todo-liste|huskeliste)
