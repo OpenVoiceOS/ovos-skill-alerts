@@ -26,7 +26,9 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
 
 ## Rules
 
-1. A length of time counts from the time of the request.
+1. When you create an alert, a length of time counts from the time of the request.
+   The length of an event counts from its start.
+   When you move an alert by a length of time, such as "two hours earlier", it counts from the time of the alert.
 2. A part of the day with no clock time, such as "tomorrow morning", gives the middle of that part.
    For a night that goes past midnight, only the part before midnight counts.
    In English, "tonight" gives 22:30.
@@ -46,6 +48,7 @@ A move to a time on the date of the alert, and "snooze until", use the time zone
 
 `ovos-date-parser` writes the times and lengths that the skill says.
 The `time_format` value in `mycroft.conf` selects the 12-hour or the 24-hour clock.
+Two questions always use the 12-hour clock: the one about an alert at the same time, and the one about the notice of a moved alert.
 
 ---
 [← How alerts ring](scheduling.md) · [Home](index.md) · [Bus messages →](bus-api.md)

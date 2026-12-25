@@ -36,6 +36,14 @@ The name of an alert can be a word of the command, such as "set" ([#499](https:/
 - When the skill asks "which one", a number above the count of the choices gives no answer
   ([#481](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/481)).
 
+## Changes
+
+- A request to change the repeat of an alert, such as "change my alarm to repeat every monday", does not change it.
+  With "every day", "on weekdays" or "on weekends", the skill can say that it did.
+  Cancel the alert and set it again, for example "set an alarm every weekday at 7 am".
+- A request such as "extend my event to last for 2 hours" fails, and the end of the alert stays the same.
+  Cancel the alert and create it again.
+
 ## Sound and screen
 
 - After an alert sound, the volume can stay at the level of the alert.

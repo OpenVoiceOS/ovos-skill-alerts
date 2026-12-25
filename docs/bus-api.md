@@ -52,7 +52,9 @@ A wrong `alert_type` or `disposition` gets `{error}`.
 | `lang` | all | language of the alert; the default is the language of the request |
 
 An alert with no `name` gets a name from its time.
-A time in the past is an error, unless the request has `repeat_days`, `repeat_frequency` or `until`.
+A time in the past is an error, unless the alert has a later repeat.
+`repeat_days` and `repeat_frequency` give repeats, and `until` alone gives one each day.
+A repeat after `until` does not count.
 A todo with no `list` is a list.
 A second list with the same name is an error.
 

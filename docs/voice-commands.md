@@ -20,8 +20,8 @@ This page lists what you can ask the skill to do.
 | `create_event` | "schedule an appointment for tennis" | creates an event |
 | `reschedule_alert` | "move my next alarm to 9 am" | moves an alert to another time |
 | `change_priority` | "set the priority to 9 for my alarm" | sets a priority from 1 to 10 |
-| `change_repeat` | "change my alarm to repeat every monday" | changes when an alert repeats |
-| `change_until` | "extend my event to last for 2 hours" | changes the end of an alert |
+| `change_repeat` | "change my alarm to repeat every monday" | does not change when an alert repeats ([limit](troubleshooting.md)) |
+| `change_until` | "extend my event to last for 2 hours" | fails, and the end of the alert stays the same ([limit](troubleshooting.md)) |
 | `change_media_properties` | "change my alarm to play music" | changes the sound of an alert ([limit](troubleshooting.md)) |
 | `list_alerts` | "what are my upcoming reminders" | reads alerts, also for a time frame |
 | `timer_status` | "what is the timer status" | says the time left on timers ([limit](troubleshooting.md)) |

@@ -45,7 +45,7 @@ The folder `test/end2end/` holds two files for each language:
 
 ## Numbers
 
-The skill spells the numbers that it says with numtag, in the gender of the noun.
+The skill spells the numbers of these dialogs with numtag, in the gender of the noun.
 The table `NOUN_GENDER` in `util/locale.py` holds these genders.
 
 | Dialog | What it counts | Masculine | Feminine | Neuter |
@@ -54,6 +54,8 @@ The table `NOUN_GENDER` in `util/locale.py` holds these genders.
 | `list_todo_num_deleted` | removed entries | pt, de, ca, gl | es, fr, it | da, nb |
 | `list_todo_subitems_added` | added entries | de, gl | pt, es, fr, it, ca | nb |
 | `list_todo_lists` | lists | none | pt, es, fr, it, de, ca, gl | none |
+
+The dialogs `list_alert_timeframe_intro`, `confirm_cancel_timeframe`, `confirm_cancel_all`, `property_changed_priority` and `selection_not_understood` get their number as digits.
 
 A language that is not in a row gets the default of numtag.
 When numtag cannot write a number in a language, the skill uses `ovos-number-parser`.
