@@ -33,8 +33,8 @@ The name of an alert can be a word of the command, such as "set" ([#499](https:/
   The same applies to timers and reminders. Name a day, or cancel one at a time.
 - When only one list has items, the skill reads or deletes that list, also when you name a different list.
   This includes "delete my groceries list", so check the name in the answer.
-- When the skill asks "which one", a number above the count of the choices gives no answer
-  ([#481](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/481)).
+- When the skill asks "which one", count from one. If it offers two choices and you say "five",
+  it asks again.
 
 ## Changes
 

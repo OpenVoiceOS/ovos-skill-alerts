@@ -87,6 +87,15 @@ from ovos_workshop.skills.converse import ConversationalSkill
 from ovos_workshop.skills.ovos import join_word_list
 
 
+def _selection_validator(count: int):
+    """Let get_response retry until the number names one of the offered alerts."""
+    def validate(response: str):
+        number = validate_number(response)
+        return number if 1 <= number <= count else False
+
+    return validate
+
+
 class AlertSkill(ConversationalSkill):
     def __init__(self, *args, **kwargs):
         # kwarg only used for unittests
@@ -1457,13 +1466,10 @@ class AlertSkill(ConversationalSkill):
             if choice not in spoken_list:
                 num = self.get_response(
                     "selection_not_understood",
-                    validator=validate_number,
+                    validator=_selection_validator(len(spoken_list)),
                     data={"max": len(spoken_list)}
                 )
-                if num:
-                    choice = spoken_list[num - 1]
-                else:
-                    return None
+                return alerts[num - 1] if num else None
             return alerts[spoken_list.index(choice)]
         return alerts[0]
 
@@ -1486,7 +1492,7 @@ class AlertSkill(ConversationalSkill):
             ]
             self.speak(join_word_list(spoken_list, connector="and", sep=",", lang=self.lang), wait=True)
             idx = self.get_response("alert_list_choose_between",
-                                    validator=validate_number,
+                                    validator=_selection_validator(len(spoken_list)),
                                     data=dict(length=len(spoken_list)))
             if idx:
                 return alerts[idx - 1]
