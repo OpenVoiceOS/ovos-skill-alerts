@@ -86,7 +86,12 @@ def test_the_name_of_an_all_day_reminder(lang, order, text):
 
 
 def stored(name, alert_type, expiration, lang="en-US"):
-    """An alert with a name of its own, as the storage holds it."""
+    """An alert with a name of its own, as the storage holds it.
+
+    :param expiration: a length counts from the start of the test
+    """
+    if isinstance(expiration, dt.timedelta):
+        expiration += dt.datetime.now(UTC).replace(microsecond=0)
     alert = Alert.create(expiration=expiration, alert_name=name, alert_type=alert_type,
                          lang=lang, timezone=UTC)
     return Alert.deserialize(alert.serialize)
@@ -97,17 +102,13 @@ def day_at(hour, minute=0):
         hour=hour, minute=minute, second=0, microsecond=0)
 
 
-def in_seconds(seconds):
-    return dt.datetime.now(UTC).replace(microsecond=0) + dt.timedelta(seconds=seconds)
-
-
 # Names as ovos-date-parser wrote them, so storage holds them.
 @pytest.mark.parametrize("name, alert_type, expiration, lang", [
     ("6:30 PM alarm", AlertType.ALARM, day_at(18, 30), "en-US"),
     ("18:30 uhr wecker", AlertType.ALARM, day_at(18, 30), "de-DE"),
     ("06:30 uhr abends wecker", AlertType.ALARM, day_at(18, 30), "de-DE"),
     ("04 March reminder", AlertType.REMINDER, dt.date(2030, 3, 4), "en-US"),
-    ("forty five seconds timer", AlertType.TIMER, in_seconds(45), "en-US"),
+    ("forty five seconds timer", AlertType.TIMER, dt.timedelta(seconds=45), "en-US"),
 ])
 def test_a_stored_default_name_is_a_default_name(name, alert_type, expiration, lang):
     assert has_default_name(stored(name, alert_type, expiration, lang))
@@ -117,7 +118,7 @@ def test_a_stored_default_name_is_a_default_name(name, alert_type, expiration, l
     ("7:00 PM alarm", AlertType.ALARM, day_at(18, 30)),
     ("6:30 PM swim alarm", AlertType.ALARM, day_at(18, 30)),
     ("Christmas reminder", AlertType.REMINDER, dt.date(2030, 12, 25)),
-    ("tea timer", AlertType.TIMER, in_seconds(45)),
+    ("tea timer", AlertType.TIMER, dt.timedelta(seconds=45)),
 ])
 def test_a_name_that_the_user_chose_stays(name, alert_type, expiration):
     assert not has_default_name(stored(name, alert_type, expiration))

@@ -65,8 +65,8 @@ def spoken_clock(when: dt.datetime, lang: str, at: bool = False) -> str:
         try:
             return spoken.spoken_time(lang, when.hour, when.minute, at=True, **clock)
         except UnsupportedForm:
-            # chronologia has no source for some times: 0:05 in cs and kab, and in
-            # cs the hour 21 and minutes such as 21
+            # these times have no "at" form (TigreGotico/chronologia#2063): 9:21
+            # in cs and ru, the hour 0 in cs and kab, 21:00 in cs, noon in fa
             pass
     return spoken.spoken_time(lang, when.hour, when.minute,
                               standalone=lang.split("-")[0].lower() in HOUR_ARTICLE,

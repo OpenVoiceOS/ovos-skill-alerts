@@ -1399,7 +1399,7 @@ class TestSkill(unittest.TestCase):
         self.skill.speak_dialog.assert_called_once()
         arg = self.skill.speak_dialog.call_args[0][1]
         self.assertIn(
-            arg["time_until"], ["one hour", "fifty nine minutes fifty nine seconds"]
+            arg["time_until"], ["one hour", "fifty-nine minutes fifty-nine seconds"]
         )
         
         self.skill.alert_manager.rm_alert(prenotification_alert.ident)
@@ -2836,7 +2836,7 @@ class TestParseUtils(unittest.TestCase):
         self.assertTrue(
             all([word for word in ("minutes", "seconds") if word in to_speak.split()])
         )
-        self.assertEqual(to_speak, "fifty nine minutes fifty nine seconds")
+        self.assertEqual(to_speak, "fifty-nine minutes fifty-nine seconds")
 
         minutes_alert = now_time + dt.timedelta(hours=23, minutes=59, seconds=59)
         to_speak = spoken_duration(minutes_alert, now_time)
@@ -2844,7 +2844,7 @@ class TestParseUtils(unittest.TestCase):
             all([word for word in ("hours", "minutes") if word in to_speak.split()])
         )
         self.assertNotIn("seconds", to_speak.split())
-        self.assertEqual(to_speak, "twenty three hours fifty nine minutes")
+        self.assertEqual(to_speak, "twenty-three hours fifty-nine minutes")
 
         hours_alert = now_time + dt.timedelta(days=6, hours=23, minutes=59, seconds=59)
         to_speak = spoken_duration(hours_alert, now_time)
@@ -2860,7 +2860,7 @@ class TestParseUtils(unittest.TestCase):
                 ]
             )
         )
-        self.assertEqual(to_speak, "six days twenty three hours")
+        self.assertEqual(to_speak, "six days twenty-three hours")
 
         days_alert = now_time + dt.timedelta(
             weeks=1, days=1, hours=1, minutes=1, seconds=1

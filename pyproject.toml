@@ -40,7 +40,7 @@ test = [
     "ovos-skill-naptime>=0.4.0a5",
     "padacioso>=2.5.4a1",
     "ovos-m2v-pipeline>=0.37.3a1",
-    "ovos-skill-date-time",
+    "ovos-skill-date-time>=1.14.10a1",
     "time-machine",
 ]
 dev = ["mock", "ovoscope>=0.13.1", "ovos-adapt-parser"]
