@@ -29,7 +29,7 @@
 import datetime as dt
 import re
 from time import time
-from typing import Optional, List, Union, Tuple, Any
+from typing import NamedTuple, Optional, List, Union, Tuple, Any
 from uuid import uuid4
 
 from dateutil.relativedelta import relativedelta
@@ -126,7 +126,7 @@ def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None
                   + dt.timedelta(days=1))
         middle = start + (end - start) / 2
         start = wall if middle < wall < end else middle
-    elif end - start > _INSTANT and (end - start) % dt.timedelta(hours=1):
+    elif _INSTANT < end - start < dt.timedelta(days=1) and (end - start) % dt.timedelta(hours=1):
         # a range holds the minute of its second time; "in two hours" is an hour wide
         end -= _INSTANT
         if end <= wall:
@@ -135,35 +135,53 @@ def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None
     return start.replace(tzinfo=zone), last, found.remainder
 
 
-def _read_clock_time(text: str, lang: str, wall: dt.datetime
-                     ) -> Optional[Tuple[dt.datetime, bool]]:
-    """Read the one clock time that a text names.
+class _ClockTime(NamedTuple):
+    """The one clock time of a request."""
+    time: dt.datetime
+    #: the words do not say the half of the day
+    half_is_open: bool
+    #: the request holds another number or clock time: sv "klockan nio
+    #: fyrtiofem" is read as nine o'clock (TigreGotico/chronologia#2388)
+    is_unsure: bool
+
+
+def _read_clock_time(text: str, lang: str, wall: dt.datetime) -> Optional[_ClockTime]:
+    """Read the one clock time that a text names, or a part of the day next to a number.
 
     The text is read from ``wall`` and from half a day and a minute later. A
     clock time keeps its minute, and "now" or "in two hours" does not.
-    :returns: the time, and whether the words leave its half of the day open;
-        None for a length, a part of the day, a range or several times
+    :returns: the time; None for a length, a part of the day, a range or a day
     """
     code = lang.split("-")[0].lower()
     starts = []
     for anchor in (wall, wall + dt.timedelta(hours=12, minutes=1)):
         mentions = extract_timespans(text, code, anchor)
-        if len(mentions) != 1:
+        clocks, parts = [], []
+        for mention in mentions:
+            start, end = mention.span.start_datetime, mention.span.end_datetime
+            if start is None or end is None:
+                continue
+            if end - start <= _INSTANT:
+                clocks.append(start)
+            elif (start.time(), end.time()) in _day_parts(code):
+                parts.append(start)
+        if not clocks and not parts:
             return None
-        start, end = mentions[0].span.start_datetime, mentions[0].span.end_datetime
-        if start is None or end is None or end - start > _INSTANT:
-            return None
-        starts.append(start)
+        starts.append((clocks or parts)[0])
     first, second = starts
-    if first.minute != second.minute:
+    # "les dotze en punt del migdia" says twelve twice, and the zero of "zero
+    # quattro" adds nothing
+    times = {(clock.hour % 12, clock.minute) for clock in clocks}
+    if first.minute != second.minute and len(times) < 2:
         return None
-    # sv "klockan nio fyrtiofem" is read as nine o'clock: the time is not known
-    # when a number follows it (TigreGotico/chronologia#2388)
-    rest = text[mentions[0].char_span[1]:].strip()
-    numbers = tag_numbers(rest, code)
-    if numbers and numbers[0].char_span[0] == 0 and Reason.ARTICLE not in numbers[0].reasons:
+    is_unsure = len(times) > 1 or any(
+        number.value.strip("0") and Reason.ARTICLE not in number.reasons
+        and not any(mention.char_span[0] <= number.char_span[0] < mention.char_span[1]
+                    for mention in mentions)
+        for number in tag_numbers(text, code))
+    if not clocks and not is_unsure:
         return None
-    return first, first.hour != second.hour
+    return _ClockTime(first, first.hour != second.hour, is_unsure)
 
 
 def extract_datetime(text: str, lang: str,
@@ -1031,8 +1049,8 @@ def parse_timeframe_from_message(message: Message,
     zone = timezone or get_default_tz()
     now = dt.datetime.now(zone)
     clock = _read_clock_time(utterance, lang, _wall_clock(now))
-    if clock:
-        return clock[0].replace(tzinfo=zone), None
+    if clock and not clock.is_unsure:
+        return clock.time.replace(tzinfo=zone), None
     # one phrase that names both ends, with no "and" left for a second phrase
     span = _read_timespan(utterance, lang, now)
     if span and span[1] and not voc_match(span[2], "and", lang=lang):
@@ -1073,21 +1091,25 @@ def alerts_at_requested_clock(message: Message, alerts: List[Alert]) -> Optional
 
     "half past six" does not say the half of the day. It names the next one
     first, or the one before 13:00 on the 24 hour clock, and then the other.
+    With a time that is unsure, only the name finds one of several alerts.
     :returns: the alerts, or None when the request names no single clock time
     """
-    clock = _read_clock_time(message.data.get("utterance", ""), get_message_lang(message),
+    text = message.data.get("utterance", "").lower()
+    clock = _read_clock_time(text, get_message_lang(message),
                              _wall_clock(dt.datetime.now(get_default_tz())))
     if clock is None:
         return None
-    time_, half_is_open = clock
+    if clock.is_unsure:
+        return alerts if len(alerts) == 1 else \
+            [alert for alert in alerts if alert.alert_name and alert.alert_name.lower() in text]
 
     def at_hour(hour: int) -> List[Alert]:
         return [alert for alert in alerts if alert.expiration
-                and (alert.expiration.hour, alert.expiration.minute) == (hour, time_.minute)]
+                and (alert.expiration.hour, alert.expiration.minute) == (hour, clock.time.minute)]
 
-    if not half_is_open:
-        return at_hour(time_.hour)
-    first = time_.hour % 12 or 12 if use_24h_format() else time_.hour
+    if not clock.half_is_open:
+        return at_hour(clock.time.hour)
+    first = clock.time.hour % 12 or 12 if use_24h_format() else clock.time.hour
     return at_hour(first) or at_hour((first + 12) % 24)
 
 
