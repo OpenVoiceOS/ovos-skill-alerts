@@ -11,12 +11,11 @@ from ovos_skill_alerts.util.ui_models import build_alarm_data
 @pytest.mark.parametrize("lang, hour, minute, digits, period", [
     ("en-US", 9, 5, "9:05", "AM"),
     ("en-US", 18, 30, "6:30", "PM"),
-    ("de-DE", 9, 5, "09:05 uhr", "morgens"),
-    ("de-DE", 18, 30, "06:30 uhr", "abends"),
-    ("de-DE", 0, 5, "12:05 uhr", "nachts"),
-    # these two have a clock of 24 hours only, so no word follows the digits
-    ("kab", 18, 30, "18:30", ""),
-    ("pl-PL", 18, 30, "18:30", ""),
+    ("de-DE", 9, 5, "9:05", "morgens"),
+    ("de-DE", 18, 30, "6:30", "abends"),
+    ("de-DE", 0, 5, "12:05", "nachts"),
+    ("kab", 18, 30, "6:30", "n tmeddit"),
+    ("pl-PL", 18, 30, "6:30", "PM"),
 ])
 def test_digits_and_day_period_have_their_own_field(lang, hour, minute, digits, period):
     tomorrow = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)

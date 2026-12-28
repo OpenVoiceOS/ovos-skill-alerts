@@ -46,9 +46,10 @@ A move to a time on the date of the alert, and "snooze until", use the time zone
 
 ## Spoken results
 
-`ovos-date-parser` writes the times and lengths that the skill says.
+`chronologia` writes the times and lengths that the skill says and shows.
 The `time_format` value in `mycroft.conf` selects the 12-hour or the 24-hour clock.
-Two questions always use the 12-hour clock: the one about an alert at the same time, and the one about the notice of a moved alert.
+The `date_format` value selects the order of the day and the month in the name of an all-day alert.
+A language that does not write that order with the name of a month uses its own order.
 
 ---
 [← How alerts ring](scheduling.md) · [Home](index.md) · [Bus messages →](bus-api.md)

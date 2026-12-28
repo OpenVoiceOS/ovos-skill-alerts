@@ -7,14 +7,10 @@ from typing import Optional, List, Union, Tuple
 from ovos_bus_client.message import Message
 from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang
+from chronologia import spoken
+from chronologia.spoken import UnsupportedForm
+from chronologia.written import written_time
 from numtag import SpokenForm, spell
-from ovos_number_parser import pronounce_number
-from ovos_date_parser import (
-    nice_duration,
-    nice_time,
-    nice_date,
-    nice_date_time
-)
 from ovos_skill_alerts.util import AlertType, Weekdays, WEEKDAYS, WEEKENDS, EVERYDAY
 from ovos_skill_alerts.util.alert import Alert
 from ovos_skill_alerts.util.config import use_24h_format, get_date_format
@@ -47,12 +43,48 @@ def spoken_number(n: int, lang: str, dialog: Optional[str] = None,
                   ordinal: bool = False) -> str:
     """`n` in words, in the gender of the noun that `dialog` counts."""
     gender = NOUN_GENDER.get(dialog, {}).get(lang.split("-")[0].lower())
-    try:
-        return spell(str(n), lang, gender=gender,
-                     form=SpokenForm.ORDINAL if ordinal else SpokenForm.CARDINAL)[0].text
-    except ValueError:
-        # numtag has no writer for the language (fa) or no such form (oc ordinals)
-        return pronounce_number(n, lang=lang, ordinals=ordinal)
+    return spell(str(n), lang, gender=gender,
+                 form=SpokenForm.ORDINAL if ordinal else SpokenForm.CARDINAL)[0].text
+
+
+# The dialogs of these languages write the preposition of an hour and leave
+# its article to the slot: "a {begin}" with "las nueve".
+HOUR_ARTICLE = {"ca", "es", "gl"}
+# The dialogs of these languages take "tomorrow" in place of a date.
+DAY_WORD = {"es", "gl", "pt"}
+
+
+def spoken_clock(when: dt.datetime, lang: str, at: bool = False) -> str:
+    """The clock time of ``when`` in words, on the clock of the configuration.
+
+    :param at: with its preposition, for a dialog that has none
+    """
+    use_24h = use_24h_format()
+    clock = {"clock": "24h" if use_24h else "12h", "period": not use_24h}
+    if at:
+        try:
+            return spoken.spoken_time(lang, when.hour, when.minute, at=True, **clock)
+        except UnsupportedForm:
+            # chronologia has no source for some times: 0:05 in cs and kab, and in
+            # cs the hour 21 and minutes such as 21
+            pass
+    return spoken.spoken_time(lang, when.hour, when.minute,
+                              standalone=lang.split("-")[0].lower() in HOUR_ARTICLE,
+                              **clock)
+
+
+def spoken_day(when: dt.date, lang: str, today: Optional[dt.date] = None) -> str:
+    """The full date of ``when`` in words, or its day word next to ``today``."""
+    return spoken.spoken_date(lang, day=when.day, month=when.month, year=when.year,
+                              weekday=when.weekday(), standalone=True, now=today)
+
+
+def spoken_day_and_clock(when: dt.datetime, lang: str,
+                         today: Optional[dt.date] = None) -> str:
+    """The date and the clock time of ``when`` in words."""
+    if lang.split("-")[0].lower() not in DAY_WORD:
+        today = None
+    return f"{spoken_day(when, lang, today)}, {spoken_clock(when, lang, at=True)}"
 
 
 def datetime_display(begin: dt.datetime,
@@ -77,10 +109,8 @@ def time_display(dt_obj: dt.datetime,
                  use_24h: bool = True,
                  lang: str = None) -> str:
     lang = lang or get_default_lang()
-    return nice_time(dt_obj, lang=lang,
-                     speech=False,
-                     use_24hour=use_24h,
-                     use_ampm=not use_24h)
+    return written_time(lang, dt_obj.hour, dt_obj.minute,
+                        clock="24h" if use_24h else "12h")
 
 
 def date_display(dt_obj: dt.datetime,
@@ -197,7 +227,7 @@ def spoken_duration(alert_time: Union[dt.timedelta, dt.datetime],
     else:
         _seconds = remaining_time.total_seconds()
 
-    return nice_duration(int(_seconds), lang=lang)
+    return spoken.spoken_duration(lang, int(_seconds))
 
 
 def get_abbreviation(wd: Weekdays, lang=None) -> str:
@@ -295,15 +325,16 @@ def spoken_weekday(weekday: Weekdays, lang: str) -> str:
 
 def get_alert_dialog_data(alert: Alert,
                           lang: str,
-                          anchor_date: dt.datetime = None) -> dict:
+                          anchor_date: dt.datetime = None,
+                          at: bool = False) -> dict:
     """
     Parse a dict of data to be passed to the dialog renderer for the alert.
     :param alert: Alert to build dialog for
     :param lang: User language to be spoken
+    :param at: give "begin" its preposition, for a dialog that has none
     :returns: dict dialog_data to pass to `speak_dialog`
     """
     lang = lang or alert.lang
-    use_24hour = use_24h_format()
 
     expired_time = alert.data["next_expiration_time"]
     expired_time = dt.datetime.fromisoformat(expired_time)
@@ -316,21 +347,15 @@ def get_alert_dialog_data(alert: Alert,
     if anchor_date.date() != expired_time.date() and \
             not alert.has_repeat:
         if alert.is_all_day:
-            spoken_time = f"{nice_date(expired_time, lang=lang)}, "
+            spoken_time = f"{spoken_day(expired_time, lang)}, "
             spoken_time += translate("whole_day", lang)
         else:
-            # noinspection PyTypeChecker
-            spoken_time = nice_date_time(expired_time, lang=lang,
-                                         use_24hour=use_24hour,
-                                         use_ampm=not use_24hour)
+            spoken_time = spoken_day_and_clock(expired_time, lang, anchor_date.date())
     else:
         if alert.is_all_day:
             spoken_time = translate("whole_day", lang)
         else:
-            # noinspection PyTypeChecker
-            spoken_time = nice_time(expired_time, lang=lang,
-                                    use_24hour=use_24hour,
-                                    use_ampm=not use_24hour)
+            spoken_time = spoken_clock(expired_time, lang, at)
 
     # the name is set to an empty string if this is a default
     # the subsequent intent handler should decide how this is voiced
@@ -343,14 +368,9 @@ def get_alert_dialog_data(alert: Alert,
     # add event end
     if alert.until and not alert.is_all_day:
         if anchor_date.date() != alert.until.date():
-            spoken_time = nice_date_time(alert.until, lang=lang,
-                                         use_24hour=use_24hour,
-                                         use_ampm=not use_24hour)
+            spoken_time = spoken_day_and_clock(alert.until, lang, anchor_date.date())
         else:
-            # noinspection PyTypeChecker
-            spoken_time = nice_time(alert.until, lang=lang,
-                                    use_24hour=use_24hour,
-                                    use_ampm=not use_24hour)
+            spoken_time = spoken_clock(alert.until, lang)
         data["end"] = spoken_time
 
     if alert.repeat_days:
@@ -365,11 +385,11 @@ def get_alert_dialog_data(alert: Alert,
                                              for day in alert.repeat_days],
                                             connector="and", sep=",", lang=lang)
     elif alert.repeat_frequency:
-        data["repeat"] = nice_duration(
-            alert.repeat_frequency.total_seconds(), lang=lang)
+        data["repeat"] = spoken.spoken_duration(
+            lang, int(alert.repeat_frequency.total_seconds()))
 
     if alert.prenotification:
-        data["prenotification"] = nice_time(alert.prenotification, lang=lang)
+        data["prenotification"] = spoken_clock(alert.prenotification, lang)
 
     return data
 

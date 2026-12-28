@@ -28,10 +28,10 @@
 
 from datetime import datetime
 
-from ovos_date_parser import nice_duration, nice_time
+from chronologia.written import written_day_period, written_duration, written_time
 from ovos_skill_alerts.util.alert import Alert, AlertType
-from ovos_skill_alerts.util.config import use_24h_format
-from ovos_skill_alerts.util.locale import get_abbreviation, translate, datetime_display
+from ovos_skill_alerts.util.config import get_date_format, use_24h_format
+from ovos_skill_alerts.util.locale import date_display, get_abbreviation, translate
 from ovos_utils.log import LOG
 
 
@@ -57,14 +57,11 @@ def build_timer_data(alert: Alert) -> dict:
     delta_seconds = alert.time_to_expiration
     if delta_seconds.total_seconds() < 0:
         percent_remaining = 0
-        human_delta = '-' + nice_duration(-1 * delta_seconds.total_seconds(),
-                                          speech=False, lang=alert.lang)
     else:
         total_time = (datetime.now(alert.timezone).timestamp() -
                       start_time.timestamp()) + \
                      delta_seconds.total_seconds()
         percent_remaining = delta_seconds.total_seconds() / total_time
-        human_delta = nice_duration(delta_seconds.total_seconds(), speech=False, lang=alert.lang)
 
     return {
         'alertId': alert.ident,
@@ -72,7 +69,7 @@ def build_timer_data(alert: Alert) -> dict:
         'expired': alert.is_expired,
         'percentRemaining': percent_remaining,  # float percent remaining
         'timerName': alert.alert_name,
-        'timeDelta': human_delta  # Human-readable time remaining
+        'timeDelta': written_duration(alert.lang, delta_seconds)  # Human-readable time remaining
     }
 
 
@@ -85,14 +82,10 @@ def build_alarm_data(alert: Alert) -> dict:
 
     use_24h = use_24h_format()
     expiration = datetime.fromisoformat(alert.data["next_expiration_time"])
-    alarm_time = nice_time(expiration, speech=False, use_24hour=use_24h,
-                           lang=alert.lang)
-    alarm_am_pm = ""
-    if not use_24h:
-        # de writes three words, and kab and pl write no day period
-        with_am_pm = nice_time(expiration, speech=False, use_ampm=True,
-                               lang=alert.lang)
-        alarm_am_pm = with_am_pm.replace(alarm_time, "", 1).strip()
+    alarm_time = written_time(alert.lang, expiration.hour, expiration.minute,
+                              clock="24h" if use_24h else "12h", period=False)
+    alarm_am_pm = "" if use_24h else written_day_period(
+        alert.lang, expiration.hour, expiration.minute)
 
     alarm_name = alert.alert_name.title() if alert.alert_name else "Alarm"
 
@@ -138,12 +131,11 @@ def create_repeat_str(alert: Alert) -> str:
                 sequences[i] = f"{first}"
         repeat_str = ",".join(sequences)
     elif alert.repeat_frequency:
-        repeat_str = nice_duration(alert.repeat_frequency.total_seconds(),
-                                   speech=False, lang=alert.lang)
+        repeat_str = written_duration(alert.lang, alert.repeat_frequency)
 
     if alert.until:
         if repeat_str:
             repeat_str += "|"
-        repeat_str += f"{translate('until', lang=alert.lang)} {datetime_display(alert.until.date(), lang=alert.lang)}"
+        repeat_str += f"{translate('until', lang=alert.lang)} {date_display(alert.until, get_date_format())}"
 
     return repeat_str

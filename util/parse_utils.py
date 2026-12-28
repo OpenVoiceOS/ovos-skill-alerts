@@ -38,8 +38,9 @@ from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang, get_default_tz
 import chronologia
 from chronologia import DAY_PARTS, extract_timespan
+from chronologia.spoken import UnsupportedForm
+from chronologia.written import written_date
 from numtag import Reason, tag_numbers
-from ovos_date_parser import nice_time, nice_day
 from ovos_skill_alerts.util import AlertPriority, Weekdays, AlertType, DAVType, LOCAL_USER
 from ovos_skill_alerts.util.alert import Alert
 from ovos_skill_alerts.util.config import use_24h_format, find_resource_file, get_date_format, get_session_tz
@@ -48,6 +49,7 @@ from ovos_skill_alerts.util.locale import (
     spoken_alert_type,
     get_words_list,
     spoken_duration,
+    time_display,
     get_alert_type
 )
 from ovos_utils.log import LOG
@@ -289,6 +291,16 @@ def round_nearest_minute(alert_time: dt.datetime,
     return new_alert_time
 
 
+def _day_and_month(day: dt.date, lang: str) -> str:
+    """The day with the name of its month, in the order of the configuration
+    when the language writes that order: "March 4", "4 March"."""
+    date = {"day": day.day, "month": day.month, "width": "long"}
+    try:
+        return written_date(lang, order=get_date_format(), **date)
+    except UnsupportedForm:
+        return written_date(lang, **date)
+
+
 def get_default_alert_name(alert_time: Union[dt.date, dt.datetime, dt.timedelta],
                            alert_type: AlertType,
                            timezone: dt.tzinfo = None,
@@ -314,12 +326,11 @@ def get_default_alert_name(alert_time: Union[dt.date, dt.datetime, dt.timedelta]
         time_str = spoken_duration(alert_time, now_time, lang)
     # TODO ordinalize (LF)
     elif alert_time.__class__ == dt.date:
-        time_str = nice_day(alert_time, date_format=get_date_format(), lang=lang)
+        time_str = _day_and_month(alert_time, lang)
     else:
-        use_24hr = use_24h_format()
         if isinstance(alert_time, dt.timedelta):
             alert_time += now_time
-        time_str = nice_time(alert_time, lang=lang, speech=False, use_24hour=use_24hr, use_ampm=not use_24hr)
+        time_str = time_display(alert_time, use_24h_format(), lang)
     return f"{time_str} {spoken_alert_type(alert_type, lang)}"
 
 
@@ -337,7 +348,37 @@ def has_default_name(alert: Alert, lang: str = None) -> bool:
                                           alert.timezone,
                                           alert.created,
                                           lang)
-    return alert.alert_name == default_name
+    return alert.alert_name == default_name or _names_its_own_time(alert, lang)
+
+
+# "6:30 PM", "18:30 uhr", "06:30 uhr abends"
+_STORED_CLOCK = re.compile(r"(\d{1,2}):(\d\d)(?: uhr)?"
+                           r"(?: (?:AM|PM|morgens|nachmittags|abends|nachts))?")
+
+
+def _names_its_own_time(alert: Alert, lang: str) -> bool:
+    """Whether the name is the time and the type of the alert in another
+    spelling than that of ``get_default_alert_name``. Stored names have such
+    spellings: "forty five seconds timer", "18:30 uhr wecker"."""
+    kind = spoken_alert_type(alert.alert_type, lang)
+    due = alert.expiration
+    if due is None or not alert.alert_name.endswith(f" {kind}"):
+        return False
+    text = alert.alert_name[:-len(kind)].strip()
+    if alert.alert_type == AlertType.TIMER:
+        length, rest = extract_duration(text, lang, alert.created)
+        return length is not None and not rest.strip() and \
+            spoken_duration(length, lang=lang) == \
+            spoken_duration(due, alert.created, lang)
+    if alert.is_all_day:
+        # "Christmas reminder" names a day too, but the user chose that name
+        found = extract_datetime(text, lang, alert.created) \
+            if re.search(r"\d", text) else None
+        return found is not None and not found[1].strip() and \
+            (found[0].month, found[0].day) == (due.month, due.day)
+    clock = _STORED_CLOCK.fullmatch(text)
+    return clock is not None and int(clock[2]) == due.minute and \
+        int(clock[1]) in (due.hour, due.hour % 12 or 12)
 
 
 def build_alert_from_intent(message: Message) -> Optional[Alert]:
