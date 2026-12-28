@@ -358,6 +358,19 @@ class Alert:
             new_expiration = dt.datetime.combine(new_expiration, dt.time.min) \
                 .replace(tzinfo=self.timezone)
         self._data["next_expiration_time"] = new_expiration.isoformat()
+        self._data.pop("passed_expiration_time", None)
+        self._data.pop("repeat_time_of_day", None)
+
+    @property
+    def awaited_expiration(self) -> Optional[dt.datetime]:
+        """
+        The oldest occurrence that has not been handled. When the time of a
+        repeating alert is over, a read of `expiration` moves the alert on;
+        this one does not.
+        """
+        awaited = self._data.get("passed_expiration_time") or \
+            self._data.get("next_expiration_time")
+        return dt.datetime.fromisoformat(awaited) if awaited else None
 
     @property
     def has_expiration(self) -> bool:
@@ -731,6 +744,11 @@ class Alert:
         if self.until and expiration > self.until:
             # This alert is expired
             return None
+        if skip:
+            self._data.pop("passed_expiration_time", None)
+        else:
+            self._data.setdefault("passed_expiration_time",
+                                  self._data["next_expiration_time"])
         self._data["next_expiration_time"] = expiration.isoformat()
         LOG.debug(f"New expiration set for {self.ident}({self.alert_name}): {expiration}")
         return expiration

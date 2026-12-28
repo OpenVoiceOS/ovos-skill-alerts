@@ -8,7 +8,7 @@ from ovos_bus_client.message import Message
 from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang
 from numtag import SpokenForm, spell
-from ovos_number_parser import pronounce_number  # TODO numtag RBNF writers
+from ovos_number_parser import pronounce_number
 from ovos_date_parser import (
     nice_duration,
     nice_time,
@@ -28,14 +28,14 @@ NOUN_GENDER = {
     # temporizador, minuteur, timer, temporitzador: masculine
     "timer_status": {"pt": "masculine", "es": "masculine", "fr": "masculine",
                      "it": "masculine", "ca": "masculine", "gl": "masculine"},
-    # itens, tareas, tâches, cose, Einträge, elements, elementos, elementer
+    # itens, tareas, tâches, cose, Einträge, elements, elementos, elementer, gjøremål
     "list_todo_num_deleted": {"pt": "masculine", "es": "feminine", "fr": "feminine",
                               "it": "feminine", "de": "masculine", "ca": "masculine",
-                              "gl": "masculine", "da": "neuter"},
-    # entradas, entrées, voci, Einträge, entrades, rexistros
+                              "gl": "masculine", "da": "neuter", "nb": "neuter"},
+    # entradas, entrées, voci, Einträge, entrades, rexistros, punkter
     "list_todo_subitems_added": {"pt": "feminine", "es": "feminine", "fr": "feminine",
                                  "it": "feminine", "de": "masculine", "ca": "feminine",
-                                 "gl": "masculine"},
+                                 "gl": "masculine", "nb": "neuter"},
     # lista, liste, Listen, llistes
     "list_todo_lists": {"pt": "feminine", "es": "feminine", "fr": "feminine",
                         "it": "feminine", "de": "feminine", "ca": "feminine",
@@ -51,7 +51,7 @@ def spoken_number(n: int, lang: str, dialog: Optional[str] = None,
         return spell(str(n), lang, gender=gender,
                      form=SpokenForm.ORDINAL if ordinal else SpokenForm.CARDINAL)[0].text
     except ValueError:
-        # numtag has no writer for the language (RBNF languages) or no such form (an ordinals)
+        # numtag has no writer for the language (fa) or no such form (oc ordinals)
         return pronounce_number(n, lang=lang, ordinals=ordinal)
 
 

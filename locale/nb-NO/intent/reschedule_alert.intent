@@ -1,0 +1,18 @@
+(flytt|endre|utsett) (min|den) {date:old} (alarm|timer|påminnelse|hendelse|avtale) til {date:time}
+kan du (flytte|endre|utsette) (min|den) (neste|kommende) {schedkind} til {date:time}
+(flytt|skyv) (min|den) (neste|kommende) {schedkind} (tidligere|senere|fram|tilbake)
+kan du gjøre (min|den) {schedkind} (tidligere|senere|lengre|kortere)
+(gjør|sett) (min|den) (neste|kommende) {schedkind} (tidligere|senere|lengre|kortere)
+(flytt|skyv) (min|den) {schedkind} (tidligere|senere|fram|tilbake)
+(forkort|forleng) (min|den) (neste|kommende) {schedkind}
+(forkort|forleng) (min|den) {schedkind}
+{schedkind} (tidligere|senere|lengre|kortere) [takk]
+kan du (flytte|endre|utsette) (min|den) {schedkind} til {date:time}
+(flytt|endre|utsett) (min|den) (neste|kommende) {schedkind} med {duration:duration} (tidligere|senere)
+(flytt|endre|utsett) (min|den) {schedkind} til {date:time}
+(gjør|sett|endre) (min|den) {schedkind} til en heldagshendelse
+(flytt|endre|utsett) {schedkind} (for|om) {name} til {date:time}
+(flytt|endre|utsett) (min|den) {schedkind} fra {date:old} til {date:time}
+flytt avtalen i morgen til klokka femten
+vekkerklokka skal ringe en halvtime senere
+flytt neste alarm til senere

@@ -240,3 +240,14 @@
 {"lang": "fa-IR", "utterance": "چه چیزهایی در لیست من وجود دارد خرید", "list_name": "خرید", "kind": "list", "intent": "query_list_entries", "source_template": "چه چیزهایی در لیست من وجود دارد {list_name}"}
 {"lang": "fa-IR", "utterance": "نمایش آیتم ها در لیست خرید", "list_name": "خرید", "kind": "list", "intent": "query_list_entries", "source_template": "نمایش آیتم ها در لیست {list_name}"}
 {"lang": "fa-IR", "utterance": "چه چیزهایی در لیست من وجود دارد یادداشت", "list_name": "یادداشت", "kind": "list", "intent": "query_list_entries", "source_template": "چه چیزهایی در لیست من وجود دارد {list_name}"}
+{"lang": "nb-NO", "utterance": "slett alt fra gjøremålslista", "list_name": null, "kind": "todo", "intent": "delete_list_entries", "source_template": "(slett|fjern) alt (fra|på) (gjøremålslista|huskelista)"}
+{"lang": "nb-NO", "utterance": "tøm huskelista", "list_name": null, "kind": "todo", "intent": "delete_list_entries", "source_template": "tøm (gjøremålslista|huskelista)"}
+{"lang": "nb-NO", "utterance": "slett punktene fra min lista huskeliste", "list_name": "huskeliste", "kind": "list", "intent": "delete_list_entries", "source_template": "(slett|fjern) (punktene|alt) (fra|på) [min] lista [{list_name}]"}
+{"lang": "nb-NO", "utterance": "slett punktene fra min lista shopping", "list_name": "shopping", "kind": "list", "intent": "delete_list_entries", "source_template": "(slett|fjern) (punktene|alt) (fra|på) [min] lista [{list_name}]"}
+{"lang": "nb-NO", "utterance": "slett punktene fra shopping lista", "list_name": "shopping", "kind": "list", "intent": "delete_list_entries", "source_template": "(slett|fjern) (punktene|alt) (fra|på) {list_name} lista"}
+{"lang": "nb-NO", "utterance": "hva skal jeg gjøre", "list_name": null, "kind": "todo", "intent": "query_list_entries", "source_template": "hva skal jeg gjøre"}
+{"lang": "nb-NO", "utterance": "hva står på gjøremålslista", "list_name": null, "kind": "todo", "intent": "query_list_entries", "source_template": "hva står på gjøremålslista"}
+{"lang": "nb-NO", "utterance": "hvilke punkter står på min lista huskeliste", "list_name": "huskeliste", "kind": "list", "intent": "query_list_entries", "source_template": "(hvilke punkter|hva) står på [min] lista [{list_name}]"}
+{"lang": "nb-NO", "utterance": "hvilke punkter står på min lista shopping", "list_name": "shopping", "kind": "list", "intent": "query_list_entries", "source_template": "(hvilke punkter|hva) står på [min] lista [{list_name}]"}
+{"lang": "nb-NO", "utterance": "hvilke punkter står på shopping lista", "list_name": "shopping", "kind": "list", "intent": "query_list_entries", "source_template": "(hvilke punkter|hva) står på {list_name} lista"}
+{"lang": "nb-NO", "utterance": "les meg punktene på lista shopping", "list_name": "shopping", "kind": "list", "intent": "query_list_entries", "source_template": "(les|vis) [meg] punktene på lista [{list_name}]"}

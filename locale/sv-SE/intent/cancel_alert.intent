@@ -4,3 +4,9 @@
 (avbryt|avboka|ta bort|radera|rensa) (mitt|min|mina) {alertkind}
 (avbryt|avboka|ta bort|radera) (den|det) (nästa|kommande) {alertkind}
 (avbryt|radera|ta bort|rensa) (mitt|min|mina) {alertkind} för {name}
+(avbryt|ta bort|radera|stäng av) (larm|larmet|alarm|väckarklocka|väckarklockan|timer|timern|äggklocka|nedräkning|påminnelse|påminnelser|händelse|möte|möten)
+(avbryt|ta bort|radera) alla (mina|) {alertkind} och {alertkind2}
+jag behöver inte (det där larmet|den där timern|larmet|timern) längre
+stoppa timern jag just startade och ta bort den
+jag vill inte ha några av mina larm längre
+väckarklockan i morgon bitti behöver jag inte, ta bort den

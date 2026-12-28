@@ -11,3 +11,17 @@ väck mig om {duration:duration}
 väck mig varje {days} klockan {date:time}
 (ställ|ställ in|sätt) väckarklockan (på|till) {date:time}
 jag vill bli väckt (klockan|kl) {date:time}
+(sätt|ställ|gör|skapa) ett [nytt] (larm|alarm) [(till|på|klockan) {date:time}]
+(ställ|ställ in) ett larm (klockan|till|på) {date:time}
+larm (klockan|till) {date:time}
+(sätt|ställ) ett larm varje (vardag|helg|dag|morgon) [klockan {date:time}]
+(sätt|ställ) ett (larm|alarm) som spelar {mediakind} [klockan {date:time}]
+väck (mig|oss) om {duration:duration}
+kan du väcka (mig|oss) [klockan {date:time}]
+väck (barnen|alla) [klockan {date:time}]
+väck (mig|oss) med {mediakind} [klockan {date:time}]
+väck mig i morgon bitti klockan halv sju
+kan du göra ett larm åt mig
+jag vill ha ett larm som väcker mig
+jag behöver ett nytt larm så att jag inte försover mig
+ge mig ett larm i morgon bitti

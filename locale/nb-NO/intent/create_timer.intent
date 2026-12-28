@@ -1,0 +1,22 @@
+(sett|start|lag) en timer [på {duration:duration}]
+ny timer [på {duration:duration}]
+(sett|start|lag) en {duration:duration} timer
+start timer
+lag timer
+tell ned fem minutter fra nå til pastaen
+start en eggeklokke på et kvarter til kaka
+(sett|start|lag) en (timer|nedtelling) [på {duration:duration}]
+sett timer [på] {duration:duration}
+timer [på] {duration:duration}
+kan du sette en timer på {duration:duration}
+kan du starte en timer på {duration:duration}
+vil du sette en timer for meg
+jeg trenger en timer
+jeg trenger en timer på {duration:duration}
+gi meg en timer på {duration:duration}
+start en nedtelling på {duration:duration}
+tell ned fra {duration:duration}
+si fra om {duration:duration}
+start en eggeklokke på {duration:duration}
+sett eggeklokka på {duration:duration}
+start timeren nå

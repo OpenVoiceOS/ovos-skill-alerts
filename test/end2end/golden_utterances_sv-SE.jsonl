@@ -71,3 +71,11 @@
 {"skill_id": "ovos-skill-alerts.openvoiceos", "utterance": "jag vill veta om tiden på timern har hunnit gå ut än eller inte", "intent_label": "timer_status", "needs_manual": true, "lang": "sv-SE", "machine_generated": true}
 {"skill_id": "ovos-skill-alerts.openvoiceos", "utterance": "hur lång tid är kvar på timern", "intent_label": "timer_status", "needs_manual": true, "lang": "sv-SE", "machine_generated": true}
 {"skill_id": "ovos-skill-alerts.openvoiceos", "utterance": "hur lång tid kommer det att dröja innan min nedräkning äntligen ringer", "intent_label": "timer_status", "needs_manual": true, "lang": "sv-SE", "machine_generated": true}
+{"skill_id": "ovos-skill-alerts.openvoiceos", "utterance": "sätt en timer på femton minuter", "lang": "sv-SE", "intent_label": "create_timer", "required_vocab": ["create", "timer"], "needs_manual": true, "machine_generated": true}
+{"skill_id": "ovos-skill-alerts.openvoiceos", "utterance": "starta en timer på tre minuter", "lang": "sv-SE", "intent_label": "create_timer", "required_vocab": ["create", "timer"], "needs_manual": true, "machine_generated": true}
+{"skill_id": "ovos-skill-alerts.openvoiceos", "utterance": "väck mig om tio minuter", "lang": "sv-SE", "intent_label": "create_alarm", "required_vocab": ["create", "alarm"], "needs_manual": true, "machine_generated": true}
+{"skill_id": "ovos-skill-alerts.openvoiceos", "utterance": "väck mig om två timmar", "lang": "sv-SE", "intent_label": "create_alarm", "required_vocab": ["create", "alarm"], "needs_manual": true, "machine_generated": true}
+{"skill_id": "ovos-skill-alerts.openvoiceos", "utterance": "flytta mitt alarm till klockan sju", "lang": "sv-SE", "intent_label": "reschedule_alert", "needs_manual": true, "machine_generated": true}
+{"skill_id": "ovos-skill-alerts.openvoiceos", "utterance": "skjut upp nästa alarm med tio minuter", "lang": "sv-SE", "intent_label": "reschedule_alert", "needs_manual": true, "machine_generated": true}
+{"skill_id": "ovos-skill-alerts.openvoiceos", "utterance": "ladda ner kalendern", "lang": "sv-SE", "intent_label": "dav_sync", "needs_manual": true, "machine_generated": true}
+{"skill_id": "ovos-skill-alerts.openvoiceos", "utterance": "vad har jag att göra", "lang": "sv-SE", "intent_label": "query_list_entries", "needs_manual": true, "machine_generated": true}

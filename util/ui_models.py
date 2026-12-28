@@ -84,15 +84,15 @@ def build_alarm_data(alert: Alert) -> dict:
         raise ValueError(f"Expected a timer, got: {alert.alert_type.name}")
 
     use_24h = use_24h_format()
-    alarm_time = nice_time(
-        datetime.fromisoformat(alert.data["next_expiration_time"]),
-        speech=False, use_ampm=not use_24h, use_24hour=use_24h, lang=alert.lang
-    )
-    if use_24h:
-        alarm_time = alarm_time
-        alarm_am_pm = ""
-    else:
-        alarm_time, alarm_am_pm = alarm_time.split()
+    expiration = datetime.fromisoformat(alert.data["next_expiration_time"])
+    alarm_time = nice_time(expiration, speech=False, use_24hour=use_24h,
+                           lang=alert.lang)
+    alarm_am_pm = ""
+    if not use_24h:
+        # de writes three words, and kab and pl write no day period
+        with_am_pm = nice_time(expiration, speech=False, use_ampm=True,
+                               lang=alert.lang)
+        alarm_am_pm = with_am_pm.replace(alarm_time, "", 1).strip()
 
     alarm_name = alert.alert_name.title() if alert.alert_name else "Alarm"
 

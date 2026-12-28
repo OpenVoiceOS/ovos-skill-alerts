@@ -1,0 +1,14 @@
+endre {schedkind} så den er hørbar
+la neste {schedkind} spille {mediakind}
+sett {schedkind} til å spille {mediaform}
+endre lyden på {schedkind} til {mediakind}
+endre lyden på {schedkind} til {mediaform}
+jeg vil at neste {schedkind} skal spille {mediakind}
+i stedet for å pipe skal vekkerklokka spille musikk
+la alarmen spille et opptak når den går av
+(endre|sett) (min|den|neste) {schedkind} til å spille {mediakind}
+(endre|sett) (min|den|neste) {schedkind} til å bruke {mediaform}
+(endre|sett) (min|den|neste) {schedkind} til å spille {mediaform}
+(endre|sett) {schedkind} til (musikk|radio|nyhetene|en podkast|en lydbok|et opptak|en lydfil)
+la alarmen spille {mediakind}
+la alarmen min spille {mediakind}

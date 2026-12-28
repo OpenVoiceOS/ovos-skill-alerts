@@ -1,0 +1,31 @@
+(sett|lag|still|legg til|planlegg|start) [en] alarm [til {date:time}]
+ny alarm [til {date:time}]
+jeg har en ny alarm [til {date:time}]
+(sett|still) [en] alarm (klokka|til) {date:time}
+alarm (klokka|til) {date:time}
+(sett|still) [en] alarm hver (hverdag|helg|dag|morgen|natt) [klokka {date:time}]
+(sett|lag|still) [en] alarm med {mediakind} (klokka|til) {date:time}
+(sett|lag|still) [en] alarm som spiller {mediakind} (klokka|til) {date:time}
+kan du (sette|lage|stille) en alarm som spiller {mediakind} (klokka|til) {date:time}
+(sett|lag|still) [en] alarm med {mediakind}
+(sett|lag|still) [en] alarm som spiller {mediakind}
+ny alarm med {mediakind} [(klokka|til) {date:time}]
+vekk (meg|oss) [klokka {date:time}]
+kan du vekke (meg|oss) [klokka {date:time}]
+vekk (meg|oss) om {duration:duration}
+vekk (meg|oss) hver {days} klokka {date:time}
+vekk (barna|alle) [klokka {date:time}]
+vekk (barna|alle) hver {days} klokka {date:time}
+vekk (meg|oss|barna|alle) med {mediakind} [(klokka|til) {date:time}]
+kan du vekke (meg|oss|barna|alle) med {mediakind} [(klokka|til) {date:time}]
+vekk meg i morgen tidlig klokka halv sju
+still vekkerklokka på sju i morgen
+kan du lage en alarm til meg
+husk å vekke meg (klokka|til) {date:time}
+jeg må vekkes (klokka|til) {date:time}
+gi meg en alarm i morgen tidlig
+jeg vil ha en alarm som vekker meg
+jeg trenger en ny alarm så jeg ikke forsover meg
+kan du legge til en alarm [for meg]
+vil du legge til en alarm [for meg]
+vær så snill å legge til en alarm [for meg]
