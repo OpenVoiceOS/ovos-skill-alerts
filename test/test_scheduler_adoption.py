@@ -526,7 +526,9 @@ def ringing(tmp_path):
     """A factory for successive runs of the skill that rings, on one store."""
     runs = []
     with time_machine.travel(SUNDAY) as traveller:
-        def run():
+        def run(moment=None):
+            if moment:
+                traveller.move_to(moment)
             runs.append(RingingAssistant(str(tmp_path), traveller))
             return runs[-1]
 
@@ -749,3 +751,171 @@ def test_a_series_that_is_moved_to_a_saturday(ringing, rang_before):
     rings = [moment for day in range(1, 9) for moment in (SEVEN + day * DAY, nine + day * DAY)
              if run.rings_at(moment)]
     assert rings == [nine + day * DAY for day in (5, 7, 8)]
+
+
+# The alarm time passes while the device is off. Each store in test/stores is
+# the alerts.json that the version wrote on SUNDAY: alarms at SEVEN, once,
+# daily, on weekdays and every two hours, with their name as ident.
+
+STORES = os.path.join(os.path.dirname(__file__), "stores")
+AFTER = {"once": None, "daily": DAY, "weekdays": DAY, "two-hourly": dt.timedelta(hours=2)}
+
+
+@pytest.mark.parametrize("version", ["0.1.28", "0.6.3a1", "this version"])
+@pytest.mark.parametrize("name", AFTER)
+def test_an_alarm_that_passed_while_the_device_was_off(ringing, tmp_path, version, name):
+    if version == "this version":
+        first = ringing().start()
+        repeat = {"two-hourly": {"repeat_frequency": AFTER["two-hourly"]}, **REPEATS}
+        first.manager.add_alert(alarm(SEVEN, name, context={"ident": name}, **repeat.get(name, {})))
+        first.await_requests_sent(name)
+        first.stop()
+    else:
+        with open(os.path.join(STORES, f"{version}.json")) as store:
+            alerts = json.load(store)
+        alerts = {state: {ident: alert for ident, alert in idents.items() if ident == name}
+                  for state, idents in alerts.items()}
+        (tmp_path / "alerts.json").write_text(json.dumps(alerts))
+
+    first_run = SEVEN + dt.timedelta(minutes=30)
+    run = ringing(first_run)
+    if AFTER[name]:
+        run.await_requests_sent(name)
+    run.start()
+    run.run_until(first_run)
+    assert run.rang == 0, "an alarm half an hour late does not ring"
+    missed = run.manager.missed_alerts
+    assert list(missed) == [name]
+    assert dt.datetime.fromisoformat(missed[name].data["next_expiration_time"]) == SEVEN
+    if not AFTER[name]:
+        assert run.manager.pending_alerts == {}
+        return
+    assert run.manager.pending_alerts[name].expiration == SEVEN + AFTER[name]
+    AlertSkill.handle_missed_alerts(run.skill, None)
+    assert run.manager.missed_alerts == {}
+    for occurrence in (1, 2):
+        assert run.rings_at(SEVEN + occurrence * AFTER[name])
+
+
+def test_a_series_that_ended_while_the_device_was_off(ringing):
+    first = ringing().start()
+    ident = first.add(until=SEVEN + dt.timedelta(hours=1), **REPEATS["daily"])
+    first.stop()
+    run = ringing(SEVEN + dt.timedelta(hours=3))
+    run.start()
+    run.run_until(SEVEN + dt.timedelta(hours=3))
+    assert list(run.manager.missed_alerts) == [ident]
+    assert run.manager.pending_alerts == {}
+    assert not run.rings_at(SEVEN + DAY)
+
+
+@every_repeat
+def test_an_alarm_during_a_short_restart(ringing, repeat):
+    first = ringing().start()
+    ident = first.add(**repeat)
+    first.stop()
+    run = ringing(SEVEN + dt.timedelta(seconds=10))
+    run.await_requests_sent(ident)
+    run.start()
+    assert list(run.manager.missed_alerts) == [ident]
+    assert run.rings_at(SEVEN + DAY)
+
+
+@every_repeat
+def test_the_device_is_off_after_a_day_that_rang(ringing, repeat):
+    first = ringing().start()
+    ident = first.add(**repeat)
+    first.on_sound = lambda: first.skill._dismiss_alert(ident)
+    assert first.rings_at(SEVEN)
+    first.stop()
+    nine = SEVEN + DAY + dt.timedelta(hours=2)
+    run = ringing(nine)
+    run.await_requests_sent(ident)
+    run.start()
+    run.run_until(nine)
+    assert run.rang == 0
+    assert list(run.manager.missed_alerts) == list(run.manager.pending_alerts) == [ident]
+    assert run.rings_at(SEVEN + 2 * DAY)
+
+
+@every_repeat
+def test_a_restart_after_a_list_of_alerts_that_are_due(ringing, repeat):
+    """The list moves the alert to the next day, and the skill stops before
+    the scheduler calls."""
+    first = ringing().start()
+    ident = first.add(**repeat)
+    first.traveller.move_to(SEVEN + dt.timedelta(seconds=1))
+    first.manager.get_alerts()
+    first.stop()
+    later = SEVEN + dt.timedelta(minutes=10)
+    run = ringing(later)
+    run.await_requests_sent(ident)
+    run.start()
+    run.run_until(later)
+    assert run.rings_at(SEVEN + DAY)
+    assert run.rings_at(SEVEN + 2 * DAY)
+
+
+@every_repeat
+def test_a_list_of_alerts_before_and_during_the_ring(ringing, repeat):
+    run = ringing().start()
+    run.add(**repeat)
+    run.on_sound = run.manager.get_alerts
+    for day in range(3):
+        run.traveller.move_to(SEVEN + day * DAY + dt.timedelta(seconds=1))
+        run.manager.get_alerts()
+        assert run.rings_at(SEVEN + day * DAY), f"day {day + 1}"
+
+
+@every_repeat
+def test_a_series_that_is_moved_to_eight(ringing, repeat):
+    run = ringing().start()
+    ident = run.add(**repeat)
+    run.on_sound = lambda: run.skill._dismiss_alert(ident)
+    assert run.rings_at(SEVEN)
+    eight = SEVEN + dt.timedelta(hours=1)
+    run.scheduled.clear()
+    run.manager.reschedule_alert(run.manager._pending_alerts[ident], eight + DAY)
+    run.await_requests_sent(ident)
+    rings = [moment for day in range(1, 4) for moment in (SEVEN + day * DAY, eight + day * DAY)
+             if run.rings_at(moment)]
+    assert rings == [eight + day * DAY for day in range(1, 4)]
+
+
+@pytest.mark.parametrize("friday", [dt.datetime(2027, 3, 26, 7, 30), dt.datetime(2026, 10, 23, 7, 30)],
+                         ids=["spring", "autumn"])
+def test_a_weekday_alarm_rings_after_the_clock_change(ringing, friday):
+    start = friday.replace(tzinfo=LISBON)
+    evening = start - dt.timedelta(hours=10)
+    run = ringing(evening)
+    run.clock.now = evening
+    run.start()
+    ident = run.manager.add_alert(alarm(start, timezone="Europe/Lisbon", **REPEATS["weekdays"]))
+    run.await_requests_sent(ident)
+    rings = []
+    for day in range(5):
+        wall = (start + day * DAY).astimezone(dt.timezone.utc)
+        for moment in (wall - dt.timedelta(minutes=59), wall):
+            if run.rings_at(moment):
+                rings.append(moment.astimezone(LISBON).strftime("%a %H:%M"))
+    assert rings == ["Fri 07:30", "Mon 07:30", "Tue 07:30"]
+
+
+@every_repeat
+def test_a_new_time_in_the_calendar_replaces_the_old_one(ringing, repeat):
+    """The calendar has a new time for the series while a missed copy exists."""
+    run = ringing().start()
+    ident = run.add(**repeat)
+    run.manager.mark_alert_synchron(run.manager._pending_alerts[ident])
+    assert run.rings_at(SEVEN)
+    assert list(run.manager.missed_alerts) == [ident]
+    eight = SEVEN + dt.timedelta(hours=1)
+    edited = alarm(eight + DAY, context={"ident": ident}, **repeat)
+    with patch.object(AlertManager, "dav_active", True), \
+            patch.object(run.manager, "get_dav_calendars", return_value=[Mock()]), \
+            patch("ovos_skill_alerts.util.alert_manager.get_dav_items", return_value=[edited]):
+        run.manager.sync_dav()
+    run.await_next_occurrence(ident)
+    assert list(run.manager.missed_alerts) == [ident]
+    assert not run.rings_at(SEVEN + DAY)
+    assert run.rings_at(eight + DAY)
