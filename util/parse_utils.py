@@ -37,7 +37,7 @@ from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang, get_default_tz
 import chronologia
-from chronologia import DAY_PARTS, extract_timespan
+from chronologia import DAY_PARTS, extract_timespan, extract_timespans
 from chronologia.spoken import UnsupportedForm
 from chronologia.written import written_date
 from numtag import Reason, tag_numbers
@@ -103,9 +103,11 @@ def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None
     disagreement classes.
 
     A span of whole days ("tomorrow", "this week") also gives its last
-    second, so a time frame covers every day the phrase names.
-    :returns: the instant and the last second of a span of whole days (or
-        None), both in the anchor's zone, and the words around them; or None
+    second, so a time frame covers every day the phrase names. A range of
+    clock times ("between six and seven") also gives its second time, on the
+    next day when the range has passed.
+    :returns: the instant and the end of a span of whole days or of a range
+        (or None), both in the anchor's zone, and the words around them; or None
     """
     code = lang.split("-")[0].lower()
     wall = _wall_clock(anchor)
@@ -124,7 +126,44 @@ def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None
                   + dt.timedelta(days=1))
         middle = start + (end - start) / 2
         start = wall if middle < wall < end else middle
+    elif end - start > _INSTANT and (end - start) % dt.timedelta(hours=1):
+        # a range holds the minute of its second time; "in two hours" is an hour wide
+        end -= _INSTANT
+        if end <= wall:
+            start, end = start + dt.timedelta(days=1), end + dt.timedelta(days=1)
+        last = end.replace(tzinfo=zone)
     return start.replace(tzinfo=zone), last, found.remainder
+
+
+def _read_clock_time(text: str, lang: str, wall: dt.datetime
+                     ) -> Optional[Tuple[dt.datetime, bool]]:
+    """Read the one clock time that a text names.
+
+    The text is read from ``wall`` and from half a day and a minute later. A
+    clock time keeps its minute, and "now" or "in two hours" does not.
+    :returns: the time, and whether the words leave its half of the day open;
+        None for a length, a part of the day, a range or several times
+    """
+    code = lang.split("-")[0].lower()
+    starts = []
+    for anchor in (wall, wall + dt.timedelta(hours=12, minutes=1)):
+        mentions = extract_timespans(text, code, anchor)
+        if len(mentions) != 1:
+            return None
+        start, end = mentions[0].span.start_datetime, mentions[0].span.end_datetime
+        if start is None or end is None or end - start > _INSTANT:
+            return None
+        starts.append(start)
+    first, second = starts
+    if first.minute != second.minute:
+        return None
+    # sv "klockan nio fyrtiofem" is read as nine o'clock: the time is not known
+    # when a number follows it (TigreGotico/chronologia#2388)
+    rest = text[mentions[0].char_span[1]:].strip()
+    numbers = tag_numbers(rest, code)
+    if numbers and numbers[0].char_span[0] == 0 and Reason.ARTICLE not in numbers[0].reasons:
+        return None
+    return first, first.hour != second.hour
 
 
 def extract_datetime(text: str, lang: str,
@@ -975,7 +1014,7 @@ def parse_timeframe_from_message(message: Message,
     """
     Parses a time frame with a start and optional end time from a message.
      
-    If a conjunction like "and" is detected, attempts to extract an end time relative to the start. If the end time is midnight, adjusts it to cover the entire following day. If only a start time is found and it is at midnight, sets the end time to the end of that day.
+    One clock time has no end, also when its words hold an "and", as es "las seis y media" does. If a conjunction like "and" is detected, attempts to extract an end time relative to the start. If the end time is midnight, adjusts it to cover the entire following day. If only a start time is found and it is at midnight, sets the end time to the end of that day.
      
     Args:
         message: The message containing the utterance to parse.
@@ -989,6 +1028,16 @@ def parse_timeframe_from_message(message: Message,
     tokens = tokens or tokenize_utterance(message)
     lang = get_message_lang(message)
     utterance = message.data.get("utterance", "")
+    zone = timezone or get_default_tz()
+    now = dt.datetime.now(zone)
+    clock = _read_clock_time(utterance, lang, _wall_clock(now))
+    if clock:
+        return clock[0].replace(tzinfo=zone), None
+    # one phrase that names both ends, with no "and" left for a second phrase
+    span = _read_timespan(utterance, lang, now)
+    if span and span[1] and not voc_match(span[2], "and", lang=lang):
+        return span[0], span[1]
+
     has_and = message.data.get("and") or voc_match(utterance, "and", lang=lang)
 
     if has_and and not message.data.get("and"):
@@ -1016,6 +1065,30 @@ def parse_timeframe_from_message(message: Message,
         end = begin_last
 
     return begin, end
+
+
+def alerts_at_requested_clock(message: Message, alerts: List[Alert]) -> Optional[List[Alert]]:
+    """
+    Keep the alerts that stand at the one clock time of a request.
+
+    "half past six" does not say the half of the day. It names the next one
+    first, or the one before 13:00 on the 24 hour clock, and then the other.
+    :returns: the alerts, or None when the request names no single clock time
+    """
+    clock = _read_clock_time(message.data.get("utterance", ""), get_message_lang(message),
+                             _wall_clock(dt.datetime.now(get_default_tz())))
+    if clock is None:
+        return None
+    time_, half_is_open = clock
+
+    def at_hour(hour: int) -> List[Alert]:
+        return [alert for alert in alerts if alert.expiration
+                and (alert.expiration.hour, alert.expiration.minute) == (hour, time_.minute)]
+
+    if not half_is_open:
+        return at_hour(time_.hour)
+    first = time_.hour % 12 or 12 if use_24h_format() else time_.hour
+    return at_hour(first) or at_hour((first + 12) % 24)
 
 
 def validate_dt_or_delta(response: str) -> Union[dt.datetime, dt.timedelta, str]:
