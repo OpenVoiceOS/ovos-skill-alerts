@@ -43,6 +43,8 @@ test = [
     "padacioso>=2.5.4a1",
     "ovos-m2v-pipeline>=0.37.3a1",
     "ovos-skill-date-time",
+    # answers the media search in test/end2end/test_media_alarm.py
+    "ovos-ocp-pipeline-plugin>=1.6.5a1",
     "time-machine",
 ]
 dev = ["mock", "ovoscope>=0.13.1", "ovos-adapt-parser"]
