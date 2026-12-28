@@ -50,9 +50,13 @@ def spoken_number(n: int, lang: str, dialog: Optional[str] = None,
 # The dialogs of these languages write the preposition of an hour and leave
 # its article to the slot: "a {begin}" with "las nueve".
 HOUR_ARTICLE = {"ca", "es", "gl"}
-# The dialogs of these languages put the time after a preposition that would
-# change the phrase: "в половина седьмого". The digits stay: "в шесть тридцать".
-DIGITS_AFTER_PREPOSITION = {"ru"}
+# The dialogs of these languages put the time after "в" or "на". "в половина
+# седьмого" is wrong, and the digits take the accusative: "в шесть двадцать одну".
+ACCUSATIVE_DIGITS = {"ru"}
+# "dziesiąta dwadzieścia pięć wieczorem" is read as the whole evening
+# (TigreGotico/chronologia#2401), so a repeated time could cancel another alarm.
+# The hour of the 24 hour clock needs no part of the day.
+ALWAYS_24H = {"pl"}
 # The dialogs of these languages take "tomorrow" in place of a date.
 DAY_WORD = {"es", "gl", "pt"}
 
@@ -63,7 +67,7 @@ def spoken_clock(when: dt.datetime, lang: str, at: bool = False) -> str:
     :param at: with its preposition, for a dialog that has none
     """
     base = lang.split("-")[0].lower()
-    if use_24h_format():
+    if use_24h_format() or base in ALWAYS_24H:
         clock = {"clock": "24h"}
         styles = ["digits"]
     else:
@@ -78,8 +82,9 @@ def spoken_clock(when: dt.datetime, lang: str, at: bool = False) -> str:
                 # no source shows this time after a preposition in this style
                 # (TigreGotico/chronologia#2063): fi "puoli seitsemän"
                 continue
-    elif base in DIGITS_AFTER_PREPOSITION and when.minute:
-        styles.reverse()
+    elif base in ACCUSATIVE_DIGITS and when.minute:
+        return spoken.spoken_time(lang, when.hour, when.minute, style="digits",
+                                  case="accusative", **clock)
     return spoken.spoken_time(lang, when.hour, when.minute, style=styles[0],
                               standalone=base in HOUR_ARTICLE, **clock)
 
