@@ -36,6 +36,7 @@ def test_every_locale_says_and_shows_every_hour():
     ("en-US", False, False, "half past six in the evening"),
     ("en-US", False, True, "at half past six in the evening"),
     ("es-ES", False, False, "las seis y media de la tarde"),
+    ("es-CO", False, False, "las seis y media de la tarde"),
     ("pt-PT", False, True, "às seis e meia da tarde"),
     ("de-DE", False, True, "um halb sieben abends"),
     ("nl-NL", False, True, "om halfzeven 's avonds"),
@@ -43,8 +44,8 @@ def test_every_locale_says_and_shows_every_hour():
     ("ru-RU", False, True, "в половине седьмого вечера"),
     # the dialogs say "в {begin}" and "на {begin}"
     ("ru-RU", False, False, "шесть тридцать вечера"),
-    # Polish says the 24 hour clock: "o {begin}" cannot take "wpół do siódmej"
-    ("pl-PL", False, False, "osiemnasta trzydzieści"),
+    # the dialogs say "o {begin}" and "w {begin}"
+    ("pl-PL", False, False, "szósta trzydzieści wieczorem"),
     # no source shows "puoli seitsemän" as the time of an event
     ("fi-FI", False, False, "puoli seitsemän illalla"),
     ("fi-FI", False, True, "kello kuusi kolmekymmentä illalla"),
@@ -63,7 +64,7 @@ def test_half_past_six(lang, full, at, text):
 
 
 @pytest.mark.parametrize("lang, minute, text", [
-    ("pl-PL", 15, "o osiemnastej piętnaście"),
+    ("pl-PL", 15, "o szóstej piętnaście wieczorem"),
     ("ru-RU", 5, "в шесть ноль пять вечера"),
     ("ru-RU", 21, "в шесть двадцать одну вечера"),
     ("cs-CZ", 21, "v šest dvacet jedna večer"),
@@ -73,6 +74,19 @@ def test_half_past_six(lang, full, at, text):
 def test_a_phrase_with_no_at_form_gives_way_to_the_digits(lang, minute, text):
     with patch(CLOCK, return_value=False):
         assert spoken_clock(dt.datetime(2026, 3, 4, 18, minute), lang, at=True) == text
+
+
+def test_half_past_noon_in_norway():
+    with patch(CLOCK, return_value=False):
+        assert spoken_clock(dt.datetime(2026, 3, 4, 12, 30), "nb-NO") == \
+            "tolv tretti på ettermiddagen"
+
+
+def test_a_quarter_to_the_hour_in_colombia():
+    """The dialogs say "para {begin}", and "para un cuarto para las siete" is wrong."""
+    with patch(CLOCK, return_value=False):
+        assert spoken_clock(dt.datetime(2026, 3, 4, 18, 45), "es-CO") == \
+            "las siete menos cuarto de la tarde"
 
 
 @pytest.mark.parametrize("full, hour, minute, text", [
