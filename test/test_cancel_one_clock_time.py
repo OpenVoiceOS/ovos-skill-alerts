@@ -75,6 +75,8 @@ def _left(utterance, lang, now, stored=STORED, full_clock=True):
     ("de-DE", "lösche den Wecker um halb sieben abends", "18:30"),
     ("de-DE", "lösche den Wecker um fünf nach zehn abends", "22:05"),
     ("de-DE", "lösche den Wecker um 18:30 Uhr", "18:30"),
+    ("da-DK", "slet alarmen klokken 18:30", "18:30"),
+    ("nb-NO", "avbryt alarmen klokken 18:30", "18:30"),
 ])
 def test_only_the_alarm_at_the_time_is_cancelled(lang, utterance, cancelled, full_clock, now):
     left, dialog = _left(utterance, lang, now, full_clock=full_clock)
@@ -106,19 +108,46 @@ def test_an_open_half_of_the_day(lang, utterance, now):
 
 
 @pytest.mark.parametrize("now", [3, 10, 20])
-def test_twelve_is_noon_on_the_24_hour_clock(now):
-    assert _left("cancel·la l'alarma de les dotze", "ca-ES", now, ["00:00", "12:00"]) == \
-        (["00:00"], "confirm_cancel_alert")
+@pytest.mark.parametrize("lang, utterance, time, other", [
+    ("ca-ES", "cancel·la l'alarma de les dotze", "12:00", "00:00"),
+    ("ca-ES", "cancel·la l'alarma de les dotze en punt del migdia", "12:00", "00:00"),
+    ("it-IT", "annulla la sveglia delle zero sei e trenta", "06:30", "18:30"),
+])
+def test_the_24_hour_clock_names_the_time_before_13(lang, utterance, time, other, now):
+    assert _left(utterance, lang, now, [time, other]) == ([other], "confirm_cancel_alert")
 
 
 @pytest.mark.parametrize("lang, utterance", [
     ("sv-SE", "avbryt larmet klockan nio fyrtiofem"),
+    ("nl-NL", "annuleer het alarm van negen uur vijfenveertig"),
     ("fr-FR", "annule l'alarme de midi quarante"),
+    ("da-DK", "slet alarmen klokken fem over halv fem om eftermiddagen"),
+    ("cs-CZ", "zruš budík na čtyři nula pět v noci"),
+    ("pl-PL", "anuluj alarm na dziesiąta dwadzieścia pięć wieczorem"),
+    ("pl-PL", "anuluj alarm na za pięć dwunasta rano"),
 ])
 @pytest.mark.parametrize("now", [3, 10])
-def test_a_minute_that_is_not_read_cancels_no_full_hour(lang, utterance, now):
-    stored = ["09:00", "12:00", "21:00"]
-    assert _left(utterance, lang, now, stored)[0] == stored
+def test_a_time_that_is_read_in_part_cancels_no_other_alarm(lang, utterance, now):
+    # 19:30 is the middle of the Polish evening
+    stored = ["00:00", "05:00", "09:00", "12:00", "16:30", "19:30", "21:00"]
+    assert _left(utterance, lang, now, stored) == (stored, "error_nothing_to_cancel")
+    assert _left(utterance, lang, now, ["09:45"]) == ([], "confirm_cancel_alert")
+
+
+def test_the_name_finds_an_alarm_when_the_time_is_unsure():
+    assert _left("cancel the alarm stored 09:00 at 7 am or 8 am", "en-US", 3) == \
+        ([time for time in STORED if time != "09:00"], "confirm_cancel_alert")
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "cancel the 7 am alarm tomorrow"),
+    ("en-US", "cancel tomorrow's alarm at 7 am"),
+    ("de-DE", "lösche den 7 Uhr Wecker am Montag"),
+    ("fr-FR", "annule l'alarme de demain à sept heures"),
+])
+def test_a_day_next_to_the_time_cancels_no_other_alarm(lang, utterance):
+    assert _left(utterance, lang, 3, ["06:00", "07:00", "09:00"]) == \
+        (["06:00", "09:00"], "confirm_cancel_alert")
 
 
 @pytest.mark.parametrize("lang, utterance", [

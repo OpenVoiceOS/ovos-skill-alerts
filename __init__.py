@@ -796,7 +796,7 @@ class AlertSkill(ConversationalSkill):
                                            disposition=AlertState.PENDING)
         # an alarm asked for by its clock time is never another alarm
         at_clock = alerts_at_requested_clock(message, alerts) \
-            if alerts and alert_type == AlertType.ALARM else None
+            if alerts and alert_type == AlertType.ALARM and not (begin and end) else None
         if at_clock is not None:
             alerts = at_clock
             if not alerts:
