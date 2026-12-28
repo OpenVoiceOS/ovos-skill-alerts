@@ -17,18 +17,25 @@ def number(n: int) -> str:
 
 
 def clock(when: dt.datetime) -> str:
-    """The time on a 12-hour clock: "six thirty in the evening"."""
+    """The time on a 12-hour clock: "half past six in the evening"."""
     if when.minute == 0 and when.hour in (0, 12):
         return "noon" if when.hour else "midnight"
-    if when.minute == 0:
-        minute = "o'clock"
-    elif when.minute < 10:
-        minute = f"oh {ONES[when.minute]}"
+    hour, minute = when.hour, when.minute
+    period = "in the morning" if hour < 12 else "in the afternoon" if hour < 18 \
+        else "in the evening" if hour < 21 else "at night"
+    if minute == 0:
+        return f"{number(hour % 12 or 12)} o'clock {period}"
+    if minute > 30:
+        hour, minute, side = hour + 1, 60 - minute, "to"
     else:
-        minute = number(when.minute)
-    period = "in the morning" if when.hour < 12 else "in the afternoon" if when.hour < 18 \
-        else "in the evening" if when.hour < 21 else "at night"
-    return f"{number(when.hour % 12 or 12)} {minute} {period}"
+        side = "past"
+    if minute in (15, 30):
+        count = "quarter" if minute == 15 else "half"
+    else:
+        count = number(minute)
+        if minute % 5:
+            count += " minute" if minute == 1 else " minutes"
+    return f"{count} {side} {number(hour % 12 or 12)} {period}"
 
 
 def day_and_clock(when: dt.datetime) -> str:

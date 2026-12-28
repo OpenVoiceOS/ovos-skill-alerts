@@ -50,6 +50,9 @@ def spoken_number(n: int, lang: str, dialog: Optional[str] = None,
 # The dialogs of these languages write the preposition of an hour and leave
 # its article to the slot: "a {begin}" with "las nueve".
 HOUR_ARTICLE = {"ca", "es", "gl"}
+# The dialogs of these languages put the time after a preposition that would
+# change the phrase: "в половина седьмого". The digits stay: "в шесть тридцать".
+DIGITS_AFTER_PREPOSITION = {"ru"}
 # The dialogs of these languages take "tomorrow" in place of a date.
 DAY_WORD = {"es", "gl", "pt"}
 
@@ -59,18 +62,26 @@ def spoken_clock(when: dt.datetime, lang: str, at: bool = False) -> str:
 
     :param at: with its preposition, for a dialog that has none
     """
-    use_24h = use_24h_format()
-    clock = {"clock": "24h" if use_24h else "12h", "period": not use_24h}
+    base = lang.split("-")[0].lower()
+    if use_24h_format():
+        clock = {"clock": "24h"}
+        styles = ["digits"]
+    else:
+        clock = {"clock": "12h", "period": True}
+        styles = ["phrase", "digits"]
     if at:
-        try:
-            return spoken.spoken_time(lang, when.hour, when.minute, at=True, **clock)
-        except UnsupportedForm:
-            # these times have no "at" form (TigreGotico/chronologia#2063): 9:21
-            # in cs and ru, the hour 0 in cs and kab, 21:00 in cs, noon in fa
-            pass
-    return spoken.spoken_time(lang, when.hour, when.minute,
-                              standalone=lang.split("-")[0].lower() in HOUR_ARTICLE,
-                              **clock)
+        for style in styles:
+            try:
+                return spoken.spoken_time(lang, when.hour, when.minute, at=True,
+                                          style=style, **clock)
+            except UnsupportedForm:
+                # no source shows this time after a preposition in this style
+                # (TigreGotico/chronologia#2063): fi "puoli seitsemän"
+                continue
+    elif base in DIGITS_AFTER_PREPOSITION and when.minute:
+        styles.reverse()
+    return spoken.spoken_time(lang, when.hour, when.minute, style=styles[0],
+                              standalone=base in HOUR_ARTICLE, **clock)
 
 
 def spoken_day(when: dt.date, lang: str, today: Optional[dt.date] = None) -> str:

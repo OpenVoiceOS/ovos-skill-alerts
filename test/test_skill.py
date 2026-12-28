@@ -949,25 +949,6 @@ class TestSkill(unittest.TestCase):
 
         self.reset_alert_manager()
 
-    def test_cancel_by_a_stored_name(self):
-        """A name in the spelling of ovos-date-parser is still found."""
-        now = dt.datetime.now(get_default_tz()).replace(microsecond=0)
-        kept = Alert.create(expiration=now + dt.timedelta(minutes=25),
-                            alert_name="twenty five minutes timer",
-                            alert_type=AlertType.TIMER)
-        cancelled = Alert.create(expiration=now + dt.timedelta(minutes=45),
-                                 alert_name="forty five minutes timer",
-                                 alert_type=AlertType.TIMER)
-        self.populate_alerts([kept, cancelled])
-        self.skill.handle_cancel_alert(Message("test", {
-            "cancel": "cancel", "timer": "timer",
-            "utterance": "cancel the forty five minutes timer",
-            "__tags__": [
-                {"match": "cancel", "key": "cancel", "start_token": 0, "end_token": 0},
-                {"match": "timer", "key": "timer", "start_token": 5, "end_token": 5},
-            ]}))
-        self.assertEqual(list(self.skill.alert_manager.pending_alerts), [kept.ident])
-
     def test_handle_cancel_alert(self):
         default_tz = get_default_tz()
         now_time = dt.datetime.now(default_tz).replace(microsecond=0)

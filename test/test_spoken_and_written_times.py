@@ -33,8 +33,19 @@ def test_every_locale_says_and_shows_every_hour():
 
 
 @pytest.mark.parametrize("lang, full, at, text", [
-    ("en-US", False, False, "six thirty in the evening"),
-    ("en-US", False, True, "at six thirty in the evening"),
+    ("en-US", False, False, "half past six in the evening"),
+    ("en-US", False, True, "at half past six in the evening"),
+    ("es-ES", False, False, "las seis y media de la tarde"),
+    ("pt-PT", False, True, "às seis e meia da tarde"),
+    ("de-DE", False, True, "um halb sieben abends"),
+    ("nl-NL", False, True, "om halfzeven 's avonds"),
+    ("da-DK", False, True, "klokken halv syv om aftenen"),
+    ("ru-RU", False, True, "в половине седьмого вечера"),
+    # the dialogs say "в {begin}" and "на {begin}"
+    ("ru-RU", False, False, "шесть тридцать вечера"),
+    # no source shows "puoli seitsemän" as the time of an event
+    ("fi-FI", False, False, "puoli seitsemän illalla"),
+    ("fi-FI", False, True, "kello kuusi kolmekymmentä illalla"),
     ("en-US", True, True, "at eighteen thirty"),
     # the article of the hour stays in the slot: "a {begin}"
     ("es-ES", True, False, "las dieciocho treinta"),
@@ -47,6 +58,19 @@ def test_every_locale_says_and_shows_every_hour():
 def test_half_past_six(lang, full, at, text):
     with patch(CLOCK, return_value=full):
         assert spoken_clock(dt.datetime(2026, 3, 4, 18, 30), lang, at) == text
+
+
+@pytest.mark.parametrize("lang, minute, text", [
+    ("pl-PL", 15, "o szóstej piętnaście wieczorem"),
+    ("ru-RU", 5, "в шесть ноль пять вечера"),
+    ("ru-RU", 21, "в шесть двадцать одну вечера"),
+    ("cs-CZ", 21, "v šest dvacet jedna večer"),
+    ("sv-SE", 5, "klockan sex noll fem på kvällen"),
+    ("fa-IR", 45, "ساعت شش و چهل و پنج دقیقه عصر"),
+])
+def test_a_phrase_with_no_at_form_gives_way_to_the_digits(lang, minute, text):
+    with patch(CLOCK, return_value=False):
+        assert spoken_clock(dt.datetime(2026, 3, 4, 18, minute), lang, at=True) == text
 
 
 @pytest.mark.parametrize("lang, text", [
