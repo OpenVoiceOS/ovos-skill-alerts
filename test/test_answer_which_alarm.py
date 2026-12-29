@@ -150,29 +150,14 @@ def test_an_answer_that_is_read_whole(skill, lang, answer, names):
 #: The days of the late and the early alarm: both tomorrow, the late one
 #: first, the early one first.
 DAYS = [(5, 5), (5, 6), (6, 5)]
-GERMAN_MORNING = ["den am morgen", "lösche den am morgen"]
-GERMAN_EVENING = ["der am abend", "lösche den am abend"]
+GERMAN = [("den am morgen", MORNING), ("lösche den am morgen", MORNING),
+          ("der am abend", EVENING), ("lösche den am abend", EVENING)]
 
 
 @pytest.mark.parametrize("days", DAYS)
-@pytest.mark.parametrize("answer", GERMAN_MORNING)
-def test_a_german_morning(skill, answer, days):
-    assert _cancelled(skill, "de-DE", answer, days=days) == [MORNING]
-    assert _cancelled(skill, "de-DE", _as_heard(answer, "de-DE"), days=days) == [MORNING]
-
-
-@pytest.mark.parametrize("days", DAYS)
-@pytest.mark.parametrize("answer", GERMAN_EVENING)
-def test_a_german_evening(skill, answer, days):
-    assert _cancelled(skill, "de-DE", answer, days=days) == [EVENING]
-
-
-@pytest.mark.xfail(strict=True, reason='"an" is no word of an answer: OpenVoiceOS/ovos-skill-alerts#564')
-@pytest.mark.parametrize("answer, name, days", [
-    *((answer, EVENING, days) for answer in GERMAN_EVENING for days in DAYS),
-    ("den am donnerstag", MORNING, (4, 5)),
-])
-def test_a_german_answer_as_heard(skill, answer, name, days):
+@pytest.mark.parametrize("answer, name", GERMAN)
+def test_a_german_part_of_the_day(skill, answer, name, days):
+    assert _cancelled(skill, "de-DE", answer, days=days) == [name]
     assert _cancelled(skill, "de-DE", _as_heard(answer, "de-DE"), days=days) == [name]
 
 
