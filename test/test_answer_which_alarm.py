@@ -36,7 +36,7 @@ def _cancelled(skill, lang, answer, clock="6:30", request=None):
     today = dt.datetime(2026, 3, 4, 10, tzinfo=get_default_tz())
     hour, minute = map(int, clock.split(":"))
     session = Session("answer", lang=lang)
-    with time_machine.travel(today, tick=False):
+    with time_machine.travel(today):
         stored = [Alert.create(expiration=when, alert_name=name, alert_type=AlertType.ALARM)
                   for name, when in (
                       (EVENING, today.replace(hour=hour + 12, minute=minute)),
@@ -45,10 +45,11 @@ def _cancelled(skill, lang, answer, clock="6:30", request=None):
         def say(dialog, *_, expect_response=False, **__):
             if expect_response:
                 skill.bus.emit(Message(f"{SKILL_ID}.converse.get_response",
-                                       {"utterances": [answer]}, {"session": session.serialize()}))
+                                       {"utterances": [answer or "no"]}, {"session": session.serialize()}))
 
         cancel, speak_dialog = Mock(), Mock(side_effect=say)
         with patch.multiple(skill, speak=Mock(), speak_dialog=speak_dialog, _cancel_alert=cancel,
+                            ask_selection=Mock(return_value=None),
                             _get_alerts_list=lambda *_, **__: stored):
             skill.handle_cancel_alert(Message(
                 "cancel_alert.intent",
