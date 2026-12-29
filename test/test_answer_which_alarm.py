@@ -37,16 +37,19 @@ def _as_heard(answer, lang):
     return UtteranceNormalizerPlugin().transform([answer], {"lang": lang})[0][0]
 
 
-def _cancelled(skill, lang, answer, clock="6:30", request=None):
-    """The alarms that an answer cancels, of the two at the halves of ``clock``."""
+def _cancelled(skill, lang, answer, clock="6:30", request=None, days=(4, 5)):
+    """The alarms that an answer cancels, of the two at the halves of ``clock``.
+
+    :param days: the days of the late and of the early alarm
+    """
     today = dt.datetime(2026, 3, 4, 10, tzinfo=get_default_tz())
     hour, minute = map(int, clock.split(":"))
     session = Session("answer", lang=lang)
     with time_machine.travel(today):
         stored = [Alert.create(expiration=when, alert_name=name, alert_type=AlertType.ALARM)
                   for name, when in (
-                      (EVENING, today.replace(hour=hour + 12, minute=minute)),
-                      (MORNING, today.replace(day=5, hour=hour, minute=minute)))]
+                      (EVENING, today.replace(day=days[0], hour=hour + 12, minute=minute)),
+                      (MORNING, today.replace(day=days[1], hour=hour, minute=minute)))]
 
         def say(dialog, *_, expect_response=False, **__):
             if expect_response:
@@ -115,7 +118,6 @@ def test_an_answer_with_another_word_cancels_nothing(skill, lang, answer):
     ("en-US", "both", BOTH),
     ("en-US", "cancel both", BOTH),
     ("en-US", "both of them please", BOTH),
-    ("de-DE", "lösche den am abend", [EVENING]),
     ("de-DE", "lösche beide", BOTH),
     ("de-DE", "den um halb sieben abends", [EVENING]),
     ("de-DE", "18:30 uhr", [EVENING]),
@@ -143,6 +145,28 @@ def test_an_answer_with_another_word_cancels_nothing(skill, lang, answer):
 def test_an_answer_that_is_read_whole(skill, lang, answer, names):
     assert _cancelled(skill, lang, answer) == names
     assert _cancelled(skill, lang, _as_heard(answer, lang)) == names
+
+
+#: The days of the late and the early alarm: both tomorrow, the late one
+#: first, the early one first.
+DAYS = [(5, 5), (5, 6), (6, 5)]
+GERMAN = [("den am morgen", MORNING), ("lösche den am morgen", MORNING),
+          ("der am abend", EVENING), ("lösche den am abend", EVENING)]
+
+
+@pytest.mark.parametrize("days", DAYS)
+@pytest.mark.parametrize("answer, name", GERMAN)
+def test_a_german_part_of_the_day(skill, answer, name, days):
+    assert _cancelled(skill, "de-DE", answer, days=days) == [name]
+    # "an dem morgen" is read as tomorrow
+    assert _cancelled(skill, "de-DE", _as_heard(answer, "de-DE"), days=days) == NOTHING
+
+
+@pytest.mark.xfail(strict=True, reason='"an dem morgen" is tomorrow: TigreGotico/chronologia#2487')
+@pytest.mark.parametrize("days", DAYS)
+@pytest.mark.parametrize("answer, name", GERMAN)
+def test_a_german_part_of_the_day_as_heard(skill, answer, name, days):
+    assert _cancelled(skill, "de-DE", _as_heard(answer, "de-DE"), days=days) == [name]
 
 
 @pytest.mark.parametrize("lang, answer, names", [
@@ -224,6 +248,7 @@ def test_a_part_of_the_day_at_other_hours(skill, clock, answer, names):
     ("5:30", "cancel the 5:30 alarm tonight", [MORNING]),
     ("0:30", "cancel the 12:30 alarm tonight", [MORNING]),
     ("0:00", "cancel the 12:00 alarm tonight", [MORNING]),
+    ("0:00", "cancel the 12 o'clock alarm tonight", [MORNING]),
     ("0:30", "cancel the 12:30 alarm this afternoon", [EVENING]),
     ("9:00", "cancel the 9:00 alarm tonight", [EVENING]),
     ("6:30", "cancel the evening alarm at 6:30", [EVENING]),

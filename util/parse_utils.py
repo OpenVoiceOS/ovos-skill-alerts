@@ -142,12 +142,16 @@ def _read_clock_time(text: str, lang: str, wall: dt.datetime
     if part:
         # "the 6:30 alarm this evening"
         first, last = part.char_span
-        clock = _read_clock_time(text[:first] + " " * (last - first) + text[last:], lang, wall)
+        words = text[:first] + " " * (last - first) + text[last:]
+        clock = _read_clock_time(words, lang, wall)
         if clock is None:
             return None
         times, rest = clock
-        # "12:30" alone is noon, and "12:30 tonight" is not
-        if len(times) == 1 and times[0].hour == 12:
+        # "12:30" alone is noon, and "12:30 tonight" is not. "12:30 pm" and
+        # "noon" say their half
+        said = "".join(char for char, left in zip(words, rest) if left == " ")
+        if len(times) == 1 and times[0].hour == 12 \
+                and not any(char.isalpha() for char in _without(said, "answer_time_words", lang)):
             times = [times[0] - dt.timedelta(hours=12), times[0]]
         return (_in_part_of_day(times, part.span), rest) if len(times) > 1 else None
     # from the second anchor an open half gives the other half of the day, and
@@ -205,9 +209,12 @@ def _in_part_of_day(times: List[dt.datetime], part: DateSpan) -> List[dt.datetim
 def _fits_part_of_day(time: dt.datetime, part: DateSpan) -> bool:
     """Whether people call ``time`` by a part of the day.
 
-    Wider than its band: an evening or a night holds 18:00 to midnight, and a
-    morning each hour from midnight. The three hours before a band fit too: a
-    night from midnight holds 23:30, and 11:30 is not surely "the afternoon".
+    - its band holds the time
+    - an evening or a night: 18:00 to midnight
+    - the three hours before the band: 23:30 for a night from midnight, and
+      11:30 is not surely "the afternoon"
+    - an afternoon: from its start to midnight
+    - a morning: from midnight to noon
     """
     start, day = part.start_datetime, dt.timedelta(days=1)
     after = (dt.datetime.combine(start, time.time()) - start.replace(tzinfo=None)) % day

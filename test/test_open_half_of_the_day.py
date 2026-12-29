@@ -57,6 +57,32 @@ def test_an_hour_of_the_24_hour_clock_is_the_morning(lang, request_text):
     assert _left(request_text, lang, 10, ["18:30", "09:00"]) == (["18:30", "09:00"], NOTHING)
 
 
+@pytest.mark.parametrize("lang, noon, request_text", [
+    ("en-US", "12:00", "cancel the noon alarm this morning"),
+    ("en-US", "12:00", "cancel the noon alarm tonight"),
+    ("en-US", "12:00", "cancel the 12 pm alarm tonight"),
+    ("en-US", "12:30", "cancel the 12:30 pm alarm this morning"),
+    ("en-US", "12:30", "cancel the 12:30 pm alarm tonight"),
+    ("en-US", "12:30", "cancel the 12:30 p.m. alarm tonight"),
+    ("es-ES", "12:00", "cancela la alarma del mediodía esta noche"),
+    ("pt-PT", "12:00", "cancela o alarme do meio-dia esta noite"),
+    ("fr-FR", "12:00", "annule l'alarme de midi ce soir"),
+    ("it-IT", "12:00", "cancella la sveglia di mezzogiorno stasera"),
+    ("de-DE", "12:00", "lösche den wecker um 12 uhr mittags heute abend"),
+    ("nl-NL", "12:00", "annuleer het alarm van 12 uur 's middags vanavond"),
+    ("ca-ES", "12:00", "cancel·la l'alarma del migdia aquest vespre"),
+    ("gl-ES", "12:00", "cancela a alarma do mediodía esta noite"),
+    ("pl-PL", "12:00", "anuluj alarm w południe dziś wieczorem"),
+    ("ru-RU", "12:00", "отмени будильник на полдень сегодня вечером"),
+    ("cs-CZ", "12:00", "zruš budík v poledne dnes večer"),
+])
+def test_a_noon_beside_a_part_of_the_day_is_no_midnight(lang, noon, request_text):
+    midnight = noon.replace("12", "00")
+    for now in (10, 22):
+        assert _left(request_text, lang, now, [noon, midnight]) == ([midnight], CANCELLED)
+        assert _left(request_text, lang, now, [noon, "09:00"]) == (["09:00"], CANCELLED)
+
+
 # at 10:00 the list is: 1. today 18:30, 2. tomorrow 6:30
 MORNING, EVENING, ALL = ["18:30"], ["06:30"], []
 
