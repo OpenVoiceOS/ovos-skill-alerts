@@ -29,7 +29,7 @@
 import datetime as dt
 import re
 from time import time
-from typing import NamedTuple, Optional, List, Union, Tuple, Any
+from typing import Optional, List, Union, Tuple, Any
 from uuid import uuid4
 
 from dateutil.relativedelta import relativedelta
@@ -103,11 +103,9 @@ def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None
     disagreement classes.
 
     A span of whole days ("tomorrow", "this week") also gives its last
-    second, so a time frame covers every day the phrase names. A range of
-    clock times ("between six and seven") also gives its second time, on the
-    next day when the range has passed.
-    :returns: the instant and the end of a span of whole days or of a range
-        (or None), both in the anchor's zone, and the words around them; or None
+    second, so a time frame covers every day the phrase names.
+    :returns: the instant and the last second of a span of whole days (or
+        None), both in the anchor's zone, and the words around them; or None
     """
     code = lang.split("-")[0].lower()
     wall = _wall_clock(anchor)
@@ -126,62 +124,44 @@ def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None
                   + dt.timedelta(days=1))
         middle = start + (end - start) / 2
         start = wall if middle < wall < end else middle
-    elif _INSTANT < end - start < dt.timedelta(days=1) and (end - start) % dt.timedelta(hours=1):
-        # a range holds the minute of its second time; "in two hours" is an hour wide
-        end -= _INSTANT
-        if end <= wall:
-            start, end = start + dt.timedelta(days=1), end + dt.timedelta(days=1)
-        last = end.replace(tzinfo=zone)
     return start.replace(tzinfo=zone), last, found.remainder
 
 
-class _ClockTime(NamedTuple):
-    """The one clock time of a request."""
-    time: dt.datetime
-    #: the words do not say the half of the day
-    half_is_open: bool
-    #: the request holds another number or clock time: sv "klockan nio
-    #: fyrtiofem" is read as nine o'clock (TigreGotico/chronologia#2388)
-    is_unsure: bool
+def _read_clock_time(text: str, lang: str, wall: dt.datetime
+                     ) -> Optional[Tuple[dt.datetime, str]]:
+    """Read the one clock time that a text names, with its half of the day.
 
-
-def _read_clock_time(text: str, lang: str, wall: dt.datetime) -> Optional[_ClockTime]:
-    """Read the one clock time that a text names, or a part of the day next to a number.
-
-    The text is read from ``wall`` and from half a day and a minute later. A
-    clock time keeps its minute, and "now" or "in two hours" does not.
-    :returns: the time; None for a length, a part of the day, a range or a day
+    :returns: the time and the words around it. None for an open half ("half
+        past six"), a length, a range, a day, and a text with another number or
+        time: sv "klockan nio fyrtiofem" is read as nine o'clock
+        (TigreGotico/chronologia#2388)
     """
     code = lang.split("-")[0].lower()
-    starts = []
+    # an open half and "in two hours" give another time from the second anchor
+    readings = []
     for anchor in (wall, wall + dt.timedelta(hours=12, minutes=1)):
-        mentions = extract_timespans(text, code, anchor)
-        clocks, parts = [], []
-        for mention in mentions:
+        clocks, rest = [], text
+        for mention in extract_timespans(text, code, anchor):
             start, end = mention.span.start_datetime, mention.span.end_datetime
+            first, last = mention.char_span
+            rest = rest[:first] + " " * (last - first) + rest[last:]
             if start is None or end is None:
                 continue
             if end - start <= _INSTANT:
                 clocks.append(start)
             elif (start.time(), end.time()) in _day_parts(code):
-                parts.append(start)
-        if not clocks and not parts:
+                # ca "les nou en punt de la nit" is read as 9:00 and the night
+                return None
+        if len(clocks) != 1:
             return None
-        starts.append((clocks or parts)[0])
-    first, second = starts
-    # "les dotze en punt del migdia" says twelve twice, and the zero of "zero
-    # quattro" adds nothing
-    times = {(clock.hour % 12, clock.minute) for clock in clocks}
-    if first.minute != second.minute and len(times) < 2:
+        readings.append((clocks[0], rest))
+    (time, rest), (later, _) = readings
+    if time.time() != later.time() \
+            or any(voc_match(rest, joiner, lang) for joiner in ("and", "until", "before_after")) \
+            or any(rest[number.char_span[0]] != " " and number.value.strip("0")
+                   and Reason.ARTICLE not in number.reasons for number in tag_numbers(text, code)):
         return None
-    is_unsure = len(times) > 1 or any(
-        number.value.strip("0") and Reason.ARTICLE not in number.reasons
-        and not any(mention.char_span[0] <= number.char_span[0] < mention.char_span[1]
-                    for mention in mentions)
-        for number in tag_numbers(text, code))
-    if not clocks and not is_unsure:
-        return None
-    return _ClockTime(first, first.hour != second.hour, is_unsure)
+    return time, rest
 
 
 def extract_datetime(text: str, lang: str,
@@ -1032,7 +1012,9 @@ def parse_timeframe_from_message(message: Message,
     """
     Parses a time frame with a start and optional end time from a message.
      
-    One clock time has no end, also when its words hold an "and", as es "las seis y media" does. If a conjunction like "and" is detected, attempts to extract an end time relative to the start. If the end time is midnight, adjusts it to cover the entire following day. If only a start time is found and it is at midnight, sets the end time to the end of that day.
+    One clock time has no end: the "and" of es "las seis y media de la tarde"
+    joins no second time. Any other "and" splits the message into a start and an
+    end. A span of whole days ends with its last second.
      
     Args:
         message: The message containing the utterance to parse.
@@ -1047,14 +1029,9 @@ def parse_timeframe_from_message(message: Message,
     lang = get_message_lang(message)
     utterance = message.data.get("utterance", "")
     zone = timezone or get_default_tz()
-    now = dt.datetime.now(zone)
-    clock = _read_clock_time(utterance, lang, _wall_clock(now))
-    if clock and not clock.is_unsure:
-        return clock.time.replace(tzinfo=zone), None
-    # one phrase that names both ends, with no "and" left for a second phrase
-    span = _read_timespan(utterance, lang, now)
-    if span and span[1] and not voc_match(span[2], "and", lang=lang):
-        return span[0], span[1]
+    clock = _read_clock_time(utterance, lang, _wall_clock(dt.datetime.now(zone)))
+    if clock:
+        return clock[0].replace(tzinfo=zone), None
 
     has_and = message.data.get("and") or voc_match(utterance, "and", lang=lang)
 
@@ -1087,30 +1064,26 @@ def parse_timeframe_from_message(message: Message,
 
 def alerts_at_requested_clock(message: Message, alerts: List[Alert]) -> Optional[List[Alert]]:
     """
-    Keep the alerts that stand at the one clock time of a request.
+    Keep the alerts at the one clock time that a request names.
 
-    "half past six" does not say the half of the day. It names the next one
-    first, or the one before 13:00 on the 24 hour clock, and then the other.
-    With a time that is unsure, only the name finds one of several alerts.
+    When the words around the time hold the name of an alert, only alerts with
+    such a name count.
     :returns: the alerts, or None when the request names no single clock time
     """
-    text = message.data.get("utterance", "").lower()
-    clock = _read_clock_time(text, get_message_lang(message),
+    lang = get_message_lang(message)
+    clock = _read_clock_time(message.data.get("utterance", "").lower(), lang,
                              _wall_clock(dt.datetime.now(get_default_tz())))
     if clock is None:
         return None
-    if clock.is_unsure:
-        return alerts if len(alerts) == 1 else \
-            [alert for alert in alerts if alert.alert_name and alert.alert_name.lower() in text]
-
-    def at_hour(hour: int) -> List[Alert]:
-        return [alert for alert in alerts if alert.expiration
-                and (alert.expiration.hour, alert.expiration.minute) == (hour, clock.time.minute)]
-
-    if not clock.half_is_open:
-        return at_hour(clock.time.hour)
-    first = clock.time.hour % 12 or 12 if use_24h_format() else clock.time.hour
-    return at_hour(first) or at_hour((first + 12) % 24)
+    time, rest = clock
+    named = [
+        alert for alert in alerts
+        if alert.alert_name and not has_default_name(alert, lang)
+        # "alarm" in "cancel the alarm" is no name
+        and not any(voc_match(alert.alert_name, kind, lang, exact=True) for kind in ("alarm", "wake"))
+        and re.search(r"(?<!\w)" + re.escape(alert.alert_name.lower()) + r"(?!\w)", rest)]
+    return [alert for alert in named or alerts if alert.expiration
+            and (alert.expiration.hour, alert.expiration.minute) == (time.hour, time.minute)]
 
 
 def validate_dt_or_delta(response: str) -> Union[dt.datetime, dt.timedelta, str]:

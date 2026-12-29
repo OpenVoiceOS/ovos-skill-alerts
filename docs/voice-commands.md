@@ -84,7 +84,7 @@ When an alert repeats, a move asks "This is a repeating {type}. Do you want to r
 Say "no" to move only the next one.
 
 To cancel one alarm, say its time: "cancel the alarm at half past six in the evening". When no alarm stands at that time, the skill cancels nothing.
-To cancel the alerts of a period, name the day or the two times: "cancel the alarms on saturday", "cancel the alarms between six and eight in the evening".
+To cancel the alerts of a period, name the day: "cancel the alarms on saturday".
 Read [Known limits](troubleshooting.md) before you use "cancel all".
 
 ## Languages

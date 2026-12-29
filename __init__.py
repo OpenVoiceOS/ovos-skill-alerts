@@ -826,8 +826,9 @@ class AlertSkill(ConversationalSkill):
             alert = alerts[0]
         # Resolve the requested alert
         else:
-            alert = self._pick_one_by_name(alerts, "pick_multiple_entries") if at_clock \
-                else self._resolve_requested_alert(message, alert_type)
+            alert = self._resolve_requested_alert(message, alert_type) if at_clock is None \
+                else self._resolve_requested_alert(message, alert_type, alerts=at_clock,
+                                                   ask_if_unmatched=True)
 
             if alert is None:
                 self.speak_dialog("error_nothing_to_cancel", wait=True)
