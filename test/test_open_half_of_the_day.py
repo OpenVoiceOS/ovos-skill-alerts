@@ -173,3 +173,13 @@ def test_the_offered_times_differ_in_each_language(lang):
 def test_each_locale_has_the_question_and_the_answers(name):
     locales = Path(__file__).parent.parent / "locale"
     assert not [folder.name for folder in locales.iterdir() if not (folder / name).exists()]
+
+
+@pytest.mark.xfail(strict=True, reason="a day makes the time a morning: OpenVoiceOS/ovos-skill-alerts#561")
+@pytest.mark.parametrize("request_text, expected", [
+    ("cancel the 6:30 alarm tonight", (["06:30"], CANCELLED)),
+    ("cancel tomorrow's 6:30 alarm", (BOTH, NOTHING)),
+    ("cancel the friday 6:30 alarm", (BOTH, NOTHING)),
+])
+def test_a_day_next_to_an_open_time(request_text, expected):
+    assert _left(request_text, "en-US", 22, BOTH) == expected
