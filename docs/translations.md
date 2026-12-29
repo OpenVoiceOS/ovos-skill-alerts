@@ -58,7 +58,7 @@ The table `NOUN_GENDER` in `util/locale.py` holds these genders.
 The dialogs `list_alert_timeframe_intro`, `confirm_cancel_timeframe`, `confirm_cancel_all`, `property_changed_priority` and `selection_not_understood` get their number as digits.
 
 A language that is not in a row gets the default of numtag.
-When numtag cannot write a number in a language, the skill uses `ovos-number-parser`.
+numtag writes the numbers of each language that the skill ships.
 
 ---
 [← Bus messages](bus-api.md) · [Home](index.md) · [Known limits →](troubleshooting.md)

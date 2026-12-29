@@ -33,10 +33,10 @@ from datetime import datetime, timedelta
 from threading import RLock
 from typing import List, Optional
 
+from chronologia import spoken
 from dateutil.relativedelta import relativedelta
 from ovos_bus_client.message import Message
 from ovos_bus_client.session import SessionManager
-from ovos_date_parser import nice_date_time, nice_time, nice_duration
 from ovos_skill_alerts.util import AlertState, MatchLevel, AlertPriority, WEEKDAYS
 from ovos_skill_alerts.util.alert import Alert, AlertType, DAVType, LOCAL_USER
 from ovos_skill_alerts.util.alert_manager import AlertManager, SYNC_LOCK
@@ -46,6 +46,8 @@ from ovos_skill_alerts.util.locale import (
     voc_match,
     spoken_duration,
     spoken_alert_type,
+    spoken_clock,
+    spoken_day_and_clock,
     spoken_weekday,
     spoken_number,
     get_alert_dialog_data,
@@ -396,11 +398,11 @@ class AlertSkill(ConversationalSkill):
                                                    connector="and", sep=",", lang=self.lang)}
             end = [a.until for a in overlapping if a.until]
             if end:
-                dialog_data["begin"] = nice_time(min([a.expiration for a in overlapping]), lang=self.lang)
-                dialog_data["end"] = nice_time(max(end), lang=self.lang)
+                dialog_data["begin"] = spoken_clock(min([a.expiration for a in overlapping]), self.lang)
+                dialog_data["end"] = spoken_clock(max(end), self.lang)
                 dialog = "alert_overlapping_duration_ask"
             else:
-                dialog_data["begin"] = join_word_list([nice_time(a.expiration, lang=self.lang) for a in overlapping],
+                dialog_data["begin"] = join_word_list([spoken_clock(a.expiration, self.lang) for a in overlapping],
                                                       connector="and", sep=",", lang=self.lang)
                 dialog = "alert_overlapping_ask"
 
@@ -769,7 +771,7 @@ class AlertSkill(ConversationalSkill):
         if missed_alerts:  # TODO: Unit test this DM
             self.speak_dialog("list_alert_missed_intro", wait=True)
             for alert in missed_alerts:
-                data = get_alert_dialog_data(alert, self.lang)
+                data = get_alert_dialog_data(alert, self.lang, at=True)
                 self.speak_dialog("list_alert_missed", data, wait=True)
                 if alert.ident in self.alert_manager.active_alerts:
                     # its next occurrence rings now, and goes on
@@ -1184,11 +1186,7 @@ class AlertSkill(ConversationalSkill):
         duration = spoken_duration(alert.expiration,
                                    anchor_time or alert.created,
                                    self.lang)
-        # This is patching LF type annotation bug
-        # noinspection PyTypeChecker
-        spoken_alert_time = \
-            nice_time(alert.expiration, lang=self.lang,
-                      use_24hour=self.use_24hour, use_ampm=not self.use_24hour)
+        spoken_alert_time = spoken_clock(alert.expiration, self.lang)
 
         # Schedule alert expirations
         self.alert_manager.add_alert(alert)
@@ -1345,8 +1343,7 @@ class AlertSkill(ConversationalSkill):
                         for alert in active:
                             self._snooze_alert(alert, snooze_duration)
                         self.speak_dialog("confirm_snooze_alert",
-                                          {"duration": nice_duration(round(duration.total_seconds()),
-                                                                     lang=self.lang)})
+                                          {"duration": spoken.spoken_duration(self.lang, round(duration.total_seconds()))})
                         break
             else:
                 # failed to understand what alert we should snooze/dismiss, prompt user to ask again
@@ -1492,7 +1489,7 @@ class AlertSkill(ConversationalSkill):
             alerts.sort(key=lambda x: x.expiration)
             spoken_list = [
                 f"{spoken_number(i + 1, self.lang)}. \
-                    {nice_date_time(alert.expiration, use_24hour=self.use_24hour, use_ampm=not self.use_24hour, lang=self.lang)}"
+                    {spoken_day_and_clock(alert.expiration, self.lang, datetime.now(alert.expiration.tzinfo).date())}"
                 for i, alert in enumerate(alerts)
             ]
             self.speak(join_word_list(spoken_list, connector="and", sep=",", lang=self.lang), wait=True)
@@ -1913,7 +1910,8 @@ class AlertSkill(ConversationalSkill):
             self._snooze_alert(alert)
             self.speak_dialog("confirm_snooze_alert",
                               {"name": alert.alert_name,
-                               "duration": nice_duration(self.snooze_duration, lang=self.lang)},
+                               "duration": spoken.spoken_duration(
+                                   self.lang, round(self.snooze_duration.total_seconds()))},
                               wait=True)
 
     def _gui_dismiss_notification(self, message):
@@ -1969,7 +1967,8 @@ class AlertSkill(ConversationalSkill):
                 "alert_prenotification",
                 {
                     "reminder": alert.alert_name,
-                    "time_until": nice_duration(alert.time_to_expiration, lang=self.lang),
+                    "time_until": spoken.spoken_duration(
+                        self.lang, int(alert.time_to_expiration.total_seconds())),
                 },
             )
             time.sleep(min(20, self.alert_timeout_seconds))

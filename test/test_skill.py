@@ -36,14 +36,13 @@ import icalendar
 from json_database import JsonStorage
 from mock import Mock, patch
 from mock.mock import call
-from ovos_date_parser import nice_time, nice_date_time, nice_duration
-from ovos_number_parser import pronounce_number
 from ovos_bus_client.message import Message
 from ovos_utils.messagebus import FakeBus
 from ovos_workshop.skills import OVOSSkill
 
 from ovos_config.locale import get_default_tz
 
+import english_times
 from ovos_skill_alerts import AlertSkill
 from ovos_skill_alerts.util import AlertPriority, AlertState, AlertType, DAVType, Weekdays, EVERYDAY
 from ovos_skill_alerts.util.alert import Alert
@@ -436,8 +435,8 @@ class TestSkill(unittest.TestCase):
         overlapping_reminder = _get_message_from_file(
             "reminder_event_length_at_time.json"
         )
-        begin = nice_time(self.valid_event.expiration, lang="en-us")
-        end = nice_time(self.valid_event.until, lang="en-us")
+        begin = english_times.clock(self.valid_event.expiration)
+        end = english_times.clock(self.valid_event.until)
         self.skill.handle_create_event(overlapping_reminder)
         self.skill.ask_yesno.assert_called_once()
         self.skill.ask_yesno.assert_called_with(
@@ -454,7 +453,7 @@ class TestSkill(unittest.TestCase):
         overlapping_reminder2 = _get_message_from_file(
             "reminder_event_length_at_time2.json"
         )
-        begin = nice_time(self.valid_event2.expiration, lang="en-us")
+        begin = english_times.clock(self.valid_event2.expiration)
         self.skill.handle_create_event(overlapping_reminder2)
         self.skill.ask_yesno.assert_called_with(
             "alert_overlapping_ask", {"event": "valid event 2",
@@ -652,7 +651,7 @@ class TestSkill(unittest.TestCase):
         self.skill._delete_list_entries(todo_list_delete_all)
         self.skill.speak_dialog.assert_called_once()
         self.skill.speak_dialog.assert_called_with("list_todo_num_deleted",
-                                                   {"num": pronounce_number(shopping_items)})
+                                                   {"num": english_times.number(shopping_items)})
 
         self.reset_alert_manager()
     
@@ -703,7 +702,7 @@ class TestSkill(unittest.TestCase):
         # check in a time range (note: 1 minute gap 11:59-00:00)
         check_message.data["utterance"] = \
             f"are there any events between {day} 00:00 am and 11:59 pm"
-        begin = nice_time(self.valid_event.expiration, use_ampm=True, lang="en-us")
+        begin = english_times.clock(self.valid_event.expiration)
 
         self.skill.handle_event_timeframe_check(check_message)
         self.assertEqual(self.skill.speak_dialog.call_count, 2)
@@ -778,7 +777,7 @@ class TestSkill(unittest.TestCase):
             {
                 "kind": "alarm",
                 "name": "",
-                "begin": nice_date_time(self.valid_alarm_1.expiration, use_ampm=True, lang="en-us"),
+                "begin": english_times.day_and_clock(self.valid_alarm_1.expiration),
                 "remaining": spoken_duration(self.valid_alarm_1.expiration, lang="en-us")
             },
             wait=True
@@ -790,7 +789,7 @@ class TestSkill(unittest.TestCase):
             {
                 "kind": "timer",
                 "name": "oven",
-                "begin": nice_time(self.valid_timer.expiration, use_ampm=True, lang="en-us"),
+                "begin": english_times.clock(self.valid_timer.expiration),
                 "remaining": spoken_duration(self.valid_timer.expiration, lang="en-us")
             },
             wait=True
@@ -803,8 +802,8 @@ class TestSkill(unittest.TestCase):
             {
                 "kind": "reminder",
                 "name": self.valid_reminder.alert_name,
-                "begin": nice_date_time(self.valid_reminder.expiration, use_ampm=True, lang="en-us"),
-                "end": nice_date_time(self.valid_reminder.until, use_ampm=True, lang="en-us"),
+                "begin": english_times.day_and_clock(self.valid_reminder.expiration),
+                "end": english_times.day_and_clock(self.valid_reminder.until),
                 "remaining": spoken_duration(self.valid_reminder.expiration, lang="en-us")
             },
             wait=True
@@ -817,7 +816,7 @@ class TestSkill(unittest.TestCase):
             {
                 "kind": "timer",
                 "name": "oven",
-                "begin": nice_time(self.valid_timer.expiration, use_ampm=True, lang="en-us"),
+                "begin": english_times.clock(self.valid_timer.expiration),
                 "remaining": spoken_duration(self.valid_timer.expiration, lang="en-us")
             },
             wait=True
@@ -1231,7 +1230,6 @@ class TestSkill(unittest.TestCase):
     def test_confirm_alert(self):
         default_tz = get_default_tz()
         creation_time = dt.datetime.now(default_tz).replace(microsecond=0)
-        use_24hour = self.skill.use_24hour
         message = Message("", data={"lang": "en-us"})
 
         real_display_timer = self.skill._display_timers
@@ -1279,12 +1277,7 @@ class TestSkill(unittest.TestCase):
             alert_type=AlertType.ALARM,
             context={"created": creation_time.timestamp()},
         )
-        time_ = nice_time(
-            alarm_single.expiration,
-            "en-us",
-            use_24hour=use_24hour,
-            use_ampm=not use_24hour,
-        )
+        time_ = english_times.clock(alarm_single.expiration)
         self.skill.confirm_alert(alarm_single, message)
         self.skill._display_timers.assert_not_called()
         self.skill._display_alarms.assert_called_once()
@@ -1387,7 +1380,7 @@ class TestSkill(unittest.TestCase):
         self.skill.speak_dialog.assert_called_once()
         arg = self.skill.speak_dialog.call_args[0][1]
         self.assertIn(
-            arg["time_until"], ["one hour", "fifty nine minutes fifty nine seconds"]
+            arg["time_until"], ["one hour", "fifty-nine minutes fifty-nine seconds"]
         )
         
         self.skill.alert_manager.rm_alert(prenotification_alert.ident)
@@ -1463,12 +1456,8 @@ class TestSkill(unittest.TestCase):
             {
                 "name": "appointment",
                 "kind": "translated",
-                "begin": nice_time(
-                    today_alert.expiration, use_24hour=False, use_ampm=True, lang="en-us"
-                ),
-                "end": nice_time(
-                    today_alert.until, use_24hour=False, use_ampm=True, lang="en-us"
-                ),
+                "begin": english_times.clock(today_alert.expiration),
+                "end": english_times.clock(today_alert.until),
                 "remaining": "one minute",
             },
         )
@@ -1485,9 +1474,7 @@ class TestSkill(unittest.TestCase):
             {
                 "name": "wakeup",
                 "kind": "translated",
-                "begin": nice_date_time(
-                    one_time.expiration, use_24hour=False, use_ampm=True, lang="en-us"
-                ),
+                "begin": english_times.day_and_clock(one_time.expiration),
                 "remaining": spoken_duration(one_time.expiration, lang="en-us")
             },
         )
@@ -1508,9 +1495,7 @@ class TestSkill(unittest.TestCase):
                 "name": "weekend routine",
                 "kind": "translated",
                 "repeat": "translated",
-                "begin": nice_time(
-                    weekend.expiration, use_24hour=False, use_ampm=True, lang="en-us"
-                ),
+                "begin": english_times.clock(weekend.expiration),
                 "remaining": spoken_duration(weekend.expiration, lang="en-us")
             },
         )
@@ -1537,9 +1522,7 @@ class TestSkill(unittest.TestCase):
                 "name": "weekday routine",
                 "kind": "translated",
                 "repeat": "translated",
-                "begin": nice_time(
-                    weekday.expiration, use_24hour=False, use_ampm=True, lang="en-us"
-                ),
+                "begin": english_times.clock(weekday.expiration),
                 "remaining": spoken_duration(weekday.expiration, lang="en-us")
             },
         )
@@ -1568,9 +1551,7 @@ class TestSkill(unittest.TestCase):
                 "name": "daily routine",
                 "repeat": "translated",
                 "kind": "translated",
-                "begin": nice_time(
-                    daily.expiration, use_24hour=False, use_ampm=True, lang="en-us"
-                ),
+                "begin": english_times.clock(daily.expiration),
                 "remaining": spoken_duration(daily.expiration, lang="en-us")
             },
         )
@@ -1591,9 +1572,7 @@ class TestSkill(unittest.TestCase):
                 "name": "weekly routine",
                 "repeat": "translated",
                 "kind": "translated",
-                "begin": nice_time(
-                    weekly.expiration, use_24hour=False, use_ampm=True, lang="en-us"
-                ),
+                "begin": english_times.clock(weekly.expiration),
                 "remaining": spoken_duration(daily.expiration, lang="en-us")
             },
         )
@@ -1611,10 +1590,8 @@ class TestSkill(unittest.TestCase):
             {
                 "name": "take pill",
                 "kind": "translated",
-                "repeat": nice_duration(dt.timedelta(hours=8).total_seconds(), lang="en-us"),
-                "begin": nice_time(
-                    eight_hour.expiration, use_24hour=False, use_ampm=True, lang="en-us"
-                ),
+                "repeat": "eight hours",
+                "begin": english_times.clock(eight_hour.expiration),
                 "remaining": spoken_duration(daily.expiration, lang="en-us")
             },
         )
@@ -1635,9 +1612,7 @@ class TestSkill(unittest.TestCase):
             {
                 "name": "",
                 "kind": "timer",
-                "begin": nice_time(
-                    two_minute.expiration, use_24hour=False, use_ampm=True, lang="en-us"
-                ),
+                "begin": english_times.clock(two_minute.expiration),
                 "remaining": "two minutes"
             },
         )
@@ -2597,8 +2572,8 @@ class TestAlertManager(unittest.TestCase):
         self.assertEqual(len(manager._pending_alerts), 7)
         self.assertEqual(event1.expiration, now + dt.timedelta(hours=1,
                                                                minutes=15))
-        name = nice_time(event1.created + dt.timedelta(hours=1, minutes=15),
-                         'en-us', False, False, True)
+        moved = event1.created + dt.timedelta(hours=1, minutes=15)
+        name = f"{moved.hour % 12 or 12}:{moved:%M} {'AM' if moved.hour < 12 else 'PM'}"
         self.assertEqual(event1.alert_name, 
                          f"{name} event")  # check if alert name changed alongside
         self.assertEqual(event1.ident, "event1")
@@ -2842,7 +2817,7 @@ class TestParseUtils(unittest.TestCase):
         self.assertTrue(
             all([word for word in ("minutes", "seconds") if word in to_speak.split()])
         )
-        self.assertEqual(to_speak, "fifty nine minutes fifty nine seconds")
+        self.assertEqual(to_speak, "fifty-nine minutes fifty-nine seconds")
 
         minutes_alert = now_time + dt.timedelta(hours=23, minutes=59, seconds=59)
         to_speak = spoken_duration(minutes_alert, now_time)
@@ -2850,7 +2825,7 @@ class TestParseUtils(unittest.TestCase):
             all([word for word in ("hours", "minutes") if word in to_speak.split()])
         )
         self.assertNotIn("seconds", to_speak.split())
-        self.assertEqual(to_speak, "twenty three hours fifty nine minutes")
+        self.assertEqual(to_speak, "twenty-three hours fifty-nine minutes")
 
         hours_alert = now_time + dt.timedelta(days=6, hours=23, minutes=59, seconds=59)
         to_speak = spoken_duration(hours_alert, now_time)
@@ -2866,7 +2841,7 @@ class TestParseUtils(unittest.TestCase):
                 ]
             )
         )
-        self.assertEqual(to_speak, "six days twenty three hours")
+        self.assertEqual(to_speak, "six days twenty-three hours")
 
         days_alert = now_time + dt.timedelta(
             weeks=1, days=1, hours=1, minutes=1, seconds=1

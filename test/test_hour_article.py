@@ -1,11 +1,12 @@
-"""nice_time writes the article of the hour in ca, es and gl, so no dialog line
+"""spoken_clock writes the article of the hour in ca, es and gl, so no dialog line
 writes it again, and no gl line puts a preposition that contracts before it."""
 import datetime as dt
 import re
 from pathlib import Path
 
 import pytest
-from ovos_date_parser import nice_date_time, nice_time
+
+from ovos_skill_alerts.util.locale import spoken_clock, spoken_day
 
 LOCALE = Path(__file__).parents[1] / "locale"
 SLOT = re.compile(r"\{(begin|end|prenotification)\}")
@@ -21,7 +22,7 @@ WRONG = {
 @pytest.mark.parametrize("hour", [1, 9])
 @pytest.mark.parametrize("lang", sorted(WRONG))
 def test_a_spoken_hour_has_one_article(lang, hour):
-    spoken = nice_time(dt.datetime(2026, 1, 1, hour), lang=lang)
+    spoken = spoken_clock(dt.datetime(2026, 1, 1, hour), lang)
     lines = {f"{path.name}: {line}": SLOT.sub(spoken, line)
              for path in (LOCALE / lang / "dialog").glob("*.dialog")
              for line in path.read_text(encoding="utf-8").splitlines() if SLOT.search(line)}
@@ -42,8 +43,8 @@ CLOCK_ONLY = {"alert_overlapping_ask", "alert_overlapping_duration_ask",
 ])
 def test_the_preposition_fits_the_hour_and_the_day(lang, wrong_hour, wrong_day):
     nine = dt.datetime(2026, 1, 2, 9)
-    hour = nice_time(nine, lang=lang)
-    day = nice_date_time(nine, lang=lang, now=dt.datetime(2026, 1, 1))
+    hour = spoken_clock(nine, lang)
+    day = f"{spoken_day(nine, lang, dt.date(2026, 1, 1))}, {spoken_clock(nine, lang, at=True)}"
     wrong = []
     for path in sorted((LOCALE / lang / "dialog").glob("*.dialog")):
         # "expired tomorrow" and "from the first hour to the second" take no such preposition

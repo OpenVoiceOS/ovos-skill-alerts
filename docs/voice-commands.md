@@ -83,7 +83,7 @@ The skill reads at most 10 alerts from a full list.
 When an alert repeats, a move asks "This is a repeating {type}. Do you want to reschedule them all?".
 Say "no" to move only the next one.
 
-To cancel one alarm, say its time: "cancel the alarm at half past six in the evening". When no alarm stands at that time, the skill cancels nothing.
+To cancel one alarm, say its time: "cancel the alarm at half past six in the evening". With the half of the day, the skill cancels only an alarm at that time, and nothing when none stands there. "Half past six" alone can also select another alarm.
 To cancel the alerts of a period, name the day: "cancel the alarms on saturday".
 Read [Known limits](troubleshooting.md) before you use "cancel all".
 
