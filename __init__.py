@@ -29,6 +29,7 @@
 import os
 import re
 import time
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 from threading import RLock
 from typing import List, Optional
@@ -47,7 +48,7 @@ from ovos_skill_alerts.util.locale import (
     spoken_duration,
     spoken_alert_type,
     spoken_clock,
-    spoken_day_and_clock,
+    spoken_day,
     spoken_weekday,
     spoken_number,
     get_alert_dialog_data,
@@ -68,6 +69,8 @@ from ovos_skill_alerts.util.parse_utils import (
     parse_relative_time_from_message,
     parse_timeframe_from_message,
     alerts_at_requested_clock,
+    alerts_in_answer,
+    has_chosen_name,
     parse_alert_name_and_time_from_message,
     parse_end_condition_from_message,
     parse_alert_priority_from_message,
@@ -88,6 +91,8 @@ from ovos_utterance_normalizer import UtteranceNormalizerPlugin
 from ovos_workshop.decorators import intent_handler
 from ovos_workshop.skills.converse import ConversationalSkill
 from ovos_workshop.skills.ovos import join_word_list
+
+_CANCEL_IS_AN_ANSWER: ContextVar[bool] = ContextVar("_CANCEL_IS_AN_ANSWER", default=False)
 
 
 class AlertSkill(ConversationalSkill):
@@ -796,9 +801,11 @@ class AlertSkill(ConversationalSkill):
         else:
             alerts = self._get_alerts_list(alert_type,
                                            disposition=AlertState.PENDING)
-        # an alarm asked for by its clock time is never another alarm
-        at_clock = alerts_at_requested_clock(message, alerts) \
-            if alerts and alert_type == AlertType.ALARM and not (begin and end) else None
+        # an alarm asked for by its clock time is never another alarm. The kind
+        # is ALL for a word that alarm.voc does not have: da "alarmen"
+        at_clock, half_is_open = alerts_at_requested_clock(message, alerts) \
+            if alerts and alert_type in (AlertType.ALARM, AlertType.ALL) and not (begin and end) \
+            else (None, False)
         if at_clock is not None:
             alerts = at_clock
             if not alerts:
@@ -821,6 +828,17 @@ class AlertSkill(ConversationalSkill):
             return self.speak_dialog("confirm_cancel_timeframe" if begin else "confirm_cancel_all",
                                      {"kind": spoken_type, "num": len(alerts)},
                                      wait=True)
+        elif half_is_open and not message.data.get("next"):
+            if len(alerts) > 1:
+                alerts = self._ask_which_by_time(alerts)
+            for alert in alerts:
+                self._cancel_alert(alert.ident)
+                self.speak_dialog("confirm_cancel_alert",
+                                  {"kind": spoken_type, "name": self._spoken_option(alert, alerts)},
+                                  wait=True)
+            if not alerts:
+                self.speak_dialog("error_nothing_to_cancel", wait=True)
+            return
         # Only one candidate alert
         elif len(alerts) == 1 or message.data.get("next"):
             alert = alerts[0]
@@ -1475,31 +1493,39 @@ class AlertSkill(ConversationalSkill):
             return alerts[spoken_list.index(choice)]
         return alerts[0]
 
-    def _pick_one_by_time(self, alerts: List[Alert], dialog: str = ""):
+    def voc_match(self, utt: str, voc_filename: str, *args, **kwargs) -> bool:
+        """get_response drops each answer with a word of cancel.voc, but "cancel
+        the evening one" names an alert."""
+        if voc_filename == "cancel" and _CANCEL_IS_AN_ANSWER.get():
+            return False
+        return super().voc_match(utt, voc_filename, *args, **kwargs)
+
+    def _ask_which_by_time(self, alerts: List[Alert]) -> List[Alert]:
         """
-        Narrow down a search list by asking the user which alert to pick (by expiration)
+        Ask the user which alerts to pick, by the time of each
         :param alerts: List of alerts to choose from
-        :param dialog: which dialog to speak
+        :returns: the alerts that the answer names, none when it is not clear
         """
-        if not alerts:
-            return None
-        # we have to create our own "ask selection", as there is no way to pick from
-        # spoken datetimes
-        if len(alerts) > 1:
-            alerts.sort(key=lambda x: x.expiration)
-            spoken_list = [
-                f"{spoken_number(i + 1, self.lang)}. \
-                    {spoken_day_and_clock(alert.expiration, self.lang, datetime.now(alert.expiration.tzinfo).date())}"
-                for i, alert in enumerate(alerts)
-            ]
-            self.speak(join_word_list(spoken_list, connector="and", sep=",", lang=self.lang), wait=True)
-            idx = self.get_response("alert_list_choose_between",
-                                    validator=validate_number,
-                                    data=dict(length=len(spoken_list)))
-            if idx:
-                return alerts[idx - 1]
-            return None
-        return alerts[0]
+        alerts = sorted(alerts, key=lambda alert: alert.expiration)
+        for number, alert in enumerate(alerts, 1):
+            self.speak(f"{spoken_number(number, self.lang)}, {self._spoken_option(alert, alerts)}",
+                       wait=True)
+        token = _CANCEL_IS_AN_ANSWER.set(True)
+        try:
+            answer = self.get_response("alert_list_choose_between", {"length": len(alerts)})
+        finally:
+            _CANCEL_IS_AN_ANSWER.reset(token)
+        return alerts_in_answer(answer, alerts, self.lang) if answer else []
+
+    def _spoken_option(self, alert: Alert, alerts: List[Alert]) -> str:
+        """The name that the user chose for an alert, its clock time with the
+        half of the day, and its day when another alert has the same clock time"""
+        clocks = [other.expiration.time() for other in alerts]
+        parts = [alert.alert_name] if has_chosen_name(alert, self.lang) else []
+        if clocks.count(alert.expiration.time()) > 1:
+            parts.append(spoken_day(alert.expiration, self.lang))
+        parts.append(spoken_clock(alert.expiration, self.lang, part_of_day=True))
+        return ", ".join(parts)
 
     # Static parser methods
     def _event_get_alerts(self, message):

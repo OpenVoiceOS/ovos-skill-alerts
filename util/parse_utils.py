@@ -37,16 +37,17 @@ from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang, get_default_tz
 import chronologia
-from chronologia import DAY_PARTS, extract_timespan, extract_timespans
+from chronologia import DAY_PARTS, DateSpan, TimeMention, extract_timespan, extract_timespans
 from chronologia.spoken import UnsupportedForm
 from chronologia.written import written_date
-from numtag import Reason, tag_numbers
+from numtag import Kind, Reason, tag_numbers
 from ovos_skill_alerts.util import AlertPriority, Weekdays, AlertType, DAVType, LOCAL_USER
 from ovos_skill_alerts.util.alert import Alert
 from ovos_skill_alerts.util.config import use_24h_format, find_resource_file, get_date_format, get_session_tz
 from ovos_skill_alerts.util.locale import (
     voc_match,
     spoken_alert_type,
+    spoken_clock,
     get_words_list,
     spoken_duration,
     time_display,
@@ -128,16 +129,33 @@ def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None
 
 
 def _read_clock_time(text: str, lang: str, wall: dt.datetime
-                     ) -> Optional[Tuple[dt.datetime, str]]:
-    """Read the one clock time that a text names, with its half of the day.
+                     ) -> Optional[Tuple[List[dt.datetime], str]]:
+    """Read the one clock time that a text names.
 
-    :returns: the time and the words around it. None for an open half ("half
-        past six"), a length, a range, a day, and a text with another number or
-        time: sv "klockan nio fyrtiofem" is read as nine o'clock
-        (TigreGotico/chronologia#2388)
+    :returns: the next time, and for an open half of the day ("half past six")
+        also the one 12 hours apart, with the words around it. None for a
+        length, a range, a day, and a text with another number or time: sv
+        "klockan nio fyrtiofem" is read as nine o'clock (TigreGotico/chronologia#2388)
     """
     code = lang.split("-")[0].lower()
-    # an open half and "in two hours" give another time from the second anchor
+    part = _part_of_day(text, code, wall)
+    if part:
+        # "the 6:30 alarm this evening"
+        first, last = part.char_span
+        words = text[:first] + " " * (last - first) + text[last:]
+        clock = _read_clock_time(words, lang, wall)
+        if clock is None:
+            return None
+        times, rest = clock
+        # "12:30" alone is noon, and "12:30 tonight" is not. "12:30 pm" and
+        # "noon" say their half
+        said = "".join(char for char, left in zip(words, rest) if left == " ")
+        if len(times) == 1 and times[0].hour == 12 \
+                and not any(char.isalpha() for char in _without(said, "answer_time_words", lang)):
+            times = [times[0] - dt.timedelta(hours=12), times[0]]
+        return (_in_part_of_day(times, part.span), rest) if len(times) > 1 else None
+    # from the second anchor an open half gives the other half of the day, and
+    # "in two hours" another minute
     readings = []
     for anchor in (wall, wall + dt.timedelta(hours=12, minutes=1)):
         clocks, rest = [], text
@@ -149,19 +167,66 @@ def _read_clock_time(text: str, lang: str, wall: dt.datetime
                 continue
             if end - start <= _INSTANT:
                 clocks.append(start)
-            elif (start.time(), end.time()) in _day_parts(code):
-                # ca "les nou en punt de la nit" is read as 9:00 and the night
-                return None
         if len(clocks) != 1:
             return None
         readings.append((clocks[0], rest))
     (time, rest), (later, _) = readings
-    if time.time() != later.time() \
+    is_open = (time.minute, abs(time.hour - later.hour)) == (later.minute, 12)
+    if not (is_open or time.time() == later.time()) \
             or any(voc_match(rest, joiner, lang) for joiner in ("and", "until", "before_after")) \
             or any(rest[number.char_span[0]] != " " and number.value.strip("0")
                    and Reason.ARTICLE not in number.reasons for number in tag_numbers(text, code)):
         return None
-    return time, rest
+    if not is_open:
+        return [time], rest
+    # "the evening alarm at 6:30" is one mention, and open
+    words = text
+    for number in tag_numbers(text, code):
+        first, last = number.char_span
+        words = words[:first] + " " * (last - first) + words[last:]
+    part = _part_of_day(words, code, wall)
+    return _in_part_of_day([time, later], part.span) if part else [time, later], rest
+
+
+def _part_of_day(text: str, code: str, wall: dt.datetime) -> Optional[TimeMention]:
+    """The first mention in ``text`` that is only a part of the day."""
+    for mention in extract_timespans(text, code, wall):
+        start, end = mention.span.start_datetime, mention.span.end_datetime
+        # en noon is a part of the day too, one minute wide
+        if start and end and end - start > _INSTANT \
+                and (start.time(), end.time()) in _day_parts(code):
+            return mention
+    return None
+
+
+def _in_part_of_day(times: List[dt.datetime], part: DateSpan) -> List[dt.datetime]:
+    """The one of two times 12 hours apart that a part of the day names, or
+    both when it names none or both."""
+    fitting = [time for time in times if _fits_part_of_day(time, part)]
+    return fitting if len(fitting) == 1 else times
+
+
+def _fits_part_of_day(time: dt.datetime, part: DateSpan) -> bool:
+    """Whether people call ``time`` by a part of the day.
+
+    - its band holds the time
+    - an evening or a night: 18:00 to midnight
+    - the three hours before the band: 23:30 for a night from midnight, and
+      11:30 is not surely "the afternoon"
+    - an afternoon: from its start to midnight
+    - a morning: from midnight to noon
+    """
+    start, day = part.start_datetime, dt.timedelta(days=1)
+    after = (dt.datetime.combine(start, time.time()) - start.replace(tzinfo=None)) % day
+    if after < part.end_datetime - part.start_datetime:
+        return True
+    if start.hour >= 18:
+        return time.hour >= 18
+    if day - after <= dt.timedelta(hours=3):
+        return True
+    if start.hour >= 12:
+        return time.hour >= start.hour
+    return start.hour > 0 and time.hour < 12
 
 
 def extract_datetime(text: str, lang: str,
@@ -386,6 +451,13 @@ def has_default_name(alert: Alert, lang: str = None) -> bool:
                                           alert.created,
                                           lang)
     return alert.alert_name == default_name or _names_its_own_time(alert, lang)
+
+
+def has_chosen_name(alert: Alert, lang: str) -> bool:
+    """Whether the user chose the name of the alert. "alarm" is no name."""
+    return bool(alert.alert_name) and not has_default_name(alert, lang) \
+        and not any(voc_match(alert.alert_name, kind, lang, exact=True)
+                    for kind in ("alarm", "wake"))
 
 
 # "6:30 PM", "18:30 uhr", "06:30 uhr abends"
@@ -1031,7 +1103,7 @@ def parse_timeframe_from_message(message: Message,
     zone = timezone or get_default_tz()
     clock = _read_clock_time(utterance, lang, _wall_clock(dt.datetime.now(zone)))
     if clock:
-        return clock[0].replace(tzinfo=zone), None
+        return clock[0][0].replace(tzinfo=zone), None
 
     has_and = message.data.get("and") or voc_match(utterance, "and", lang=lang)
 
@@ -1062,28 +1134,132 @@ def parse_timeframe_from_message(message: Message,
     return begin, end
 
 
-def alerts_at_requested_clock(message: Message, alerts: List[Alert]) -> Optional[List[Alert]]:
+def alerts_at_requested_clock(message: Message, alerts: List[Alert]
+                              ) -> Tuple[Optional[List[Alert]], bool]:
     """
     Keep the alerts at the one clock time that a request names.
 
     When the words around the time hold the name of an alert, only alerts with
     such a name count.
-    :returns: the alerts, or None when the request names no single clock time
+    :returns: the alerts, or None when the request names no single clock time,
+        and whether the request leaves the half of the day open ("half past
+        six"). The alerts are then those of both halves.
     """
     lang = get_message_lang(message)
     clock = _read_clock_time(message.data.get("utterance", "").lower(), lang,
                              _wall_clock(dt.datetime.now(get_default_tz())))
     if clock is None:
-        return None
-    time, rest = clock
+        return None, False
+    times, rest = clock
     named = [
         alert for alert in alerts
-        if alert.alert_name and not has_default_name(alert, lang)
-        # "alarm" in "cancel the alarm" is no name
-        and not any(voc_match(alert.alert_name, kind, lang, exact=True) for kind in ("alarm", "wake"))
+        if has_chosen_name(alert, lang)
         and re.search(r"(?<!\w)" + re.escape(alert.alert_name.lower()) + r"(?!\w)", rest)]
-    return [alert for alert in named or alerts if alert.expiration
-            and (alert.expiration.hour, alert.expiration.minute) == (time.hour, time.minute)]
+    return _at_clock(named or alerts, times), len(times) > 1
+
+
+def _at_clock(alerts: List[Alert], times: List[dt.datetime]) -> List[Alert]:
+    """The alerts at the clock of one of ``times``, on any day."""
+    clocks = {(time.hour, time.minute) for time in times}
+    return [alert for alert in alerts if alert.expiration
+            and (alert.expiration.hour, alert.expiration.minute) in clocks]
+
+
+def alerts_in_answer(answer: str, alerts: List[Alert], lang: str) -> List[Alert]:
+    """
+    The alerts that the user picks from a numbered list of alerts.
+
+    :param answer: a time, a part of the day, a day, a number of the list or
+        "both"
+    :returns: the alerts, or none when the answer refuses, names no alert of
+        the list or leaves more than one
+    """
+    answer = answer.lower()
+    # the words of the question, some of which chronologia does not read: ru
+    # "шесть утра", eu "goizeko seiak"
+    said = _without(_without(answer, "answer_cancel", lang), "courtesy", lang).strip()
+    echoed = [alert for alert in alerts
+              if spoken_clock(alert.expiration, lang, part_of_day=True).lower() == said]
+    if echoed:
+        return echoed if len(echoed) == 1 else []
+    if voc_match(answer, "answer_none", lang):
+        return []
+    if voc_match(answer, "answer_both", lang) \
+            and _is_read_whole(_without(answer, "answer_both", lang), lang):
+        # es "las dos" is also two o'clock
+        heard = set(answer.split())
+        is_clock = any((alert.expiration.hour % 12, alert.expiration.minute) == (2, 0) and heard
+                       & set(spoken_clock(alert.expiration, lang, part_of_day=True).lower().split())
+                       for alert in alerts)
+        return alerts if len(alerts) == 2 and not is_clock else []
+    # "one" in "the evening one" is no hour
+    for words in (answer, _without(answer, "answer_option", lang)):
+        picked = _at_spoken_time(words, alerts, lang)
+        if picked:
+            return picked if len(picked) == 1 else []
+    index = _list_number(answer, lang)
+    return alerts[index - 1:index] if index else []
+
+
+def _is_read_whole(rest: str, lang: str, *resources: str) -> bool:
+    """Whether the words around what an answer names say nothing more: "the one
+    at", "cancel ... please", but not "what's the weather"."""
+    for resource in ("answer_cancel", "answer_option", "courtesy") + resources:
+        rest = _without(rest, resource, lang)
+    return not any(char.isalnum() for char in rest)
+
+
+def _at_spoken_time(text: str, alerts: List[Alert], lang: str) -> List[Alert]:
+    """The alerts at the time, the part of the day or the day of an answer that
+    names nothing else."""
+    wall = _wall_clock(dt.datetime.now(get_default_tz()))
+    clock = _read_clock_time(text, lang, wall)
+    if clock:
+        times, rest = clock
+        return _at_clock(alerts, times) if len(times) == 1 \
+            and _is_read_whole(rest, lang, "answer_time_words") else []
+    code = lang.split("-")[0].lower()
+    mentions = extract_timespans(text, code, wall)
+    if len(mentions) != 1:
+        return []
+    start, end = mentions[0].span.start_datetime, mentions[0].span.end_datetime
+    first, last = mentions[0].char_span
+    if start is None or end is None \
+            or not _is_read_whole(text[:first] + " " + text[last:], lang, "answer_time_words"):
+        return []
+    if (start.time(), end.time()) in _day_parts(code):
+        return [alert for alert in alerts
+                if _fits_part_of_day(alert.expiration, mentions[0].span)]
+    if start.time() == end.time() == dt.time():
+        return [alert for alert in alerts if start <= _wall_clock(alert.expiration) < end]
+    return []
+
+
+def _without(text: str, resource: str, lang: str) -> str:
+    """``text`` with no phrase of ``<resource>.voc``."""
+    for phrase in sorted(get_words_list(f"{resource}.voc", lang), key=len, reverse=True):
+        text = re.sub(r"(?i)(?<!\w)" + re.escape(phrase) + r"(?!\w)", " ", text)
+    return text
+
+
+def _list_number(answer: str, lang: str) -> Optional[int]:
+    """The number of an answer that is only a number of a list: "the second one".
+
+    No number for "the last one", "the one" and "wait a second".
+    """
+    if extract_duration(answer, lang)[0]:
+        return None
+    numbers = [number for number in tag_numbers(answer, lang.split("-")[0].lower())
+               if number.value.isdigit() and Reason.ARTICLE not in number.reasons]
+    ordinals = [number for number in numbers if number.kind is Kind.ORDINAL]
+    chosen = ordinals or numbers
+    if len(chosen) != 1:
+        return None
+    first, last = chosen[0].char_span
+    if not _is_read_whole(answer[:first] + " " + answer[last:], lang,
+                          *["answer_time_words"] * bool(ordinals)):
+        return None
+    return int(chosen[0].value)
 
 
 def validate_dt_or_delta(response: str) -> Union[dt.datetime, dt.timedelta, str]:
