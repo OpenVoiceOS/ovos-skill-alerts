@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.5a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.5a2) (2026-12-29)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.5a1...0.14.5a2)
+
+**Merged pull requests:**
+
+- refactor: write times, dates and numbers with chronologia and numtag, and drop the ovos parsers [\#518](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/518) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.5a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.5a1) (2026-12-29)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.4a2...0.14.5a1)
@@ -267,10 +275,6 @@
 ## [0.12.49a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.49a2) (2026-10-22)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.49a1...0.12.49a2)
-
-**Merged pull requests:**
-
-- test: keep a \_recurring intent variant from coming back [\#423](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/423) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.12.49a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.49a1) (2026-10-15)
 
