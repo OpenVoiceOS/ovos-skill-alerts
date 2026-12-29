@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.7a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.7a1) (2026-12-29)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.6a1...0.14.7a1)
+
+**Merged pull requests:**
+
+- fix: cancel the morning alarm for the German answer "den am Morgen" [\#565](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/565) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.6a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.6a1) (2026-12-29)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.5a2...0.14.6a1)
@@ -328,10 +336,6 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.43a1...0.12.44a1)
 
-**Merged pull requests:**
-
-- fix\(reschedule\): keep the direction the words ask for and the alert's own day [\#427](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/427) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.12.43a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.43a1) (2026-10-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.42a1...0.12.43a1)
@@ -363,10 +367,6 @@
 ## [0.12.39a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.39a1) (2026-10-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.38a1...0.12.39a1)
-
-**Merged pull requests:**
-
-- fix\(locale\): the reschedule confirmation names the kind slot it is given [\#426](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/426) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.12.38a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.38a1) (2026-10-15)
 
