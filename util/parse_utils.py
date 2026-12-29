@@ -37,7 +37,7 @@ from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang, get_default_tz
 import chronologia
-from chronologia import DAY_PARTS, extract_timespan
+from chronologia import DAY_PARTS, extract_timespan, extract_timespans
 from numtag import Reason, tag_numbers
 from ovos_date_parser import nice_time, nice_day
 from ovos_skill_alerts.util import AlertPriority, Weekdays, AlertType, DAVType, LOCAL_USER
@@ -123,6 +123,43 @@ def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None
         middle = start + (end - start) / 2
         start = wall if middle < wall < end else middle
     return start.replace(tzinfo=zone), last, found.remainder
+
+
+def _read_clock_time(text: str, lang: str, wall: dt.datetime
+                     ) -> Optional[Tuple[dt.datetime, str]]:
+    """Read the one clock time that a text names, with its half of the day.
+
+    :returns: the time and the words around it. None for an open half ("half
+        past six"), a length, a range, a day, and a text with another number or
+        time: sv "klockan nio fyrtiofem" is read as nine o'clock
+        (TigreGotico/chronologia#2388)
+    """
+    code = lang.split("-")[0].lower()
+    # an open half and "in two hours" give another time from the second anchor
+    readings = []
+    for anchor in (wall, wall + dt.timedelta(hours=12, minutes=1)):
+        clocks, rest = [], text
+        for mention in extract_timespans(text, code, anchor):
+            start, end = mention.span.start_datetime, mention.span.end_datetime
+            first, last = mention.char_span
+            rest = rest[:first] + " " * (last - first) + rest[last:]
+            if start is None or end is None:
+                continue
+            if end - start <= _INSTANT:
+                clocks.append(start)
+            elif (start.time(), end.time()) in _day_parts(code):
+                # ca "les nou en punt de la nit" is read as 9:00 and the night
+                return None
+        if len(clocks) != 1:
+            return None
+        readings.append((clocks[0], rest))
+    (time, rest), (later, _) = readings
+    if time.time() != later.time() \
+            or any(voc_match(rest, joiner, lang) for joiner in ("and", "until", "before_after")) \
+            or any(rest[number.char_span[0]] != " " and number.value.strip("0")
+                   and Reason.ARTICLE not in number.reasons for number in tag_numbers(text, code)):
+        return None
+    return time, rest
 
 
 def extract_datetime(text: str, lang: str,
@@ -934,7 +971,9 @@ def parse_timeframe_from_message(message: Message,
     """
     Parses a time frame with a start and optional end time from a message.
      
-    If a conjunction like "and" is detected, attempts to extract an end time relative to the start. If the end time is midnight, adjusts it to cover the entire following day. If only a start time is found and it is at midnight, sets the end time to the end of that day.
+    One clock time has no end: the "and" of es "las seis y media de la tarde"
+    joins no second time. Any other "and" splits the message into a start and an
+    end. A span of whole days ends with its last second.
      
     Args:
         message: The message containing the utterance to parse.
@@ -948,6 +987,11 @@ def parse_timeframe_from_message(message: Message,
     tokens = tokens or tokenize_utterance(message)
     lang = get_message_lang(message)
     utterance = message.data.get("utterance", "")
+    zone = timezone or get_default_tz()
+    clock = _read_clock_time(utterance, lang, _wall_clock(dt.datetime.now(zone)))
+    if clock:
+        return clock[0].replace(tzinfo=zone), None
+
     has_and = message.data.get("and") or voc_match(utterance, "and", lang=lang)
 
     if has_and and not message.data.get("and"):
@@ -975,6 +1019,30 @@ def parse_timeframe_from_message(message: Message,
         end = begin_last
 
     return begin, end
+
+
+def alerts_at_requested_clock(message: Message, alerts: List[Alert]) -> Optional[List[Alert]]:
+    """
+    Keep the alerts at the one clock time that a request names.
+
+    When the words around the time hold the name of an alert, only alerts with
+    such a name count.
+    :returns: the alerts, or None when the request names no single clock time
+    """
+    lang = get_message_lang(message)
+    clock = _read_clock_time(message.data.get("utterance", "").lower(), lang,
+                             _wall_clock(dt.datetime.now(get_default_tz())))
+    if clock is None:
+        return None
+    time, rest = clock
+    named = [
+        alert for alert in alerts
+        if alert.alert_name and not has_default_name(alert, lang)
+        # "alarm" in "cancel the alarm" is no name
+        and not any(voc_match(alert.alert_name, kind, lang, exact=True) for kind in ("alarm", "wake"))
+        and re.search(r"(?<!\w)" + re.escape(alert.alert_name.lower()) + r"(?!\w)", rest)]
+    return [alert for alert in named or alerts if alert.expiration
+            and (alert.expiration.hour, alert.expiration.minute) == (time.hour, time.minute)]
 
 
 def validate_dt_or_delta(response: str) -> Union[dt.datetime, dt.timedelta, str]:

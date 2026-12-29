@@ -65,6 +65,7 @@ from ovos_skill_alerts.util.parse_utils import (
     parse_timedelta_from_message,
     parse_relative_time_from_message,
     parse_timeframe_from_message,
+    alerts_at_requested_clock,
     parse_alert_name_and_time_from_message,
     parse_end_condition_from_message,
     parse_alert_priority_from_message,
@@ -793,6 +794,14 @@ class AlertSkill(ConversationalSkill):
         else:
             alerts = self._get_alerts_list(alert_type,
                                            disposition=AlertState.PENDING)
+        # an alarm asked for by its clock time is never another alarm
+        at_clock = alerts_at_requested_clock(message, alerts) \
+            if alerts and alert_type == AlertType.ALARM and not (begin and end) else None
+        if at_clock is not None:
+            alerts = at_clock
+            if not alerts:
+                self.speak_dialog("error_nothing_to_cancel", wait=True)
+                return
         # Notify nothing to cancel
         if not alerts:
             if alert_type in (AlertType.ALL, AlertType.UNKNOWN):
@@ -815,7 +824,9 @@ class AlertSkill(ConversationalSkill):
             alert = alerts[0]
         # Resolve the requested alert
         else:
-            alert = self._resolve_requested_alert(message, alert_type)
+            alert = self._resolve_requested_alert(message, alert_type) if at_clock is None \
+                else self._resolve_requested_alert(message, alert_type, alerts=at_clock,
+                                                   ask_if_unmatched=True)
 
             if alert is None:
                 self.speak_dialog("error_nothing_to_cancel", wait=True)
