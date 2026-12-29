@@ -57,16 +57,17 @@ DIGITS_AFTER_PREPOSITION = {"ru": "accusative"}
 # The hours and the minutes, None for all, whose phrase chronologia reads as
 # another time or not at all: cs "půl dvanácté dopoledne" (TigreGotico/chronologia#2417),
 # da "fem over halv fem" (#2409), de "zwanzig nach zwölf mittags", eu "goizeko sei
-# eta erdiak" (#2009), hu "hajnali negyed négy" (#1983), it "e tre quarti" (#2419),
-# kab "ttnac ɣir xemsa n tṣebḥit", nb "halv ett på ettermiddagen" (#2408), nl
-# "halfzeven 's avonds" (#1580), ru "без четверти двенадцать утра" (#2417), sv
-# "fem i halv fem" (#1580)
+# eta erdiak" (#2009), fa "ساعت دوازده و نیم نیمه‌شب" (#1991), hu "este háromnegyed
+# hét" (#1983), it "e tre quarti" (#2419), kab "ttnac ɣir xemsa n tṣebḥit", nb
+# "halv ett på ettermiddagen" (#2408), nl "halfzeven 's avonds" (#1580), ru
+# "без четверти двенадцать утра" (#2417), sv "fem i halv fem" (#1580)
 PHRASE_NOT_READ = {
     "cs": [({11}, {15, 30, 45}), (None, {5, 10, 20, 25, 35, 40, 50, 55})],
     "da": [(None, {25, 35})],
     "de": [({12}, None)],
     "eu": [({6, 7, 8, 18, 19, 20}, {30}), ({0, 12}, {15}), ({8, 14}, {35, 40, 45, 50, 55})],
-    "hu": [({1, 2, 3, 4, 5}, None), ({18}, {45})],
+    "fa": [({0}, {15, 30})],
+    "hu": [({18}, {45})],
     "it": [({0, 12}, {45})],
     "kab": [({11, 23}, None)],
     "nb": [({12}, None), (None, {20, 25, 35, 40})],
@@ -91,13 +92,15 @@ DAY_WORD = {"es", "gl", "pt"}
 
 # The words of chronologia that it does not read, the words that it reads, and the
 # hours: eu "gaueko hamarrak" (TigreGotico/chronologia#2009), fa "ساعت دو بامداد"
-# (#1991), it "quattro di notte" (#2410), ru "двадцать ноль-ноль" (#2388)
+# (#1991), hu "hajnali öt óra" (#1983), it "quattro di notte" (#2410), ru
+# "двадцать ноль-ноль" (#2388)
 WORDS_NOT_READ = {
     "eu": [("goizaldeko", "goizeko", range(3, 6)), ("gaueko", "iluntzeko", range(21, 23)),
            ("gaueko hamaikak", "iluntzeko hamaikak", range(23, 24))],
     "fa": [("بامداد", "صبح", range(1, 4))],
+    "hu": [("hajnali", "éjjel", range(1, 3)), ("hajnali", "reggel", range(3, 6))],
     "it": [("di notte", "di mattina", range(4, 6))],
-    "ru": [("ноль-ноль", "ровно", range(13, 24))],
+    "ru": [("ноль-ноль", "ровно", range(10, 24))],
 }
 
 

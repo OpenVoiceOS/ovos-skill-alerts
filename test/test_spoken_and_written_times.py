@@ -68,7 +68,7 @@ def test_half_past_six(lang, full, at, text):
     ("en-US", 0, 1, "twelve oh one a.m."),
     ("en-US", 17, 45, "quarter to six in the afternoon"),
     ("cs-CZ", 11, 30, "jedenáct třicet"),
-    ("hu-HU", 3, 30, "hajnali három óra harminc perc"),
+    ("hu-HU", 3, 30, "reggel fél négy"),
     ("nl-NL", 18, 15, "kwart over zes 's avonds"),
     ("nl-NL", 11, 45, "elf uur vijfenveertig 's ochtends"),
     ("kab", 11, 45, "leḥdac u xemsa u ṛebɛin n ddqayeq n tṣebḥit"),

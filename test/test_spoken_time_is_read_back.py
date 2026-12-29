@@ -29,7 +29,8 @@ CANCEL = {
     "ru-RU": "отмени будильник на {}", "sv-FI": "avbryt larmet klockan {}",
     "sv-SE": "avbryt larmet klockan {}",
 }
-MINUTES = ((0, 15, 31, 46), (1, 14, 30, 45))
+# of the even and of the odd hours; each hour has its quarters
+MINUTES = ((0, 15, 30, 31, 45, 46), (0, 1, 14, 15, 30, 45))
 
 
 def known_misreadings():
@@ -83,6 +84,7 @@ def test_the_reader_gives_the_time_that_was_said(lang, clock):
     ("cs-CZ", ["11:15", "11:30", "11:45"]),
     ("en-US", ["05:46", "06:14", "06:45"]),
     ("eu-ES", ["03:00", "03:15", "10:15", "11:00"]),
+    ("fa-IR", ["12:15", "12:30"]),
     ("hu-HU", ["01:00", "01:15", "01:30", "01:45", "06:30"]),
     ("kab", ["11:45", "11:50", "01:14"]),
     ("nl-NL", ["11:45", "11:50", "11:55", "06:21"]),
@@ -100,3 +102,16 @@ def test_the_alarm_twelve_hours_apart_stays(lang, times, evening):
         stored = [f"{when:%H:%M}" for when in (said, stays)]
         left, _ = _left(sentence, lang, now=10, stored=stored, full_clock=False)
         assert stored[1] in left, sentence
+
+
+@pytest.mark.parametrize("lang, clock, times", [
+    ("hu-HU", "12h", ["01:00", "02:00", "02:30", "03:00", "03:15", "04:00", "05:00", "05:45"]),
+    ("ru-RU", "24h", ["11:00", "12:00"]),
+])
+def test_the_alarm_that_the_skill_names_is_cancelled(lang, clock, times):
+    for time in times:
+        when = dt.datetime.strptime(time, "%H:%M")
+        with patch("ovos_skill_alerts.util.locale.use_24h_format", return_value=clock == "24h"):
+            sentence = cancel_request(lang, when)
+        left, _ = _left(sentence, lang, now=10, stored=[time, "20:10"], full_clock=clock == "24h")
+        assert left == ["20:10"], sentence
