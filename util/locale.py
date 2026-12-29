@@ -226,11 +226,12 @@ _INTENT_ALERT_TYPES = {
 
 # vocabularies in priority order; the first one in the utterance names the type
 _VOC_ALERT_TYPES = (
+    # "the reminder about the alarm" is a reminder
+    ("reminder", AlertType.REMINDER),
     ("alarm", AlertType.ALARM),
     ("wake", AlertType.ALARM),
     ("timer", AlertType.TIMER),
     ("event", AlertType.EVENT),
-    ("reminder", AlertType.REMINDER),
     ("remind", AlertType.REMINDER),
 )
 
