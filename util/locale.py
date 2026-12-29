@@ -51,14 +51,64 @@ def spoken_number(n: int, lang: str, dialog: Optional[str] = None,
 # its article to the slot: "a {begin}" with "las nueve".
 HOUR_ARTICLE = {"ca", "es", "gl"}
 # The dialogs of these languages put the time after a preposition that the
-# phrase cannot take: ru "в половина седьмого", pl "o za kwadrans siódma". The
-# digits stay, in the case of the preposition: ru "в шесть двадцать одну".
-DIGITS_AFTER_PREPOSITION = {"pl": None, "ru": "accusative"}
+# phrase cannot take: ru "в половина седьмого". The digits stay, in the case of
+# the preposition: ru "в шесть двадцать одну".
+DIGITS_AFTER_PREPOSITION = {"ru": "accusative"}
+# The hours and the minutes, None for all, whose phrase chronologia reads as
+# another time or not at all: cs "půl dvanácté dopoledne" (TigreGotico/chronologia#2417),
+# da "fem over halv fem" (#2409), de "zwanzig nach zwölf mittags", eu "goizeko sei
+# eta erdiak" (#2009), hu "hajnali negyed négy" (#1983), it "e tre quarti" (#2419),
+# kab "ttnac ɣir xemsa n tṣebḥit", nb "halv ett på ettermiddagen" (#2408), nl
+# "halfzeven 's avonds" (#1580), ru "без четверти двенадцать утра" (#2417), sv
+# "fem i halv fem" (#1580)
+PHRASE_NOT_READ = {
+    "cs": [({11}, {15, 30, 45}), (None, {5, 10, 20, 25, 35, 40, 50, 55})],
+    "da": [(None, {25, 35})],
+    "de": [({12}, None)],
+    "eu": [({6, 7, 8, 18, 19, 20}, {30}), ({0, 12}, {15}), ({8, 14}, {35, 40, 45, 50, 55})],
+    "hu": [({1, 2, 3, 4, 5}, None), ({18}, {45})],
+    "it": [({0, 12}, {45})],
+    "kab": [({11, 23}, None)],
+    "nb": [({12}, None), (None, {20, 25, 35, 40})],
+    "nl": [(None, {20, 25, 30, 35, 40}), ({11, 23}, {45, 50, 55})],
+    "pl": [(None, set(range(5, 60, 5)))],
+    "ru": [({11, 23}, set(range(5, 60, 5)))],
+    "sv": [(None, {25, 35})],
+}
+# fi "kaksi minuuttia yli kuusi" is read, and sv "två minuter över sex" gives no
+# other time, as "sex noll två" does
+ODD_MINUTES_IN_PHRASE = {"fi", "sv"}
+# The minutes, None for all, that take the 24-hour clock where the phrase is not
+# read, because the 12-hour digits are read as another time: cs "šest dvacet
+# večer" is 20:00 (#2388), fr "quatre heures une du matin" is 4:00, pl "szósta
+# trzydzieści wieczorem" starts at 19:30 (#2401)
+FULL_CLOCK = {"cs": None, "fr": {1}, "pl": None}
 # "para {begin}" cannot take the American "un cuarto para las siete", so all
 # Spanish locales say "las siete menos cuarto".
 CLOCK_TAG = {"es": "es-ES"}
 # The dialogs of these languages take "tomorrow" in place of a date.
 DAY_WORD = {"es", "gl", "pt"}
+
+# The words of chronologia that it does not read, the words that it reads, and the
+# hours: eu "gaueko hamarrak" (TigreGotico/chronologia#2009), fa "ساعت دو بامداد"
+# (#1991), it "quattro di notte" (#2410), ru "двадцать ноль-ноль" (#2388)
+WORDS_NOT_READ = {
+    "eu": [("goizaldeko", "goizeko", range(3, 6)), ("gaueko", "iluntzeko", range(21, 23)),
+           ("gaueko hamaikak", "iluntzeko hamaikak", range(23, 24))],
+    "fa": [("بامداد", "صبح", range(1, 4))],
+    "it": [("di notte", "di mattina", range(4, 6))],
+    "ru": [("ноль-ноль", "ровно", range(13, 24))],
+}
+
+
+def _is_phrase_read(when: dt.datetime, base: str) -> bool:
+    """Whether to say "half past six" and not "six thirty"."""
+    # "fourteen minutes to six" is read as six o'clock (TigreGotico/chronologia#2418)
+    if when.minute % 5 and base not in ODD_MINUTES_IN_PHRASE:
+        return False
+    return not any((hours is None or when.hour in hours)
+                   and (minutes is None or when.minute in minutes)
+                   for hours, minutes in PHRASE_NOT_READ.get(base, ()))
 
 
 def spoken_clock(when: dt.datetime, lang: str, at: bool = False) -> str:
@@ -67,14 +117,31 @@ def spoken_clock(when: dt.datetime, lang: str, at: bool = False) -> str:
     :param at: with its preposition, for a dialog that has none
     """
     base = lang.split("-")[0].lower()
+    text = _written_clock(when, base, lang, at)
+    for written, read, hours in WORDS_NOT_READ.get(base, ()):
+        if when.hour in hours:
+            text = text.replace(written, read)
+    return text
+
+
+def _written_clock(when: dt.datetime, base: str, lang: str, at: bool) -> str:
+    """The clock time in the style that chronologia reads."""
     lang = CLOCK_TAG.get(base, lang)
-    if use_24h_format():
+    phrase_read = _is_phrase_read(when, base)
+    full_clock = not phrase_read and base in FULL_CLOCK \
+        and (FULL_CLOCK[base] is None or when.minute in FULL_CLOCK[base])
+    if use_24h_format() or full_clock:
         clock = {"clock": "24h"}
         styles = ["digits"]
     else:
         clock = {"clock": "12h", "period": True}
-        # nb "halv ett på ettermiddagen" is read as 00:30 (TigreGotico/chronologia#2408)
-        styles = ["digits"] if base == "nb" and when.hour == 12 else ["phrase", "digits"]
+        styles = ["phrase", "digits"] if phrase_read else ["digits"]
+        # with no "ساعت" before it, "شش و نیم صبح" is read as the whole morning
+        at = at or base == "fa"
+        if base == "en" and styles == ["digits"]:
+            # "the five forty-six in the afternoon alarm" is not read, "p.m." is
+            text = spoken.spoken_time(lang, when.hour, when.minute, at=at, clock="12h")
+            return f"{text} {'a.m.' if when.hour < 12 else 'p.m.'}"
     if at:
         for style in styles:
             try:
@@ -84,7 +151,8 @@ def spoken_clock(when: dt.datetime, lang: str, at: bool = False) -> str:
                 # no source shows this time after a preposition in this style
                 # (TigreGotico/chronologia#2063): fi "puoli seitsemän"
                 continue
-    elif base in DIGITS_AFTER_PREPOSITION and when.minute:
+    # "на без четверти семь" is read, "шесть сорок пять вечера" is not
+    elif base in DIGITS_AFTER_PREPOSITION and when.minute and (base, when.minute) != ("ru", 45):
         return spoken.spoken_time(lang, when.hour, when.minute, style="digits",
                                   case=DIGITS_AFTER_PREPOSITION[base], **clock)
     return spoken.spoken_time(lang, when.hour, when.minute, style=styles[0],

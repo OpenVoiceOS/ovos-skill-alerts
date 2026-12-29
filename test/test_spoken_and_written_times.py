@@ -39,13 +39,13 @@ def test_every_locale_says_and_shows_every_hour():
     ("es-CO", False, False, "las seis y media de la tarde"),
     ("pt-PT", False, True, "às seis e meia da tarde"),
     ("de-DE", False, True, "um halb sieben abends"),
-    ("nl-NL", False, True, "om halfzeven 's avonds"),
+    ("nl-NL", False, True, "om zes uur dertig 's avonds"),
     ("da-DK", False, True, "klokken halv syv om aftenen"),
     ("ru-RU", False, True, "в половине седьмого вечера"),
     # the dialogs say "в {begin}" and "на {begin}"
     ("ru-RU", False, False, "шесть тридцать вечера"),
     # the dialogs say "o {begin}" and "w {begin}"
-    ("pl-PL", False, False, "szósta trzydzieści wieczorem"),
+    ("pl-PL", False, False, "osiemnasta trzydzieści"),
     # no source shows "puoli seitsemän" as the time of an event
     ("fi-FI", False, False, "puoli seitsemän illalla"),
     ("fi-FI", False, True, "kello kuusi kolmekymmentä illalla"),
@@ -63,11 +63,47 @@ def test_half_past_six(lang, full, at, text):
         assert spoken_clock(dt.datetime(2026, 3, 4, 18, 30), lang, at) == text
 
 
+@pytest.mark.parametrize("lang, hour, minute, text", [
+    ("en-US", 17, 46, "five forty-six p.m."),
+    ("en-US", 0, 1, "twelve oh one a.m."),
+    ("en-US", 17, 45, "quarter to six in the afternoon"),
+    ("cs-CZ", 11, 30, "jedenáct třicet"),
+    ("hu-HU", 3, 30, "hajnali három óra harminc perc"),
+    ("nl-NL", 18, 15, "kwart over zes 's avonds"),
+    ("nl-NL", 11, 45, "elf uur vijfenveertig 's ochtends"),
+    ("kab", 11, 45, "leḥdac u xemsa u ṛebɛin n ddqayeq n tṣebḥit"),
+    # chronologia does not read "goizaldeko" and "gaueko" beside a clock
+    ("eu-ES", 3, 0, "goizeko hirurak"),
+    ("eu-ES", 22, 0, "iluntzeko hamarrak"),
+    ("eu-ES", 0, 0, "gaueko hamabiak"),
+    ("fa-IR", 6, 30, "ساعت شش و نیم صبح"),
+    ("fa-IR", 2, 0, "ساعت دو صبح"),
+    ("it-IT", 4, 0, "quattro di mattina"),
+    ("it-IT", 2, 0, "due di notte"),
+    ("nb-NO", 16, 40, "fire førti på ettermiddagen"),
+    ("sv-SE", 16, 35, "fyra trettiofem på eftermiddagen"),
+    ("sv-SE", 16, 21, "tjugoen minuter över fyra på eftermiddagen"),
+    ("ru-RU", 18, 45, "без четверти семь вечера"),
+    ("ru-RU", 23, 45, "одиннадцать сорок пять вечера"),
+    ("pl-PL", 18, 0, "szósta wieczorem"),
+    ("pl-PL", 18, 45, "osiemnasta czterdzieści pięć"),
+])
+def test_a_time_in_words_that_are_read(lang, hour, minute, text):
+    with patch(CLOCK, return_value=False):
+        assert spoken_clock(dt.datetime(2026, 3, 4, hour, minute), lang) == text
+
+
+@pytest.mark.parametrize("hour, text", [(9, "девять ноль-ноль"), (21, "двадцать один ровно")])
+def test_a_whole_hour_in_russian_on_the_24_hour_clock(hour, text):
+    with patch(CLOCK, return_value=True):
+        assert spoken_clock(dt.datetime(2026, 3, 4, hour), "ru-RU") == text
+
+
 @pytest.mark.parametrize("lang, minute, text", [
-    ("pl-PL", 15, "o szóstej piętnaście wieczorem"),
+    ("pl-PL", 15, "o osiemnastej piętnaście"),
     ("ru-RU", 5, "в шесть ноль пять вечера"),
     ("ru-RU", 21, "в шесть двадцать одну вечера"),
-    ("cs-CZ", 21, "v šest dvacet jedna večer"),
+    ("cs-CZ", 21, "v osmnáct dvacet jedna"),
     ("sv-SE", 5, "klockan sex noll fem på kvällen"),
     ("fa-IR", 45, "ساعت شش و چهل و پنج دقیقه عصر"),
 ])
