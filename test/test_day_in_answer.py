@@ -197,3 +197,9 @@ def test_a_night_ends_in_the_morning(skill, answer, picked):
     "den am freitag an", "mach den an"])
 def test_a_german_an_at_the_end_leaves_the_alarm_on(skill, answer):
     _picks(skill, "de-DE", answer, [(WED, 18), (FRI, 6)], [])
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="it is read as the morning: OpenVoiceOS/ovos-skill-alerts#567")
+def test_spanish_tomorrow_behind_de(skill):
+    _picks(skill, "es-ES", "la de mañana", [(THU, 18), (FRI, 6)], [(THU, 18)])
