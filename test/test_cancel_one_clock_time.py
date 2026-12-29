@@ -174,7 +174,6 @@ def test_two_alarms_at_the_time():
     ("cs-CZ", "zruš budík na čtyři nula pět v noci"),
     ("pl-PL", "anuluj alarm na dziesiąta dwadzieścia pięć wieczorem"),
     ("pl-PL", "anuluj alarm na za pięć dwunasta rano"),
-    ("ca-ES", "cancel·la l'alarma de les nou en punt de la nit"),
     # two times, and a time that bounds a range
     ("en-US", "cancel the alarm at 7 am and the one at 9 am"),
     ("en-US", "cancel the 8 am meds alarm at 7 am"),
@@ -289,3 +288,14 @@ def test_a_day_cancels_each_alarm_in_it(lang, utterance):
 ])
 def test_words_that_name_no_clock_time_cancel_the_only_alarm(lang, utterance):
     assert _left(utterance, lang, 10, ["09:00"]) == ([], "confirm_cancel_alert")
+
+
+@pytest.mark.parametrize("now", [3, 10, 14, 23])
+def test_a_part_of_the_day_apart_from_its_clock(now):
+    utterance = "cancel·la l'alarma de les nou en punt de la nit"
+    assert _left(utterance, "ca-ES", now, ["09:00", "21:00"])[0] == ["09:00"]
+
+
+def test_a_part_of_the_day_does_not_move_an_hour_that_names_its_half():
+    request = Message("", {"utterance": "cancel the good night alarm at 7 am", "lang": "en-US"})
+    assert parse_utils.alerts_at_requested_clock(request, []) == (None, False)

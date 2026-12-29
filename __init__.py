@@ -29,6 +29,7 @@
 import os
 import re
 import time
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 from threading import RLock
 from typing import List, Optional
@@ -90,6 +91,8 @@ from ovos_utterance_normalizer import UtteranceNormalizerPlugin
 from ovos_workshop.decorators import intent_handler
 from ovos_workshop.skills.converse import ConversationalSkill
 from ovos_workshop.skills.ovos import join_word_list
+
+_CANCEL_IS_AN_ANSWER: ContextVar[bool] = ContextVar("_CANCEL_IS_AN_ANSWER", default=False)
 
 
 class AlertSkill(ConversationalSkill):
@@ -1490,6 +1493,13 @@ class AlertSkill(ConversationalSkill):
             return alerts[spoken_list.index(choice)]
         return alerts[0]
 
+    def voc_match(self, utt: str, voc_filename: str, *args, **kwargs) -> bool:
+        """get_response drops each answer with a word of cancel.voc, but "cancel
+        the evening one" names an alert."""
+        if voc_filename == "cancel" and _CANCEL_IS_AN_ANSWER.get():
+            return False
+        return super().voc_match(utt, voc_filename, *args, **kwargs)
+
     def _ask_which_by_time(self, alerts: List[Alert]) -> List[Alert]:
         """
         Ask the user which alerts to pick, by the time of each
@@ -1500,7 +1510,11 @@ class AlertSkill(ConversationalSkill):
         for number, alert in enumerate(alerts, 1):
             self.speak(f"{spoken_number(number, self.lang)}, {self._spoken_option(alert, alerts)}",
                        wait=True)
-        answer = self.get_response("alert_list_choose_between", {"length": len(alerts)})
+        token = _CANCEL_IS_AN_ANSWER.set(True)
+        try:
+            answer = self.get_response("alert_list_choose_between", {"length": len(alerts)})
+        finally:
+            _CANCEL_IS_AN_ANSWER.reset(token)
         return alerts_in_answer(answer, alerts, self.lang) if answer else []
 
     def _spoken_option(self, alert: Alert, alerts: List[Alert]) -> str:

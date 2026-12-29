@@ -169,7 +169,8 @@ def test_the_offered_times_differ_in_each_language(lang):
 
 @pytest.mark.parametrize("name", [
     "dialog/alert_list_choose_between.dialog", "dialog/error_nothing_to_cancel.dialog",
-    "vocab/answer_both.voc", "vocab/answer_none.voc", "vocab/answer_option.voc"])
+    "vocab/answer_both.voc", "vocab/answer_none.voc", "vocab/answer_option.voc",
+    "vocab/answer_time_words.voc", "vocab/answer_cancel.voc"])
 def test_each_locale_has_the_question_and_the_answers(name):
     locales = Path(__file__).parent.parent / "locale"
     assert not [folder.name for folder in locales.iterdir() if not (folder / name).exists()]
@@ -177,7 +178,6 @@ def test_each_locale_has_the_question_and_the_answers(name):
 
 @pytest.mark.xfail(strict=True, reason="a day makes the time a morning: OpenVoiceOS/ovos-skill-alerts#561")
 @pytest.mark.parametrize("request_text, expected", [
-    ("cancel the 6:30 alarm tonight", (["06:30"], CANCELLED)),
     ("cancel tomorrow's 6:30 alarm", (BOTH, NOTHING)),
     ("cancel the friday 6:30 alarm", (BOTH, NOTHING)),
 ])
