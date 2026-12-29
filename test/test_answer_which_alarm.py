@@ -122,6 +122,7 @@ def test_an_answer_with_another_word_cancels_nothing(skill, lang, answer):
     ("de-DE", "den um halb sieben abends", [EVENING]),
     ("de-DE", "18:30 uhr", [EVENING]),
     ("de-DE", "der zweite", [MORNING]),
+    ("de-DE", "den am donnerstag", [MORNING]),
     ("es-ES", "cancela la de la tarde", [EVENING]),
     ("es-ES", "la de las seis y media de la tarde", [EVENING]),
     ("es-ES", "cancela las dos", BOTH),
@@ -158,14 +159,6 @@ GERMAN = [("den am morgen", MORNING), ("lösche den am morgen", MORNING),
 @pytest.mark.parametrize("answer, name", GERMAN)
 def test_a_german_part_of_the_day(skill, answer, name, days):
     assert _cancelled(skill, "de-DE", answer, days=days) == [name]
-    # "an dem morgen" is read as tomorrow
-    assert _cancelled(skill, "de-DE", _as_heard(answer, "de-DE"), days=days) == NOTHING
-
-
-@pytest.mark.xfail(strict=True, reason='"an dem morgen" is tomorrow: TigreGotico/chronologia#2487')
-@pytest.mark.parametrize("days", DAYS)
-@pytest.mark.parametrize("answer, name", GERMAN)
-def test_a_german_part_of_the_day_as_heard(skill, answer, name, days):
     assert _cancelled(skill, "de-DE", _as_heard(answer, "de-DE"), days=days) == [name]
 
 

@@ -83,6 +83,17 @@ def test_a_noon_beside_a_part_of_the_day_is_no_midnight(lang, noon, request_text
         assert _left(request_text, lang, now, [noon, "09:00"]) == (["09:00"], CANCELLED)
 
 
+@pytest.mark.parametrize("lang, request_text", [
+    pytest.param("sv-SE", "avbryt larmet klockan 12 på dagen ikväll", marks=pytest.mark.xfail(
+        strict=True, reason="it is read as midnight: TigreGotico/chronologia#2518")),
+    ("da-DK", "slet alarmen klokken 12 middag i aften"),
+    ("nb-NO", "avbryt alarmen klokken 12 på dagen i kveld"),
+])
+def test_a_twelve_with_two_parts_of_the_day_is_a_question(lang, request_text):
+    for now in (10, 22):
+        assert _left(request_text, lang, now, ["12:00", "00:00"]) == (["12:00", "00:00"], NOTHING)
+
+
 # at 10:00 the list is: 1. today 18:30, 2. tomorrow 6:30
 MORNING, EVENING, ALL = ["18:30"], ["06:30"], []
 
