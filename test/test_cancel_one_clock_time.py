@@ -27,16 +27,18 @@ def _ask_selection(names, numeric):
     raise _Asked(names)
 
 
-def _left(utterance, lang, now, stored=STORED, full_clock=True, repeat=None):
+def _left(utterance, lang, now, stored=STORED, full_clock=True, repeat=None, answer=None):
     """The names that stay after the request, and the dialog that the skill speaks.
 
     When the skill asks, the names are the ones that it offers.
 
     :param stored: the alarms, each at its next occurrence: "07:00" or "07:00 gym"
+    :param answer: what the user says to the question with the times, None for silence
     """
     today = dt.datetime(2026, 3, 4, tzinfo=get_default_tz())
     with time_machine.travel(today.replace(hour=now), tick=False), \
-            patch("ovos_skill_alerts.util.parse_utils.use_24h_format", return_value=full_clock):
+            patch("ovos_skill_alerts.util.parse_utils.use_24h_format", return_value=full_clock), \
+            patch("ovos_skill_alerts.util.locale.use_24h_format", return_value=full_clock):
         alerts = {}
         for entry in stored:
             time, _, name = entry.partition(" ")
@@ -55,9 +57,11 @@ def _left(utterance, lang, now, stored=STORED, full_clock=True, repeat=None):
             alert_manager=SimpleNamespace(get_alerts_in_timeframe=lambda begin, end, kind: [
                 alert for alert in alerts.values() if is_alert_type(alert, kind)
                 and alert_time_in_range(begin, end, alert.expiration, alert.until)]),
-            ask_selection=_ask_selection)
+            ask_selection=_ask_selection, speak=Mock(), get_response=Mock(return_value=answer))
         skill._pick_one_by_name = AlertSkill._pick_one_by_name.__get__(skill)
         skill._resolve_requested_alert = AlertSkill._resolve_requested_alert.__get__(skill)
+        skill._ask_which_by_time = AlertSkill._ask_which_by_time.__get__(skill)
+        skill._spoken_option = AlertSkill._spoken_option.__get__(skill)
         try:
             AlertSkill.handle_cancel_alert(skill, Message(
                 "cancel_alert.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
@@ -162,10 +166,6 @@ def test_two_alarms_at_the_time():
 
 
 @pytest.mark.parametrize("lang, utterance", [
-    # no half of the day
-    ("en-US", "cancel the alarm at half past six"),
-    ("es-ES", "cancela la alarma de las seis y media"),
-    ("de-DE", "lösche den Wecker um halb sieben"),
     # read in part
     ("sv-SE", "avbryt larmet klockan nio fyrtiofem"),
     ("nl-NL", "annuleer het alarm van negen uur vijfenveertig"),
@@ -196,7 +196,7 @@ def test_two_alarms_at_the_time():
 def test_any_other_words_name_no_single_clock_time(lang, utterance, now):
     with time_machine.travel(dt.datetime(2026, 3, 4, now, tzinfo=get_default_tz()), tick=False):
         assert parse_utils.alerts_at_requested_clock(
-            Message("", {"utterance": utterance, "lang": lang}), []) is None
+            Message("", {"utterance": utterance, "lang": lang}), []) == (None, False)
 
 
 @pytest.mark.parametrize("lang, utterance, time", [

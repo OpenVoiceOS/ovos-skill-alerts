@@ -114,26 +114,29 @@ def _is_phrase_read(when: dt.datetime, base: str) -> bool:
                    for hours, minutes in PHRASE_NOT_READ.get(base, ()))
 
 
-def spoken_clock(when: dt.datetime, lang: str, at: bool = False) -> str:
+def spoken_clock(when: dt.datetime, lang: str, at: bool = False,
+                 part_of_day: bool = False) -> str:
     """The clock time of ``when`` in words, on the clock of the configuration.
 
     :param at: with its preposition, for a dialog that has none
+    :param part_of_day: on the 12-hour clock with the part of the day
     """
     base = lang.split("-")[0].lower()
-    text = _written_clock(when, base, lang, at)
+    text = _written_clock(when, base, lang, at, part_of_day)
     for written, read, hours in WORDS_NOT_READ.get(base, ()):
         if when.hour in hours:
             text = text.replace(written, read)
     return text
 
 
-def _written_clock(when: dt.datetime, base: str, lang: str, at: bool) -> str:
+def _written_clock(when: dt.datetime, base: str, lang: str, at: bool,
+                   part_of_day: bool) -> str:
     """The clock time in the style that chronologia reads."""
     lang = CLOCK_TAG.get(base, lang)
     phrase_read = _is_phrase_read(when, base)
     full_clock = not phrase_read and base in FULL_CLOCK \
         and (FULL_CLOCK[base] is None or when.minute in FULL_CLOCK[base])
-    if use_24h_format() or full_clock:
+    if not part_of_day and (use_24h_format() or full_clock):
         clock = {"clock": "24h"}
         styles = ["digits"]
     else:
