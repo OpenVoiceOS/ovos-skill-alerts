@@ -199,21 +199,24 @@ def test_any_other_words_name_no_single_clock_time(lang, utterance, now):
 
 
 @pytest.mark.parametrize("lang, utterance, time", [
-    pytest.param(lang, utterance, time, marks=pytest.mark.xfail(strict=strict, reason=reason))
-    for strict, reason, rows in [
-        (True, "the time is read wrong: TigreGotico/chronologia#2417", [
+    ("nl-NL", "annuleer het alarm van tien voor twaalf 's avonds", "23:50"),
+    ("de-DE", "lösche den Wecker um halb zwölf morgens", "11:30"),
+    ("da-DK", "slet vækkeuret klokken halv tolv om morgenen", "11:30"),
+    ("sv-SE", "avbryt larmet klockan fem i tolv på morgonen", "11:55"),
+    ("ru-RU", "отмени будильник на без четверти двенадцать утра", "11:45"),
+])
+def test_minutes_around_twelve_with_a_part_of_the_day(lang, utterance, time):
+    assert _left(utterance, lang, 10, [time]) == ([], "confirm_cancel_alert")
+
+
+@pytest.mark.parametrize("lang, utterance, time", [
+    pytest.param(lang, utterance, time, marks=pytest.mark.xfail(strict=True, reason=reason))
+    for reason, rows in [
+        ("the time is read wrong: TigreGotico/chronologia#2417", [
             ("en-US", "cancel the quarter to twelve a.m. alarm", "11:45"),
         ]),
-        (True, "the time is read wrong: TigreGotico/chronologia#1839", [
+        ("the time is read wrong: TigreGotico/chronologia#1839", [
             ("sv-SE", "avbryt larmet klockan tjugo minuter över åtta på morgonen", "08:20"),
-        ]),
-        # a release of chronologia must not turn this suite red
-        (False, "normal rows when the floor is the alpha that holds TigreGotico/chronologia#2417", [
-            ("nl-NL", "annuleer het alarm van tien voor twaalf 's avonds", "23:50"),
-            ("de-DE", "lösche den Wecker um halb zwölf morgens", "11:30"),
-            ("da-DK", "slet vækkeuret klokken halv tolv om morgenen", "11:30"),
-            ("sv-SE", "avbryt larmet klockan fem i tolv på morgonen", "11:55"),
-            ("ru-RU", "отмени будильник на без четверти двенадцать утра", "11:45"),
         ]),
     ]
     for lang, utterance, time in rows
