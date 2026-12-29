@@ -37,7 +37,7 @@ from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang, get_default_tz
 import chronologia
-from chronologia import DAY_PARTS, extract_timespan, extract_timespans
+from chronologia import DAY_PARTS, DateSpan, TimeMention, extract_timespan, extract_timespans
 from chronologia.spoken import UnsupportedForm
 from chronologia.written import written_date
 from numtag import Kind, Reason, tag_numbers
@@ -138,21 +138,18 @@ def _read_clock_time(text: str, lang: str, wall: dt.datetime
         "klockan nio fyrtiofem" is read as nine o'clock (TigreGotico/chronologia#2388)
     """
     code = lang.split("-")[0].lower()
-    parts = [mention for mention in extract_timespans(text, code, wall)
-             if mention.span.start_datetime and mention.span.end_datetime
-             and (mention.span.start_datetime.time(), mention.span.end_datetime.time())
-             in _day_parts(code)]
-    if parts:
-        # "the 6:30 alarm this evening": the part of the day names the half of
-        # an open time
-        first, last = parts[0].char_span
+    part = _part_of_day(text, code, wall)
+    if part:
+        # "the 6:30 alarm this evening"
+        first, last = part.char_span
         clock = _read_clock_time(text[:first] + " " * (last - first) + text[last:], lang, wall)
-        if clock is None or len(clock[0]) == 1:
+        if clock is None:
             return None
-        band = parts[0].span
-        in_half = [time for time in clock[0]
-                   if (time.hour < 12) == (band.start_datetime.hour < 12)]
-        return in_half, clock[1]
+        times, rest = clock
+        # "12:30" alone is noon, and "12:30 tonight" is not
+        if len(times) == 1 and times[0].hour == 12:
+            times = [times[0] - dt.timedelta(hours=12), times[0]]
+        return (_in_part_of_day(times, part.span), rest) if len(times) > 1 else None
     # from the second anchor an open half gives the other half of the day, and
     # "in two hours" another minute
     readings = []
@@ -176,7 +173,53 @@ def _read_clock_time(text: str, lang: str, wall: dt.datetime
             or any(rest[number.char_span[0]] != " " and number.value.strip("0")
                    and Reason.ARTICLE not in number.reasons for number in tag_numbers(text, code)):
         return None
-    return [time, later] if is_open else [time], rest
+    if not is_open:
+        return [time], rest
+    # "the evening alarm at 6:30" is one mention, and open
+    words = text
+    for number in tag_numbers(text, code):
+        first, last = number.char_span
+        words = words[:first] + " " * (last - first) + words[last:]
+    part = _part_of_day(words, code, wall)
+    return _in_part_of_day([time, later], part.span) if part else [time, later], rest
+
+
+def _part_of_day(text: str, code: str, wall: dt.datetime) -> Optional[TimeMention]:
+    """The first mention in ``text`` that is only a part of the day."""
+    for mention in extract_timespans(text, code, wall):
+        start, end = mention.span.start_datetime, mention.span.end_datetime
+        # en noon is a part of the day too, one minute wide
+        if start and end and end - start > _INSTANT \
+                and (start.time(), end.time()) in _day_parts(code):
+            return mention
+    return None
+
+
+def _in_part_of_day(times: List[dt.datetime], part: DateSpan) -> List[dt.datetime]:
+    """The one of two times 12 hours apart that a part of the day names, or
+    both when it names none or both."""
+    fitting = [time for time in times if _fits_part_of_day(time, part)]
+    return fitting if len(fitting) == 1 else times
+
+
+def _fits_part_of_day(time: dt.datetime, part: DateSpan) -> bool:
+    """Whether people call ``time`` by a part of the day.
+
+    Wider than its band: an evening or a night holds 18:00 to midnight, and a
+    morning each hour from midnight. The three hours before a band fit too: a
+    night from midnight holds 23:30, and 11:30 is not surely "the afternoon".
+    """
+    start, day = part.start_datetime, dt.timedelta(days=1)
+    after = (dt.datetime.combine(start, time.time()) - start.replace(tzinfo=None)) % day
+    if after < part.end_datetime - part.start_datetime:
+        return True
+    if start.hour >= 18:
+        return time.hour >= 18
+    if day - after <= dt.timedelta(hours=3):
+        return True
+    if start.hour >= 12:
+        return time.hour >= start.hour
+    return start.hour > 0 and time.hour < 12
 
 
 def extract_datetime(text: str, lang: str,
@@ -1178,13 +1221,8 @@ def _at_spoken_time(text: str, alerts: List[Alert], lang: str) -> List[Alert]:
             or not _is_read_whole(text[:first] + " " + text[last:], lang, "answer_time_words"):
         return []
     if (start.time(), end.time()) in _day_parts(code):
-        first, last = start.hour, (end - _INSTANT).hour
-        inside = [alert for alert in alerts if (alert.expiration.hour - first) % 24
-                  <= (last - first) % 24]
-        # "the evening one" is 13:00 when the other alarm is at 1:00
-        if not inside and (first < 12) == (last < 12):
-            inside = [alert for alert in alerts if (alert.expiration.hour < 12) == (first < 12)]
-        return inside
+        return [alert for alert in alerts
+                if _fits_part_of_day(alert.expiration, mentions[0].span)]
     if start.time() == end.time() == dt.time():
         return [alert for alert in alerts if start <= _wall_clock(alert.expiration) < end]
     return []

@@ -299,3 +299,14 @@ def test_a_part_of_the_day_apart_from_its_clock(now):
 def test_a_part_of_the_day_does_not_move_an_hour_that_names_its_half():
     request = Message("", {"utterance": "cancel the good night alarm at 7 am", "lang": "en-US"})
     assert parse_utils.alerts_at_requested_clock(request, []) == (None, False)
+
+
+@pytest.mark.parametrize("now", [3, 10, 22])
+@pytest.mark.parametrize("utterance, only, other", [
+    ("cancel the evening alarm at 6:30", "18:30", "06:30"),
+    ("cancel the 6:30 alarm tonight", "18:30", "06:30"),
+    ("cancel the 2:00 alarm tonight", "02:00", "14:00"),
+])
+def test_the_only_alarm_is_in_the_other_half(utterance, only, other, now):
+    assert _left(utterance, "en-US", now, [other]) == ([other], "error_nothing_to_cancel")
+    assert _left(utterance, "en-US", now, [only]) == ([], "confirm_cancel_alert")

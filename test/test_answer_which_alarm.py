@@ -11,6 +11,7 @@ from ovos_bus_client.message import Message
 from ovos_bus_client.session import Session
 from ovos_config.locale import get_default_tz
 from ovos_utils.messagebus import FakeBus
+from ovos_utterance_normalizer import UtteranceNormalizerPlugin
 
 from ovos_skill_alerts import AlertSkill
 from ovos_skill_alerts.util import AlertType
@@ -29,6 +30,11 @@ def skill(tmp_path_factory):
                        alerts_path=str(tmp_path_factory.mktemp("alerts")))
     yield skill
     skill.shutdown()
+
+
+def _as_heard(answer, lang):
+    """The answer as ovos-core sends it to the skill: de "am" is "an dem"."""
+    return UtteranceNormalizerPlugin().transform([answer], {"lang": lang})[0][0]
 
 
 def _cancelled(skill, lang, answer, clock="6:30", request=None):
@@ -96,6 +102,7 @@ def _cancelled(skill, lang, answer, clock="6:30", request=None):
 }.items() for answer in answers])
 def test_an_answer_with_another_word_cancels_nothing(skill, lang, answer):
     assert _cancelled(skill, lang, answer) == NOTHING
+    assert _cancelled(skill, lang, _as_heard(answer, lang)) == NOTHING
 
 
 @pytest.mark.parametrize("lang, answer, names", [
@@ -135,6 +142,7 @@ def test_an_answer_with_another_word_cancels_nothing(skill, lang, answer):
 ])
 def test_an_answer_that_is_read_whole(skill, lang, answer, names):
     assert _cancelled(skill, lang, answer) == names
+    assert _cancelled(skill, lang, _as_heard(answer, lang)) == names
 
 
 @pytest.mark.parametrize("lang, answer, names", [
@@ -168,6 +176,61 @@ def test_an_answer_that_is_read_whole(skill, lang, answer, names):
 ])
 def test_two_o_clock_is_not_both(skill, lang, answer, names):
     assert _cancelled(skill, lang, answer, clock="2:00") == names
+    assert _cancelled(skill, lang, _as_heard(answer, lang), clock="2:00") == names
+
+
+@pytest.mark.parametrize("lang, answer", [
+    ("es-ES", "la de la noche"), ("es-CO", "la de la noche"), ("pt-PT", "o da noite"),
+    ("pt-BR", "o da noite"), ("ca-ES", "la de la nit"), ("gl-ES", "a da noite"),
+    ("eu-ES", "gauean"),
+])
+def test_a_night_that_ends_at_midnight(skill, lang, answer):
+    """14:00 is no night, and 2:00 is after the end of this one."""
+    assert _cancelled(skill, lang, answer, clock="6:30") == [EVENING]
+    assert _cancelled(skill, lang, answer, clock="2:00") == NOTHING
+    assert _cancelled(skill, lang, answer, clock="4:30") == NOTHING
+
+
+@pytest.mark.parametrize("lang, answer", [
+    ("de-DE", "den in der nacht"), ("ru-RU", "ночью"), ("fr-FR", "celle de la nuit"),
+    ("it-IT", "quella di notte"), ("sv-SE", "den på natten"), ("da-DK", "den i nat"),
+])
+def test_a_night_from_midnight(skill, lang, answer):
+    assert _cancelled(skill, lang, answer, clock="2:00") == [MORNING]
+    assert _cancelled(skill, lang, answer, clock="8:00") == NOTHING
+    assert _cancelled(skill, lang, answer, clock="11:30") == [EVENING]
+
+
+@pytest.mark.parametrize("clock, answer, names", [
+    ("2:00", "the night one", [MORNING]),
+    ("2:00", "the morning one", [MORNING]),
+    ("2:00", "the afternoon one", [EVENING]),
+    ("9:30", "the evening one", [EVENING]),
+    ("9:30", "the night one", [EVENING]),
+    ("9:30", "the morning one", [MORNING]),
+])
+def test_a_part_of_the_day_at_other_hours(skill, clock, answer, names):
+    assert _cancelled(skill, "en-US", answer, clock=clock) == names
+
+
+@pytest.mark.parametrize("clock, request_text, names", [
+    ("1:30", "cancel the 1:30 alarm tonight", [MORNING]),
+    ("2:00", "cancel the 2:00 alarm tonight", [MORNING]),
+    ("2:00", "cancel the 2 o'clock alarm tonight", [MORNING]),
+    ("2:00", "cancel the 2:00 alarm in the night", [MORNING]),
+    ("2:00", "cancel the 2:00 alarm this morning", [MORNING]),
+    ("2:00", "cancel the 2:00 alarm this afternoon", [EVENING]),
+    ("4:00", "cancel the 4:00 alarm in the night", [MORNING]),
+    ("5:30", "cancel the 5:30 alarm tonight", [MORNING]),
+    ("0:30", "cancel the 12:30 alarm tonight", [MORNING]),
+    ("0:00", "cancel the 12:00 alarm tonight", [MORNING]),
+    ("0:30", "cancel the 12:30 alarm this afternoon", [EVENING]),
+    ("9:00", "cancel the 9:00 alarm tonight", [EVENING]),
+    ("6:30", "cancel the evening alarm at 6:30", [EVENING]),
+    ("6:30", "cancel the morning alarm at 6:30", [MORNING]),
+])
+def test_the_half_that_a_part_of_the_day_names(skill, clock, request_text, names):
+    assert _cancelled(skill, "en-US", None, clock=clock, request=request_text) == names
 
 
 @pytest.mark.parametrize("lang, request_text, names", [
