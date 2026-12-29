@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.5a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.5a1) (2026-12-29)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.4a2...0.14.5a1)
+
+**Merged pull requests:**
+
+- fix: cancel only the alarm at the one clock time that a request names [\#555](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/555) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.4a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.4a2) (2026-12-25)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.4a1...0.14.4a2)
@@ -363,10 +371,6 @@
 ## [0.12.37a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.37a1) (2026-10-13)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.36a2...0.12.37a1)
-
-**Merged pull requests:**
-
-- fix: add the alert\_list\_choose\_between dialog in every locale [\#421](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/421) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.36a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.36a2) (2026-10-09)
 
