@@ -60,6 +60,8 @@ from rapidfuzz import fuzz
 
 #: A span this narrow names an instant: "at 9 am" is a minute wide.
 _INSTANT = dt.timedelta(minutes=1)
+# the hours after midnight that belong to the night of the day before
+_NIGHT = dt.timedelta(hours=6)
 
 
 def _wall_clock(anchor: Optional[dt.datetime]) -> dt.datetime:
@@ -1210,29 +1212,130 @@ def _is_read_whole(rest: str, lang: str, *resources: str) -> bool:
 
 
 def _at_spoken_time(text: str, alerts: List[Alert], lang: str) -> List[Alert]:
-    """The alerts at the time, the part of the day or the day of an answer that
+    """The alerts at the time, the part of the day and the day of an answer that
     names nothing else."""
     wall = _wall_clock(dt.datetime.now(get_default_tz()))
+    day, rests = _split_day(text, lang, wall)
+    if not day:
+        return _at_time_of_day(text, alerts, lang, wall)
+    for rest in rests:
+        picked = _on_day(text, day, rest, alerts, lang, wall)
+        if picked:
+            return picked
+    return []
+
+
+def _on_day(text: str, day: Tuple[dt.datetime, dt.datetime], rest: str, alerts: List[Alert],
+            lang: str, wall: dt.datetime) -> List[Alert]:
+    """The alerts of ``day`` at the time or in the part of the day of ``rest``,
+    the words of the answer ``text`` without the day."""
+    part = _part_of_day(rest, lang.split("-")[0].lower(), wall)
+    start, end = day
+    if part and (part.span.start_datetime.hour >= 18 or part.span.start_datetime.hour == 0):
+        # "friday night" ends on saturday
+        end += _NIGHT
+        if start > wall and part.span.start_datetime.hour >= 18:
+            start += _NIGHT
+    alerts = [alert for alert in alerts if start <= _wall_clock(alert.expiration) < end]
+    if _is_read_whole(rest, lang, "answer_time_words"):
+        return alerts
+    # de "früh" is a part of the day only behind "morgen"
+    return _at_time_of_day(rest, alerts, lang, wall, either_half=True) \
+        or _at_time_of_day(text, alerts, lang, wall)
+
+
+def _at_time_of_day(text: str, alerts: List[Alert], lang: str, wall: dt.datetime,
+                    either_half: bool = False) -> List[Alert]:
+    """The alerts at the clock time or in the part of the day of a text, on any day.
+
+    :param either_half: "half past six" is an alert at 6:30 and one at 18:30
+    """
     clock = _read_clock_time(text, lang, wall)
     if clock:
         times, rest = clock
-        return _at_clock(alerts, times) if len(times) == 1 \
+        return _at_clock(alerts, times) if (either_half or len(times) == 1) \
             and _is_read_whole(rest, lang, "answer_time_words") else []
     code = lang.split("-")[0].lower()
-    mentions = extract_timespans(text, code, wall)
-    if len(mentions) != 1:
+    part = _part_of_day(text, code, wall)
+    if not part or len(extract_timespans(text, code, wall)) > 1:
         return []
-    start, end = mentions[0].span.start_datetime, mentions[0].span.end_datetime
-    first, last = mentions[0].char_span
-    if start is None or end is None \
-            or not _is_read_whole(text[:first] + " " + text[last:], lang, "answer_time_words"):
+    first, last = part.char_span
+    if not _is_read_whole(text[:first] + " " + text[last:], lang, "answer_time_words"):
         return []
-    if (start.time(), end.time()) in _day_parts(code):
-        return [alert for alert in alerts
-                if _fits_part_of_day(alert.expiration, mentions[0].span)]
-    if start.time() == end.time() == dt.time():
-        return [alert for alert in alerts if start <= _wall_clock(alert.expiration) < end]
-    return []
+    return [alert for alert in alerts if _fits_part_of_day(alert.expiration, part.span)]
+
+
+def _split_day(text: str, lang: str, wall: dt.datetime
+               ) -> Tuple[Optional[Tuple[dt.datetime, dt.datetime]], List[str]]:
+    """The start and the end of the days that a text names, and the words around
+    them: "the one on" and "at 7". (None, []) when it names no day.
+
+    The words of the day can start at more than one word. The rest of the longest
+    comes first: "next friday" before "friday", "dem wochenende" before "wochenende".
+
+    A word that is a day and a part of it stays in the text: "tonight", nl
+    "vrijdagavond".
+    """
+    if not _names_day(text, lang, wall):
+        return None, []
+    code = lang.split("-")[0].lower()
+    mentions = _dated_mentions(text, code, wall)
+    dated = [mention.span for mention in mentions]
+    words = [word.span() for word in re.finditer(r"\w+", text) if any(
+        mention.char_span[0] <= word.start() < mention.char_span[1] for mention in mentions)]
+    day, day_end, rests = None, None, []
+    for size in range(len(words), 0, -1):
+        for (first, _), (_, last) in zip(words, words[size - 1:]):
+            found = _dated_mentions(text[first:last], code, wall)
+            if len(found) != 1 or found[0].char_span != (0, last - first) \
+                    or not _is_whole_days(found[0].span) \
+                    or day and (found[0].span, last) != (day, day_end):
+                continue
+            around = text[:first] + " " + text[last:]
+            if not _names_day(around, lang, wall):
+                day, day_end = found[0].span, last
+                rests.append(around)
+    if day:
+        start, end = day.start_datetime, day.end_datetime
+    else:
+        days = {span.start_datetime.date() for span in dated}
+        start = dt.datetime.combine(min(days, default=wall), dt.time())
+        # no alert is on two days
+        end = start + dt.timedelta(days=len(days) == 1)
+    # "friday night at 2" is on saturday
+    if any(end <= span.start_datetime < end + _NIGHT and span.end_datetime - span.start_datetime
+           <= _INSTANT for span in dated):
+        start, end = end, end + _NIGHT
+    return (start, end), rests or [text]
+
+
+def _names_day(text: str, lang: str, wall: dt.datetime) -> bool:
+    """Whether a text names a day, and not only a time or a part of any day.
+
+    "at 7" and "in the evening" read from today are today, and read from
+    tomorrow they are one day later. "Friday at 7" does not move by a day,
+    and "tomorrow at 7" is not today.
+    """
+    if voc_match(text, "today", lang):
+        return True
+    code, day = lang.split("-")[0].lower(), dt.timedelta(days=1)
+    today = wall.replace(hour=0, minute=1, second=0, microsecond=0)
+    now, later = ([mention.span for mention in _dated_mentions(text, code, anchor)]
+                  for anchor in (today, today + day))
+    return len(now) != len(later) or any(
+        _is_whole_days(span) or next_.start_datetime - span.start_datetime != day
+        or span.start_datetime - today >= day for span, next_ in zip(now, later))
+
+
+def _dated_mentions(text: str, code: str, wall: dt.datetime) -> List[TimeMention]:
+    """The mentions that the calendar of Python holds: not "44 BC"."""
+    return [mention for mention in extract_timespans(text, code, wall)
+            if mention.span.start_datetime and mention.span.end_datetime]
+
+
+def _is_whole_days(span: DateSpan) -> bool:
+    start, end = span.start_datetime, span.end_datetime
+    return start.time() == end.time() == dt.time() and end > start
 
 
 def _without(text: str, resource: str, lang: str) -> str:
