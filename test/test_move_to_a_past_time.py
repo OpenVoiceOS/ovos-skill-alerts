@@ -211,17 +211,7 @@ def test_a_move_into_the_hour_that_the_clock_skips(night, words):
     assert dialog == "alert_rescheduled"
     assert "Sunday, March eighth" in data["begin"]
     for minute in range(20, 60, 10):
-        night.rings_by(_utc(2026, 3, 8, 7, minute))
-    assert night.rings_by(_utc(2026, 3, 8, 8, 30)) == 1
-
-
-@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#575")
-@pytest.mark.parametrize("night", [(2026, 3, 7)], indirect=True)
-def test_the_skipped_hour_rings_after_the_gap(night):
-    """03:30 is 08:30 UTC."""
-    night.add(dt.datetime(2026, 3, 7, 23, 30, tzinfo=CHICAGO))
-    night.ask("move my gym alarm to tomorrow at 2:30 am")
-    assert night.rings_by(_utc(2026, 3, 8, 7, 30)) == 0
+        assert night.rings_by(_utc(2026, 3, 8, 7, minute)) == 0
     assert night.rings_by(_utc(2026, 3, 8, 8, 30)) == 1
 
 

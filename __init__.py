@@ -483,7 +483,8 @@ class AlertSkill(ConversationalSkill):
         self._display_alert(rescheduled)
         dialog_data = get_alert_dialog_data(rescheduled, self.lang)
         if rescheduled.has_repeat and next_ring and next_ring != rescheduled_time:
-            # the time asked for is over, so a repeating alert waits for its next day
+            # a repeating alert whose time is over waits for its next day, and a
+            # time that a clock change skips is one hour later
             dialog = "confirm_alert_recurring"
             dialog_data["begin"] = spoken_day_and_clock(
                 next_ring, self.lang, datetime.now(next_ring.tzinfo).date())
