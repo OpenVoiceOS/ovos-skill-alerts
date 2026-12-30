@@ -1,0 +1,189 @@
+"""An alert rings at the right instant when the clock of its zone changes.
+
+Each instant is computed by hand from the offset of the zone, in UTC.
+Chicago is UTC-6 in winter and UTC-5 in summer. It skips 02:00 to 03:00 on 8
+March 2026, at 08:00 UTC, and repeats 01:00 to 02:00 on 1 November, at 07:00 UTC.
+"""
+import datetime as dt
+from unittest.mock import Mock, patch
+
+import pytest
+import time_machine
+from dateutil.tz import gettz
+from ovos_bus_client.message import Message
+from test_move_to_a_past_time import Run
+
+from ovos_skill_alerts.util import EVERYDAY, AlertType
+from ovos_skill_alerts.util.alert import Alert
+from ovos_skill_alerts.util.alert_manager import sort_alerts_list
+
+CHICAGO, LISBON = gettz("America/Chicago"), gettz("Europe/Lisbon")
+PHOENIX, SANTIAGO = gettz("America/Phoenix"), gettz("America/Santiago")
+#: 22:00 in Chicago on the evening before the change
+MARCH_7, OCTOBER_31 = (2026, 3, 8, 4), (2026, 11, 1, 3)
+
+
+def _utc(*when):
+    return dt.datetime(*when, tzinfo=dt.timezone.utc)
+
+
+@pytest.fixture
+def start(tmp_path):
+    """``start(now)`` gives the skill at that UTC time. A second call is a restart."""
+    runs = []
+
+    def stop():
+        run, clock = runs.pop()
+        run.skill.shutdown()
+        run.service.shutdown()
+        clock.stop()
+
+    def _start(*now):
+        if runs:
+            stop()
+        clock = time_machine.travel(_utc(*now), tick=False)
+        runs.append((Run(tmp_path, clock.start()), clock))
+        return runs[-1][0]
+
+    yield _start
+    stop()
+
+
+def _rings_at(run, *instants):
+    """One ring at each instant, and none in the time before it."""
+    for count, instant in enumerate(instants):
+        now, step = dt.datetime.now(dt.timezone.utc), dt.timedelta(minutes=30)
+        while now + step < instant:
+            now += step
+            assert run.rings_by(now) == count, f"a ring at or before {now}"
+        assert run.rings_by(instant - dt.timedelta(seconds=1)) == count
+        assert run.rings_by(instant) == count + 1
+
+
+@pytest.mark.parametrize("zone, now, alarm, ring", [
+    (CHICAGO, MARCH_7, (2026, 3, 8, 1, 59), (2026, 3, 8, 7, 59)),
+    (CHICAGO, MARCH_7, (2026, 3, 8, 3, 0), (2026, 3, 8, 8, 0)),
+    # a time that comes twice is the first one
+    (CHICAGO, OCTOBER_31, (2026, 11, 1, 1, 30), (2026, 11, 1, 6, 30)),
+    (LISBON, (2026, 10, 24, 21), (2026, 10, 25, 1, 30), (2026, 10, 25, 0, 30)),
+    # no change, UTC-7
+    (PHOENIX, MARCH_7, (2026, 3, 8, 2, 30), (2026, 3, 8, 9, 30)),
+    (PHOENIX, OCTOBER_31, (2026, 11, 1, 1, 30), (2026, 11, 1, 8, 30)),
+])
+def test_an_alarm_rings_once(start, zone, now, alarm, ring):
+    run = start(*now)
+    run.add(dt.datetime(*alarm, tzinfo=zone))
+    _rings_at(run, _utc(*ring))
+    assert run.rings_by(_utc(*ring) + dt.timedelta(hours=1)) == 1
+
+
+def test_a_daily_alarm_rings_once_in_the_hour_that_comes_twice(start):
+    run = start(*OCTOBER_31)
+    run.add(dt.datetime(2026, 11, 1, 1, 30, tzinfo=CHICAGO), repeat_days=set(EVERYDAY))
+    _rings_at(run, _utc(2026, 11, 1, 6, 30), _utc(2026, 11, 2, 7, 30))
+
+
+CHANGES = [
+    (CHICAGO, (2026, 3, 8, 7, 50)),     # 01:50, ten minutes before the change
+    (CHICAGO, (2026, 11, 1, 6, 50)),    # the first 01:50
+    (CHICAGO, (2026, 11, 1, 7, 30)),    # the second 01:30
+    (LISBON, (2026, 3, 29, 0, 50)),
+    (LISBON, (2026, 10, 25, 0, 50)),
+    # midnight is skipped on 6 September and 23:00 comes twice on 4 April
+    (SANTIAGO, (2026, 9, 6, 3, 50)),
+    (SANTIAGO, (2026, 4, 5, 2, 50)),
+    (PHOENIX, (2026, 3, 8, 7, 50)),
+]
+
+
+def _timer(run, now, zone, wait):
+    run.add((now + wait).astimezone(zone), kind=AlertType.TIMER)
+
+
+def _snooze(run, now, zone, wait):
+    run.manager._active_alerts["gym"] = Alert.create(
+        expiration=now.astimezone(zone), alert_name="gym",
+        alert_type=AlertType.ALARM, context={"ident": "gym"})
+    run.manager.snooze_alert("gym", wait)
+    run.schedules(1)
+
+
+@pytest.mark.parametrize("minutes", [20, 90])
+@pytest.mark.parametrize("zone, now", CHANGES)
+@pytest.mark.parametrize("begin", [_timer, _snooze])
+def test_minutes_are_real_minutes(start, begin, zone, now, minutes):
+    run, wait = start(*now), dt.timedelta(minutes=minutes)
+    begin(run, _utc(*now), zone, wait)
+    _rings_at(run, _utc(*now) + wait)
+
+
+@pytest.mark.parametrize("begin", [_timer, _snooze])
+def test_a_restart_in_the_hour_that_comes_twice(start, begin):
+    """90 minutes from the first 01:50. The restart is at the second 01:20."""
+    run = start(2026, 11, 1, 6, 50)
+    begin(run, _utc(2026, 11, 1, 6, 50), CHICAGO, dt.timedelta(minutes=90))
+    _rings_at(start(2026, 11, 1, 7, 20), _utc(2026, 11, 1, 8, 20))
+
+
+@pytest.mark.parametrize("handler, utterance", [
+    ("handle_create_alarm", "set an alarm"),
+    ("handle_create_reminder", "remind me to call mum")])
+@pytest.mark.parametrize("now", [MARCH_7, OCTOBER_31])
+def test_eight_hours_in_the_answer_to_when(start, now, handler, utterance):
+    run = start(*now)
+    with patch.multiple(run.skill, speak_dialog=Mock(), _display_alert=Mock(),
+                        _update_homescreen=Mock(), ask_for_prenotification=Mock(),
+                        get_response=Mock(return_value=dt.timedelta(hours=8))), \
+            patch("ovos_skill_alerts.util.parse_utils.get_session_tz", return_value=CHICAGO), \
+            patch("ovos_skill_alerts.util.alert.get_default_tz", return_value=CHICAGO), \
+            patch("ovos_skill_alerts.util.alert.TZID", "America/Chicago"):
+        getattr(run.skill, handler)(Message(
+            "", {"utterance": utterance, "lang": "en-US"}, {"lang": "en-US"}))
+    run.schedules(1)
+    _rings_at(run, _utc(*now) + dt.timedelta(hours=8))
+
+
+def test_the_next_alert_is_the_one_that_rings_first(start):
+    start(2026, 11, 1, 6, 0)
+    first, second = (
+        Alert.create(expiration=_utc(2026, 11, 1, *clock).astimezone(CHICAGO))
+        for clock in ((6, 50), (7, 10)))    # 01:50, and then the second 01:10
+    assert sort_alerts_list([second, first]) == [first, second]
+
+
+def test_every_eight_hours_is_said_as_eight_hours(start):
+    run, speak = start(*OCTOBER_31), Mock()
+    alert = Alert.create(
+        expiration=dt.datetime(2026, 10, 31, 23, tzinfo=CHICAGO), alert_name="pills",
+        alert_type=AlertType.REMINDER, repeat_frequency=8 * 3600)
+    with patch.multiple(run.skill, speak_dialog=speak, _display_alert=Mock(),
+                        _update_homescreen=Mock(), ask_for_prenotification=Mock()):
+        run.skill.confirm_alert(alert, Message(
+            "", {"utterance": "", "lang": "en-US"}, {"lang": "en-US"}))
+    assert speak.call_args[0][1]["repeat"] == "eight hours"
+
+
+def test_a_stopwatch_counts_real_time(start):
+    run = start(2026, 11, 1, 6, 50)
+    watch = Alert.create(expiration=_utc(2026, 11, 1, 6, 50).astimezone(CHICAGO))
+    run.clock.move_to(_utc(2026, 11, 1, 7, 20))
+    assert watch.stopwatch == dt.timedelta(minutes=30)
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#579")
+def test_eight_hours_later_is_eight_hours(start):
+    """From 22:30 on 31 October, 03:30 UTC."""
+    run = start(*OCTOBER_31)
+    run.add(dt.datetime(2026, 10, 31, 22, 30, tzinfo=CHICAGO))
+    run.ask("move my gym alarm eight hours later")
+    run.schedules(1)
+    _rings_at(run, _utc(2026, 11, 1, 11, 30))
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#579")
+def test_a_notice_eight_hours_before_is_eight_hours_before(start):
+    """08:00 on 1 November is 14:00 UTC."""
+    start(*OCTOBER_31)
+    event = Alert.create(expiration=dt.datetime(2026, 11, 1, 8, tzinfo=CHICAGO),
+                         prenotification=-8 * 3600)
+    assert event.prenotification.timestamp() == _utc(2026, 11, 1, 6).timestamp()

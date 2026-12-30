@@ -64,6 +64,7 @@ from ovos_skill_alerts.util.media import (
     get_media_source_from_intent
 )
 from ovos_skill_alerts.util.parse_utils import (
+    add_elapsed,
     tokenize_utterance,
     build_alert_from_intent,
     parse_alert_name_from_message,
@@ -316,7 +317,7 @@ class AlertSkill(ConversationalSkill):
             if isinstance(time_, datetime):
                 alarm.expiration = time_
             elif isinstance(time_, timedelta):
-                alarm.expiration = alarm.created + time_
+                alarm.expiration = add_elapsed(alarm.created, time_)
             else:
                 self.speak_dialog("error_no_time", {"kind": "alarm"}, wait=True)
                 return
@@ -387,7 +388,7 @@ class AlertSkill(ConversationalSkill):
             if isinstance(time_, datetime):
                 alert.expiration = time_
             elif isinstance(time_, timedelta):
-                alert.expiration = alert.created + time_
+                alert.expiration = add_elapsed(alert.created, time_)
             # will be handled as todo entry
             else:
                 alert.alert_type = AlertType.TODO
@@ -1256,10 +1257,7 @@ class AlertSkill(ConversationalSkill):
 
         # Get spoken repeat interval
         if alert.repeat_frequency:
-            repeat_interval = spoken_duration(
-                alert.expiration + alert.repeat_frequency,
-                alert.expiration,
-                self.lang)
+            repeat_interval = spoken_duration(alert.repeat_frequency, lang=self.lang)
         elif len(alert.repeat_days) == 7:
             repeat_interval = translate("day", lang=self.lang)
         elif alert.repeat_days == WEEKDAYS:
@@ -1526,7 +1524,7 @@ class AlertSkill(ConversationalSkill):
         :param alerts: List of alerts to choose from
         :returns: the alerts that the answer names, none when it is not clear
         """
-        alerts = sorted(alerts, key=lambda alert: alert.expiration)
+        alerts = sorted(alerts, key=lambda alert: alert.expiration.timestamp())
         for number, alert in enumerate(alerts, 1):
             self.speak(f"{spoken_number(number, self.lang)}, {self._spoken_option(alert, alerts)}",
                        wait=True)

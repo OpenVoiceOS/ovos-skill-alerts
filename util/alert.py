@@ -162,7 +162,7 @@ class Alert:
         """
         Returns the time elapsed since the alert was created
         """
-        return self.now - self.created
+        return dt.datetime.now(dt.timezone.utc) - self.created
 
     @property
     def stopwatch_mode(self):
@@ -703,7 +703,9 @@ class Alert:
 
         expiration = dt.datetime.fromisoformat(self._data.get("next_expiration_time"))
         expiration = expiration.astimezone(self.timezone)
-        now = dt.datetime.now(expiration.tzinfo) if not skip else expiration
+        # in UTC: Python compares two times of one zone by their clocks, and in
+        # autumn the second 01:10 comes after the first 01:50
+        now = dt.datetime.now(dt.timezone.utc) if not skip else expiration
 
         # Alert hasn't expired since last update
         if now < expiration:
