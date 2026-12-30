@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 import time_machine
+from dateutil.tz import gettz
 from ovos_bus_client.message import Message
 from ovos_bus_client.util.scheduled_events import ScheduledEventService
 from ovos_config.locale import get_default_tz
@@ -179,3 +180,60 @@ def test_a_daily_alarm_whose_end_comes_before_the_next_ring_stays(run):
     run.add(_march(4, 23, 30), until=_march(5, 12), **DAILY)
     assert run.ask("move my gym alarm to tonight at 8")[0] == "alert_expiration_past"
     assert run.rings_by(_march(4, 23, 30, 1)) == 1
+
+
+CHICAGO = gettz("America/Chicago")
+
+
+@pytest.fixture
+def night(tmp_path, request):
+    """A run in Chicago at 22:00 on the day that the test names."""
+    with patch("ovos_skill_alerts.util.parse_utils.get_default_tz",
+               return_value=CHICAGO), \
+            time_machine.travel(dt.datetime(*request.param, 22, tzinfo=CHICAGO),
+                                tick=False) as clock:
+        run = Run(tmp_path, clock)
+        yield run
+        run.skill.shutdown()
+
+
+def _utc(*when):
+    return dt.datetime(*when, second=1, tzinfo=dt.timezone.utc)
+
+
+@pytest.mark.parametrize("night", [(2026, 3, 7)], indirect=True)
+@pytest.mark.parametrize("words", [
+    "move my gym alarm to tomorrow at 2:30 am", "move my gym alarm three hours later"])
+def test_a_move_into_the_hour_that_the_clock_skips(night, words):
+    """On 8 March the clock goes from 02:00 to 03:00, so 02:30 does not exist."""
+    night.add(dt.datetime(2026, 3, 7, 23, 30, tzinfo=CHICAGO))
+    dialog, data = night.ask(words)
+    assert dialog == "alert_rescheduled"
+    assert "Sunday, March eighth" in data["begin"]
+    for minute in range(20, 60, 10):
+        night.rings_by(_utc(2026, 3, 8, 7, minute))
+    assert night.rings_by(_utc(2026, 3, 8, 8, 30)) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#575")
+@pytest.mark.parametrize("night", [(2026, 3, 7)], indirect=True)
+def test_the_skipped_hour_rings_after_the_gap(night):
+    """03:30 is 08:30 UTC."""
+    night.add(dt.datetime(2026, 3, 7, 23, 30, tzinfo=CHICAGO))
+    night.ask("move my gym alarm to tomorrow at 2:30 am")
+    assert night.rings_by(_utc(2026, 3, 8, 7, 30)) == 0
+    assert night.rings_by(_utc(2026, 3, 8, 8, 30)) == 1
+
+
+@pytest.mark.parametrize("night", [(2026, 10, 31)], indirect=True)
+def test_a_move_into_the_hour_that_comes_twice(night):
+    """An alarm stored in the zone of Tokyo. On 1 November, 01:30 comes twice
+    in Chicago; the first one is at 06:30 UTC."""
+    night.add(dt.datetime(2026, 10, 31, 23, 30, tzinfo=CHICAGO)
+              .astimezone(gettz("Asia/Tokyo")))
+    dialog, data = night.ask("move my gym alarm to tomorrow at 1:30 am")
+    assert dialog == "alert_rescheduled"
+    assert "half past one" in data["begin"]
+    assert night.rings_by(_utc(2026, 11, 1, 6, 29)) == 0
+    assert night.rings_by(_utc(2026, 11, 1, 6, 30)) == 1
+    assert night.rings_by(_utc(2026, 11, 1, 7, 30)) == 1

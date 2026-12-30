@@ -481,7 +481,7 @@ class AlertSkill(ConversationalSkill):
         rescheduled = self.alert_manager.reschedule_alert(alert, rescheduled_time, once)
         self._display_alert(rescheduled)
         dialog_data = get_alert_dialog_data(rescheduled, self.lang)
-        if next_ring and next_ring != rescheduled_time:
+        if rescheduled.has_repeat and next_ring and next_ring != rescheduled_time:
             # the time asked for is over, so a repeating alert waits for its next day
             dialog = "confirm_alert_recurring"
             dialog_data["begin"] = spoken_day_and_clock(
