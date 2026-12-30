@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.8a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.8a1) (2026-12-30)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.7a1...0.14.8a1)
+
+**Merged pull requests:**
+
+- fix: the day in the answer to "which alarm?" picks the alarm of that day [\#570](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/570) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.7a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.7a1) (2026-12-29)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.6a1...0.14.7a1)
@@ -359,10 +367,6 @@
 ## [0.12.40a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.40a1) (2026-10-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.39a1...0.12.40a1)
-
-**Merged pull requests:**
-
-- fix\(scheduler\): read the missed-occurrence owner from skill\_id [\#428](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/428) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.12.39a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.39a1) (2026-10-15)
 
