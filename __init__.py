@@ -30,6 +30,7 @@ import os
 import re
 import time
 from contextvars import ContextVar
+from copy import deepcopy
 from datetime import datetime, timedelta
 from threading import RLock
 from typing import List, Optional
@@ -49,6 +50,7 @@ from ovos_skill_alerts.util.locale import (
     spoken_alert_type,
     spoken_clock,
     spoken_day,
+    spoken_day_and_clock,
     spoken_weekday,
     spoken_number,
     get_alert_dialog_data,
@@ -443,13 +445,12 @@ class AlertSkill(ConversationalSkill):
             return self.speak_dialog("error_no_scheduled_kind",
                                      {"kind": spoken_type}, wait=True)
 
-        if message.data.get("all_day"):
+        all_day = bool(message.data.get("all_day"))
+        if all_day:
             # the appropriate time is set by the object
-            alert.is_all_day = True
             rescheduled_time = alert.expiration.date()
             dialog = "alert_rescheduled_all_day"
         else:
-            alert.is_all_day = False
             rescheduled_time = parse_relative_time_from_message(
                 message, anchor_time=alert.expiration)
             dialog = "alert_rescheduled"
@@ -463,10 +464,29 @@ class AlertSkill(ConversationalSkill):
                                {"type": spoken_type}) == "yes":
             once = False
 
+        next_ring = None
+        if not all_day:
+            if isinstance(rescheduled_time, (timedelta, relativedelta)):
+                rescheduled_time = alert.expiration + rescheduled_time
+            # a copy tells when the moved alert rings, before the stored one changes
+            moved = deepcopy(alert)
+            if once:
+                moved.remove_repeat()
+            moved.expiration = rescheduled_time
+            next_ring = moved.expiration
+            if next_ring is None:
+                return self.speak_dialog("alert_expiration_past", wait=True)
+
+        alert.is_all_day = all_day
         rescheduled = self.alert_manager.reschedule_alert(alert, rescheduled_time, once)
         self._display_alert(rescheduled)
         dialog_data = get_alert_dialog_data(rescheduled, self.lang)
-        if dialog == "alert_rescheduled" and not dialog_data["name"]:
+        if rescheduled.has_repeat and next_ring and next_ring != rescheduled_time:
+            # the time asked for is over, so a repeating alert waits for its next day
+            dialog = "confirm_alert_recurring"
+            dialog_data["begin"] = spoken_day_and_clock(
+                next_ring, self.lang, datetime.now(next_ring.tzinfo).date())
+        elif dialog == "alert_rescheduled" and not dialog_data["name"]:
             # a default-named alert has its name blanked; say the kind alone
             dialog = "alert_rescheduled_unnamed"
         self.speak_dialog(dialog, dialog_data, wait=True)
