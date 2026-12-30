@@ -69,6 +69,7 @@ def _skip_late_in_the_day(hour):
     ("en-US", "move the dinner event to tonight at 11:30 pm"),
     ("en-US", "move the dinner event to today at 11:30 pm"),
     ("de-DE", "verschiebe den Termin auf heute um 23:30 Uhr"),
+    ("de-DE", "verschiebe den Termin auf diesen Abend um 23:30 Uhr"),
     ("pt-BR", "mude o evento para hoje às 23:30"),
 ])
 def test_a_time_that_names_today_is_read_from_now(lang, utterance):
