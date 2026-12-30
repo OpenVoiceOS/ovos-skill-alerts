@@ -1215,9 +1215,20 @@ def _at_spoken_time(text: str, alerts: List[Alert], lang: str) -> List[Alert]:
     """The alerts at the time, the part of the day and the day of an answer that
     names nothing else."""
     wall = _wall_clock(dt.datetime.now(get_default_tz()))
-    day, rest = _split_day(text, lang, wall)
+    day, rests = _split_day(text, lang, wall)
     if not day:
         return _at_time_of_day(text, alerts, lang, wall)
+    for rest in rests:
+        picked = _on_day(text, day, rest, alerts, lang, wall)
+        if picked:
+            return picked
+    return []
+
+
+def _on_day(text: str, day: Tuple[dt.datetime, dt.datetime], rest: str, alerts: List[Alert],
+            lang: str, wall: dt.datetime) -> List[Alert]:
+    """The alerts of ``day`` at the time or in the part of the day of ``rest``,
+    the words of the answer ``text`` without the day."""
     part = _part_of_day(rest, lang.split("-")[0].lower(), wall)
     start, end = day
     if part and (part.span.start_datetime.hour >= 18 or part.span.start_datetime.hour == 0):
@@ -1255,19 +1266,24 @@ def _at_time_of_day(text: str, alerts: List[Alert], lang: str, wall: dt.datetime
 
 
 def _split_day(text: str, lang: str, wall: dt.datetime
-               ) -> Tuple[Optional[Tuple[dt.datetime, dt.datetime]], str]:
-    """The start and the end of the days that a text names, and the words
-    around them: "the one on" and "at 7". (None, text) when it names no day.
+               ) -> Tuple[Optional[Tuple[dt.datetime, dt.datetime]], List[str]]:
+    """The start and the end of the days that a text names, and the words around
+    them: "the one on" and "at 7". (None, []) when it names no day.
+
+    The words of the day can start at more than one word. The rest of the longest
+    comes first: "next friday" before "friday", "dem wochenende" before "wochenende".
 
     A word that is a day and a part of it stays in the text: "tonight", nl
     "vrijdagavond".
     """
     if not _names_day(text, lang, wall):
-        return None, text
+        return None, []
     code = lang.split("-")[0].lower()
-    dated = [mention.span for mention in _dated_mentions(text, code, wall)]
-    words = [word.span() for word in re.finditer(r"\S+", text)]
-    day, day_end, rest = None, None, text
+    mentions = _dated_mentions(text, code, wall)
+    dated = [mention.span for mention in mentions]
+    words = [word.span() for word in re.finditer(r"\w+", text) if any(
+        mention.char_span[0] <= word.start() < mention.char_span[1] for mention in mentions)]
+    day, day_end, rests = None, None, []
     for size in range(len(words), 0, -1):
         for (first, _), (_, last) in zip(words, words[size - 1:]):
             found = _dated_mentions(text[first:last], code, wall)
@@ -1277,8 +1293,8 @@ def _split_day(text: str, lang: str, wall: dt.datetime
                 continue
             around = text[:first] + " " + text[last:]
             if not _names_day(around, lang, wall):
-                # with no word in front: "wochenende", not "dem wochenende"
-                day, day_end, rest = found[0].span, last, around
+                day, day_end = found[0].span, last
+                rests.append(around)
     if day:
         start, end = day.start_datetime, day.end_datetime
     else:
@@ -1290,7 +1306,7 @@ def _split_day(text: str, lang: str, wall: dt.datetime
     if any(end <= span.start_datetime < end + _NIGHT and span.end_datetime - span.start_datetime
            <= _INSTANT for span in dated):
         start, end = end, end + _NIGHT
-    return (start, end), rest
+    return (start, end), rests or [text]
 
 
 def _names_day(text: str, lang: str, wall: dt.datetime) -> bool:

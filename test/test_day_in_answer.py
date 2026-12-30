@@ -12,6 +12,7 @@ from ovos_config.locale import get_default_tz
 
 from ovos_skill_alerts.util import AlertType
 from ovos_skill_alerts.util.alert import Alert
+from ovos_skill_alerts.util.parse_utils import alerts_in_answer
 
 from test_answer_which_alarm import SKILL_ID, _as_heard, skill  # noqa: F401
 from test_spoken_time_is_read_back import CANCEL
@@ -175,6 +176,69 @@ def test_a_weekend_holds_its_sunday(skill, lang, answer):
 def test_the_weekday_of_today(skill, answer):
     _picks(skill, "en-US", answer, [(SUN, 18), (MON, 6)], [(SUN, 18)], (SUN, 10))
     _picks(skill, "en-US", answer, [(MON, 6), (MON, 18)], [], (SUN, 10))
+
+
+@pytest.mark.parametrize("lang, answer", [
+    ("en-US", "the one next friday"), ("en-US", "this friday"),
+    ("en-US", "next friday at half past six"),
+    ("de-DE", "den am nächsten freitag"), ("de-DE", "den diesen freitag"),
+    ("de-DE", "den nächsten freitag um halb sieben"),
+    ("es-ES", "la de este viernes"), ("es-ES", "la del próximo viernes"),
+    ("es-ES", "la del próximo viernes a las seis y media"),
+    ("pt-PT", "o da próxima sexta"), ("pt-PT", "o da próxima sexta-feira"),
+    ("pt-PT", "o desta sexta"), ("fr-FR", "celle de ce vendredi"),
+    ("fr-FR", "celle d'après-demain"), ("fr-FR", "celle d'après-demain à six heures et demie"),
+    ("it-IT", "quella di questo venerdì"), ("ca-ES", "la d'aquest divendres"),
+    ("nl-NL", "die van volgende vrijdag"), ("sv-SE", "den nästa fredag"),
+    ("da-DK", "den næste fredag"), ("pl-PL", "w przyszły piątek"),
+    ("ru-RU", "в следующую пятницу"), ("ru-RU", "в эту пятницу"),
+])
+def test_a_day_of_two_words(skill, lang, answer):
+    _picks(skill, lang, answer, [(THU, 6), (FRI, 18)], [(FRI, 18)])
+    _picks(skill, lang, answer, [(WED, 18), (FRI, 6)], [(FRI, 6)])
+    _picks(skill, lang, answer, [(THU, 6), (SAT, 18)], [])
+
+
+@pytest.mark.parametrize("lang, answer, alarms, picked", [
+    ("en-US", "the one this thursday", [(THU, 6), (FRI, 18)], [(THU, 6)]),
+    ("en-US", "a week from today", [(THU, 6), (WED_11, 18)], [(WED_11, 18)]),
+    ("en-US", "friday next week", [(FRI, 18), (13, 6)], [(13, 6)]),
+    ("en-US", "the friday after next", [(FRI, 18), (13, 6)], [(13, 6)]),
+    ("fr-FR", "celle d'aujourd'hui", [(WED, 18), (FRI, 6)], [(WED, 18)]),
+    ("ca-ES", "la d'avui", [(WED, 18), (FRI, 6)], [(WED, 18)]),
+])
+def test_another_day(skill, lang, answer, alarms, picked):
+    _picks(skill, lang, answer, alarms, picked)
+
+
+@pytest.mark.parametrize("lang, answer", [
+    ("ca-ES", "aquest vespre"), ("ca-ES", "la d'aquest vespre"), ("it-IT", "questa sera"),
+    ("de-DE", "den am heutigen abend"), ("de-DE", "diesen abend"), ("nl-NL", "deze avond"),
+    ("nb-NO", "denne kvelden"), ("da-DK", "denne aften"), ("sv-SE", "denna kväll"),
+    ("sv-FI", "denna kväll"), ("cs-CZ", "dnešní večer"), ("cs-CZ", "tento večer"),
+    ("ru-RU", "сегодняшним вечером"), ("ru-RU", "этим вечером"), ("eu-ES", "gau honetan"),
+    ("kab", "tameddit-a"), ("kab", "iḍ-a"), ("en-US", "this night"),
+])
+def test_this_evening_is_no_other_evening(lang, answer):
+    with time_machine.travel(dt.datetime(2026, 3, WED, 10, tzinfo=get_default_tz())):
+        tonight, thursday, morning = (
+            Alert.create(expiration=dt.datetime(2026, 3, day, hour, 30, tzinfo=get_default_tz()),
+                         alert_name="", alert_type=AlertType.ALARM)
+            for day, hour in ((WED, 21), (THU, 21), (THU, 8)))
+        assert alerts_in_answer(answer, [thursday, morning], lang) == []
+        assert alerts_in_answer(answer, [tonight, morning], lang) == [tonight]
+
+
+@pytest.mark.parametrize("lang, answer", [
+    ("en-US", "not friday"), ("en-US", "every friday"), ("en-US", "every friday at half past six"),
+    ("en-US", "thursday and friday"), ("en-US", "last friday"), ("en-US", "before friday"),
+    ("en-US", "the one after friday"), ("de-DE", "nicht den am freitag"),
+    ("de-DE", "den am letzten freitag"), ("es-ES", "la del viernes pasado"),
+    ("fr-FR", "celle de vendredi dernier"), ("pt-PT", "o da sexta passada"),
+    ("it-IT", "non quella di venerdì"), ("nl-NL", "elke vrijdag"),
+])
+def test_a_shorter_day_is_no_second_try(skill, lang, answer):
+    _picks(skill, lang, answer, [(THU, 6), (FRI, 18)], [])
 
 
 @pytest.mark.parametrize("answer", ["the second one on friday", "friday or saturday",
