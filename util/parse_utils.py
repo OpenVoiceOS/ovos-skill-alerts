@@ -1177,6 +1177,21 @@ def _name_pattern(alert: Alert) -> re.Pattern:
     return re.compile(r"(?<!\w)" + re.escape(alert.alert_name.lower()) + r"(?!\w)")
 
 
+def _without_names(text: str, alerts: List[Alert]) -> str:
+    """``text`` with ``_`` for each character of the names of ``alerts``."""
+    for alert in alerts:
+        text = _name_pattern(alert).sub(lambda name: "_" * len(name[0]), text)
+    return text
+
+
+def has_exception(message: Message, alerts: List[Alert]) -> bool:
+    """Whether a request leaves alerts out: "all alarms except the one at 7". A
+    word for "except" in the name of an alert is none."""
+    lang = get_message_lang(message)
+    text = message.data.get("utterance", "").lower()
+    return voc_match(_without_names(text, _named_in(text, alerts, lang)), "except", lang)
+
+
 def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[List[Alert]]:
     """
     Keep the alerts that a request surely means, when it names a clock time in
@@ -1193,8 +1208,7 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     code = lang.split("-")[0].lower()
     text = message.data.get("utterance", "").lower()
     named = _named_in(text, alerts, lang)
-    for alert in named:
-        text = _name_pattern(alert).sub(lambda name: "_" * len(name[0]), text)
+    text = _without_names(text, named)
     alerts = named or alerts
     wall = _wall_clock(dt.datetime.now(get_default_tz()))
     now, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))

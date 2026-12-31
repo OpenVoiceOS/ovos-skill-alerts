@@ -292,6 +292,75 @@ def test_a_day_with_a_full_stop_names_only_a_single_alarm(run, lang, utterance):
 
 
 @pytest.mark.parametrize("lang, utterance", [
+    ("ca-ES", "cancel·la totes les alarmes excepte la de les 7"),
+    ("ca-ES", "cancel·la totes les alarmes menys la de les 7"),
+    ("cs-CZ", "zruš všechny budíky kromě toho na 7"),
+    ("da-DK", "slet alle alarmer undtagen den klokken 7"),
+    ("de-DE", "lösche alle Wecker außer dem um 7 Uhr"),
+    ("de-DE", "lösche alle Wecker außer dem am 7."),
+    ("en-US", "cancel all alarms except the 7th"),
+    ("en-US", "cancel all alarms except the one at 7 o'clock"),
+    ("en-US", "cancel all alarms but the 7th"),
+    ("en-US", "cancel all alarms but 7 am"),
+    ("en-US", "cancel all my alarms but not the one at 7 am"),
+    ("en-US", "cancel all alarms except gym"),
+    ("en-US", "cancel all alarms on saturday except the one at 9 am"),
+    ("es-CO", "cancela todas las alarmas excepto la de las 7"),
+    ("es-ES", "cancela todas las alarmas menos la del 7"),
+    ("es-ES", "cancela todas las alarmas excepto la del 7"),
+    ("es-ES", "cancela todas las alarmas salvo la de las 7"),
+    ("eu-ES", "ezabatu alarma guztiak 7etakoa izan ezik"),
+    ("fa-IR", "همه زنگ‌ها به جز زنگ ساعت ۷ را لغو کن"),
+    ("fi-FI", "peruuta kaikki herätykset paitsi kello 7"),
+    ("fr-FR", "annule toutes les alarmes sauf celle de 7 heures"),
+    ("fr-FR", "annule toutes les alarmes sauf celle du 7"),
+    ("gl-ES", "cancela todas as alarmas agás a das 7"),
+    ("hu-HU", "töröld az összes ébresztőt kivéve a 7 órakor szólót"),
+    ("it-IT", "annulla tutte le sveglie tranne quella delle 7"),
+    ("it-IT", "annulla tutte le sveglie eccetto quella del 7"),
+    ("kab", "sefsex akk ineblagen anagar win n 7"),
+    ("nb-NO", "avbryt alle alarmer unntatt den klokken 7"),
+    ("nl-NL", "annuleer alle wekkers behalve die van 7 uur"),
+    ("nl-NL", "annuleer alle wekkers behalve die van de 7e"),
+    ("pl-PL", "anuluj wszystkie alarmy oprócz tego na 7"),
+    ("pt-BR", "cancela todos os alarmes exceto o das 7"),
+    ("pt-PT", "cancela todos os alarmes exceto o do dia 7"),
+    ("pt-PT", "cancela todos os alarmes menos o das 7"),
+    ("ru-RU", "отмени все будильники кроме будильника на 7"),
+    ("sv-FI", "avbryt alla larm utom det klockan 7"),
+    ("sv-SE", "avbryt alla larm förutom det klockan 7"),
+])
+@pytest.mark.parametrize("times", [
+    [(5, 7)], [(7, 9)], [(5, 7), (7, 9)], [(4, 16), (5, 7)], [(4, 16), (5, 7), (7, 9)]])
+def test_an_exception_cancels_nothing(run, lang, utterance, times):
+    assert _stay(run, lang, utterance, *times) == times
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "cancel the alarm for 7 but keep my reminder"),
+    ("es-ES", "cancela la alarma de las 7 pero deja el recordatorio"),
+    ("fr-FR", "annule l'alarme de 7 heures mais garde le rappel"),
+    ("nl-NL", "annuleer de wekker om 7 uur maar bewaar de herinnering"),
+])
+def test_a_plain_but_is_no_exception(run, lang, utterance):
+    assert _stay(run, lang, utterance, (5, 7), (4, 16)) == [(4, 16)]
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("ca-ES", "cancel·la l'alarma de les vuit menys quart"),
+    ("es-ES", "cancela la alarma de las ocho menos cuarto"),
+    ("pt-PT", "cancela o alarme das oito menos um quarto"),
+])
+def test_a_quarter_to_is_no_exception(run, lang, utterance):
+    assert _cancel(run, lang, utterance, "07:45") == CANCELLED
+
+
+def test_an_exception_in_a_name(run):
+    assert _cancel(run, "en-US", "cancel the all but gym alarm at 7 am", "07:00",
+                   name="all but gym") == CANCELLED
+
+
+@pytest.mark.parametrize("lang, utterance", [
     ("en-US", "cancel the alarm at 7 pm this evening"),
     ("de-DE", "lösche den Wecker heute Abend um 19 Uhr"),
     ("fr-FR", "annule l'alarme de ce soir à 19 heures"),
