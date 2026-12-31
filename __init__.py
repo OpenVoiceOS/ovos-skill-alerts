@@ -843,7 +843,9 @@ class AlertSkill(ConversationalSkill):
         by_clock = alerts and alert_type in (AlertType.ALARM, AlertType.ALL) and not (begin and end)
         at_clock, half_is_open = alerts_at_requested_clock(message, alerts) \
             if by_clock else (None, False)
-        if by_clock and at_clock is None:
+        # the length of a timer can look like a time: fr "un quart d'heure"
+        if by_clock and at_clock is None \
+                and all(alert.alert_type == AlertType.ALARM for alert in alerts):
             at_clock = alerts_at_unread_clock(message, alerts)
         if at_clock is not None:
             alerts = at_clock
