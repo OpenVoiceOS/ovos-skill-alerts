@@ -36,9 +36,17 @@ class Run:
                                 alerts_path=str(home / "alerts"))
         self.manager = self.skill.alert_manager
 
-    def say(self, intent, utterance, lang):
+    def say(self, intent, utterance, lang, answer=None):
         """The dialogs with which the handler of the intent asks for an answer."""
-        ask = Mock(return_value=None)
+        message = Message("", {"lang": lang}, {"lang": lang})
+
+        def reply(dialog, *args, validator, **kwargs):
+            if answer and dialog.endswith("_ask_time"):
+                with patch("ovos_skill_alerts.util.parse_utils.dig_for_message",
+                           return_value=message):
+                    return validator(answer)
+
+        ask = Mock(side_effect=reply)
         with patch.multiple(self.skill, speak_dialog=Mock(), _display_alert=Mock(),
                             get_response=ask,
                             ask_yesno=Mock(return_value="yes")):
@@ -115,6 +123,13 @@ def test_a_range_that_does_not_run_keeps_its_start(run, lang, utterance, start):
     ("en-US", "add a meeting today from 9 in the morning to 3 in the afternoon"),
     ("de-DE", "plane heute ein Treffen von 9 bis 3 Uhr nachmittags"),
     ("es-ES", "añade una cita hoy de 9 a 3 de la tarde"),
+    ("en-US", "add a meeting on tuesday from 9 in the morning to 3 in the afternoon"),
+    ("en-US", "add a meeting this afternoon from 1 to 5"),
+    ("it-IT", "aggiungi un appuntamento questo pomeriggio dalle 13 alle 17"),
+    ("ru-RU", "добавь встречу этим днём с 13 до 17"),
+    ("de-DE", "plane diesen Nachmittag ein Treffen von 13 bis 17 Uhr"),
+    ("fr-FR", "ajoute un rendez-vous cet après-midi de 13h à 17h"),
+    ("pt-PT", "adiciona um compromisso esta tarde das 13h às 17h"),
 ])
 def test_a_range_that_the_user_puts_on_today_does_not_move_to_tomorrow(run, lang, utterance):
     assert run.say("create_event", utterance, lang) == ["reminder_ask_time"]
@@ -154,12 +169,56 @@ def test_an_alert_of_today_moves_to_the_next_range(run, lang, utterance):
     assert run.starts() == [_june(28, 9)]
 
 
-def test_a_moved_alert_keeps_its_own_day(run):
+@pytest.mark.parametrize("lang, utterance, hour", [
+    ("en-US", "move my gym appointment to from 9 in the morning to 3 in the afternoon", 9),
+    ("en-US", "move my gym appointment to from 10 in the evening to 6 in the morning", 22),
+    ("en-US", "move my gym appointment to from 11 pm to 1 am", 23),
+    ("en-US", "move my gym appointment to from 9 am to 3 pm utc", 9),
+    ("de-DE", "verschiebe meinen gym Termin auf von 22 bis 6 Uhr", 22),
+])
+def test_a_moved_alert_keeps_its_own_day(run, lang, utterance, hour):
     run.manager.add_alert(Alert.create(expiration=_june(30, 18), alert_name="gym",
                                        alert_type=AlertType.EVENT))
-    run.say("reschedule_alert",
-            "move my gym appointment to from 9 in the morning to 3 in the afternoon", "en-US")
-    assert run.starts() == [_june(30, 9)]
+    run.say("reschedule_alert", utterance, lang)
+    assert run.starts() == [_june(30, hour)]
+
+
+@pytest.mark.parametrize("intent, lang, utterance, start", [
+    ("create_alarm", "en-US", "set an alarm at 5 pm utc", _june(27, 17)),
+    ("create_alarm", "en-US", "set an alarm for 3 pm est", _june(27, 15)),
+    ("create_reminder", "en-US", "set a reminder tomorrow at 9 am pst to call", _june(28, 9)),
+    ("create_alarm", "de-DE", "stelle einen Wecker um 17 Uhr MEZ", _june(27, 17)),
+    ("create_alarm", "pt-PT", "põe um alarme às 17h UTC", _june(27, 17)),
+    ("create_alarm", "fr-FR", "mets une alarme à 17h UTC", _june(27, 17)),
+    ("create_alarm", "es-ES", "pon una alarma a las 17:00 UTC", _june(27, 17)),
+    ("create_event", "en-US", "add a meeting from 3 pm to 5 pm utc", _june(27, 15)),
+    ("create_event", "en-US", "add a meeting from 9 am to 3 pm est", _june(28, 9)),
+    ("create_event", "de-DE", "plane ein Treffen von 9 bis 15 Uhr MEZ", _june(28, 9)),
+])
+def test_a_time_with_a_zone(run, intent, lang, utterance, start):
+    run.say(intent, utterance, lang)
+    assert run.starts() == [start]
+
+
+def test_a_move_to_a_time_with_a_zone(run):
+    run.manager.add_alert(Alert.create(expiration=_june(27, 18), alert_name="gym",
+                                       alert_type=AlertType.EVENT))
+    run.say("reschedule_alert", "move my gym appointment to 5 pm utc", "en-US")
+    assert run.starts() == [_june(27, 17)]
+
+
+@pytest.mark.parametrize("utterance, answer, start", [
+    ("set a reminder every tuesday to call mom", "from 8 to 10 in the evening",
+     dt.datetime(2017, 7, 4, 20, tzinfo=TZ)),
+    ("set a reminder every friday to call mom", "from 8 to 10 in the evening", _june(30, 20)),
+    ("set a reminder every day to call mom", "from 8 to 10 in the evening", _june(28, 20)),
+    ("set a reminder to call mom", "from 8 to 10 in the evening", _june(28, 20)),
+    ("set a reminder to call mom", "at 9 pm est", _june(27, 21)),
+])
+def test_a_reminder_that_gets_its_time_by_an_answer(run, utterance, answer, start):
+    with time_machine.travel(_june(27, 20, 30), tick=False):
+        assert run.say("create_reminder", utterance, "en-US", answer) == ["reminder_ask_time"]
+        assert run.starts() == [start]
 
 
 @pytest.mark.parametrize("answer, lang", [
@@ -170,6 +229,16 @@ def test_an_answer_to_what_time_is_the_next_range(run, answer, lang):
     with patch("ovos_skill_alerts.util.parse_utils.dig_for_message",
                return_value=Message("", {"lang": lang}, {"lang": lang})):
         assert validate_dt_or_delta(answer) == _june(28, 9)
+
+
+@pytest.mark.parametrize("utterance", [
+    "add a meeting from noon to 5 pm",
+    "add a meeting from 12 noon to 3 in the afternoon",
+    "add a meeting from noon to midnight",
+])
+def test_a_range_from_noon(run, utterance):
+    run.say("create_event", utterance, "en-US")
+    assert run.starts() == [_june(28, 12)]
 
 
 def test_a_part_of_the_day_that_runs_stays_today(run):
