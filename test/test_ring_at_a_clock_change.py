@@ -29,8 +29,10 @@ def _utc(*when):
 
 
 @pytest.fixture
-def start(tmp_path):
+def start(tmp_path, monkeypatch):
     """``start(now)`` gives the skill at that UTC time. A second call is a restart."""
+    # a handler on the bus stores the settings, and every skill with this id reads them
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     runs = []
 
     def stop():
