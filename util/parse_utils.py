@@ -541,7 +541,7 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
         data["context"]["stopwatch_mode"] = True
     elif alert_time is None:
         if repeat_interval:
-            alert_time = _add_elapsed(anchor_time, repeat_interval)
+            alert_time = add_elapsed(anchor_time, repeat_interval)
         elif until:
             alert_time = until
 
@@ -789,7 +789,7 @@ def parse_end_condition_from_message(message: Message,
     return None
 
 
-def _add_elapsed(anchor_time: dt.datetime, duration: dt.timedelta) -> dt.datetime:
+def add_elapsed(anchor_time: dt.datetime, duration: dt.timedelta) -> dt.datetime:
     """Add elapsed time to an aware datetime, across any DST change in its zone."""
     return (anchor_time.astimezone(dt.timezone.utc) + duration).astimezone(anchor_time.tzinfo)
 
@@ -825,7 +825,7 @@ def parse_alert_time_from_message(message: Message,
         extracted = extract_duration(token, lang, anchor_time)
         if extracted and extracted[0]:
             duration, remainder = extracted
-            alert_time = _add_elapsed(anchor_time, duration)
+            alert_time = add_elapsed(anchor_time, duration)
             tokens[tokens.index(token)] = remainder
             break
         extracted = _read_timespan(token, lang, anchor_time)

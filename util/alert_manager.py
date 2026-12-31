@@ -27,6 +27,7 @@
 # SOFTWARE,  EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 import datetime as dt
+import math
 import os
 from uuid import uuid4
 from copy import deepcopy
@@ -44,7 +45,7 @@ from ovos_utils.log import LOG
 from ovos_skill_alerts.util import AlertState, AlertType, DAVType, LOCAL_USER, Weekdays
 from ovos_skill_alerts.util.alert import Alert, alert_time_in_range, is_alert_type, properties_changed
 from ovos_skill_alerts.util.dav_utils import get_dav_items, DAVCredentials
-from ovos_skill_alerts.util.parse_utils import get_default_alert_name, has_default_name
+from ovos_skill_alerts.util.parse_utils import add_elapsed, get_default_alert_name, has_default_name
 
 SYNC_LOCK = NamedLock("alert_dav_sync")
 
@@ -73,10 +74,7 @@ def sort_alerts_list(alerts: List[Alert]) -> List[Alert]:
     :returns: sorted list of alerts
     """
     alerts.sort(
-        key=lambda alert: (
-            alert.expiration is None,
-            alert.expiration or None,
-        )
+        key=lambda alert: alert.expiration.timestamp() if alert.expiration else math.inf
     )
     return alerts
 
@@ -480,7 +478,7 @@ class AlertManager:
         if not ident.startswith("snoozed"):
             alert.add_context({"ident": f'snoozed_{ident}'})
 
-        alert.expiration = dt.datetime.now(alert.timezone) + snooze_duration
+        alert.expiration = add_elapsed(dt.datetime.now(alert.timezone), snooze_duration)
 
         if alert.alert_type == AlertType.TIMER:
             self.add_timer_to_gui(alert)

@@ -64,6 +64,7 @@ from ovos_skill_alerts.util.media import (
     get_media_source_from_intent
 )
 from ovos_skill_alerts.util.parse_utils import (
+    add_elapsed,
     tokenize_utterance,
     build_alert_from_intent,
     parse_alert_name_from_message,
@@ -322,7 +323,7 @@ class AlertSkill(ConversationalSkill):
             if isinstance(time_, datetime):
                 alarm.expiration = time_
             elif isinstance(time_, timedelta):
-                alarm.expiration = alarm.created + time_
+                alarm.expiration = add_elapsed(alarm.created, time_)
             else:
                 self.speak_dialog("error_no_time", {"kind": "alarm"}, wait=True)
                 return
@@ -393,7 +394,7 @@ class AlertSkill(ConversationalSkill):
             if isinstance(time_, datetime):
                 alert.expiration = time_
             elif isinstance(time_, timedelta):
-                alert.expiration = alert.created + time_
+                alert.expiration = add_elapsed(alert.created, time_)
             # will be handled as todo entry
             else:
                 alert.alert_type = AlertType.TODO
@@ -1262,10 +1263,7 @@ class AlertSkill(ConversationalSkill):
 
         # Get spoken repeat interval
         if alert.repeat_frequency:
-            repeat_interval = spoken_duration(
-                alert.expiration + alert.repeat_frequency,
-                alert.expiration,
-                self.lang)
+            repeat_interval = spoken_duration(alert.repeat_frequency, lang=self.lang)
         elif len(alert.repeat_days) == 7:
             repeat_interval = translate("day", lang=self.lang)
         elif alert.repeat_days == WEEKDAYS:
@@ -1532,7 +1530,7 @@ class AlertSkill(ConversationalSkill):
         :param alerts: List of alerts to choose from
         :returns: the alerts that the answer names, none when it is not clear
         """
-        alerts = sorted(alerts, key=lambda alert: alert.expiration)
+        alerts = sorted(alerts, key=lambda alert: alert.expiration.timestamp())
         for number, alert in enumerate(alerts, 1):
             self.speak(f"{spoken_number(number, self.lang)}, {self._spoken_option(alert, alerts)}",
                        wait=True)
@@ -1651,12 +1649,9 @@ class AlertSkill(ConversationalSkill):
 
         expiration = when("expiration")
         if alert_type == AlertType.TIMER and data.get("duration") is not None:
-            expiration = datetime.now(tz) + timedelta(seconds=float(data["duration"]))
+            expiration = add_elapsed(datetime.now(tz), timedelta(seconds=float(data["duration"])))
         if expiration is None:
             raise ValueError("expiration (or duration, for a timer) is needed")
-        repeats = data.get("repeat_days") or data.get("repeat_frequency") or data.get("until")
-        if expiration <= datetime.now(tz) and not repeats:
-            raise ValueError("expiration is in the past")
         repeat_days = {Weekdays(int(d)) for d in data.get("repeat_days") or []} or None
         pre = data.get("prenotification")
         alert = Alert.create(
