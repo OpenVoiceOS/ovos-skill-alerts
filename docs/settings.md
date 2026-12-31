@@ -43,7 +43,11 @@ It does not read these keys from `mycroft.conf` ([#66](https://github.com/OpenVo
 The package does not hold `constant_beep.mp3` or `beep4.mp3`.
 With the default values, the skill plays `res/snd/default-alarm.wav` and `res/snd/default-timer.wav`.
 
-With `escalate_volume` on, do not set `play_volume` to 10: the alarm sound then fails.
+With `escalate_volume` on, an alarm rings at 10 percent or more, also when `play_volume` is lower.
+When `timeout_min` is too short for the steps, the alarm rings at `play_volume` from the start.
+With `escalate_volume` off, a `play_volume` of 0 is silent.
+When `play_volume` is negative or not a number, the skill uses 90.
+When `timeout_min` is 0, negative or not a number, the skill uses 1.
 
 The settings form in `settingsmeta.yml` shows 2 for `timeout_min` ([#498](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/498)).
 The form also shows `quiet_hours`, which no code reads.
