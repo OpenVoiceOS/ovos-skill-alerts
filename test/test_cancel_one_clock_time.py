@@ -215,14 +215,18 @@ def test_minutes_around_twelve_with_a_part_of_the_day(lang, utterance, time):
         ("the time is read wrong: TigreGotico/chronologia#2417", [
             ("en-US", "cancel the quarter to twelve a.m. alarm", "11:45"),
         ]),
-        ("the time is read wrong: TigreGotico/chronologia#1839", [
-            ("sv-SE", "avbryt larmet klockan tjugo minuter över åtta på morgonen", "08:20"),
-        ]),
     ]
     for lang, utterance, time in rows
 ])
 def test_a_time_that_is_read_wrong(lang, utterance, time):
     assert _left(utterance, lang, 10, [time]) == ([], "confirm_cancel_alert")
+
+
+@pytest.mark.xfail(strict=True, reason="the time is not read: TigreGotico/chronologia#1839")
+def test_a_time_that_is_not_read():
+    # two alarms: the only alarm is cancelled also for a time that is not read
+    utterance = "avbryt larmet klockan tjugo minuter över åtta på morgonen"
+    assert _left(utterance, "sv-SE", 10, ["08:20", "08:00"]) == (["08:00"], "confirm_cancel_alert")
 
 
 @pytest.mark.parametrize("lang, utterance", [

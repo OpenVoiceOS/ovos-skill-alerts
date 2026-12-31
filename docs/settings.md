@@ -42,6 +42,7 @@ It does not read these keys from `mycroft.conf` ([#66](https://github.com/OpenVo
 
 The package does not hold `constant_beep.mp3` or `beep4.mp3`.
 With the default values, the skill plays `res/snd/default-alarm.wav` and `res/snd/default-timer.wav`.
+The same files play when the file of a setting is not found.
 
 With `escalate_volume` on, an alarm rings at 10 percent or more, also when `play_volume` is lower.
 When `timeout_min` is too short for the steps, the alarm rings at `play_volume` from the start.
