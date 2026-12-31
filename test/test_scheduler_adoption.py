@@ -21,6 +21,7 @@ import datetime as dt
 import json
 import os
 import time
+from threading import RLock
 from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
@@ -466,7 +467,8 @@ class RingingAssistant(Assistant):
     """An assistant that rings its alarms until somebody dismisses them."""
 
     BOUND = ("_play_notify_expired", "_speak_notify_expired", "_dismiss_alert",
-             "_cancel_alert", "_snooze_alert", "_get_alerts_list")
+             "_cancel_alert", "_snooze_alert", "_get_alerts_list", "_ring",
+             "_raise_volume", "_restore_volume")
     MOCKED = ("speak_dialog", "deactivate", "_activate", "_display_expiration",
               "_create_homescreen_notification", "_delete_homescreen_notification",
               "_release_gui_alarm", "_update_homescreen")
@@ -482,7 +484,8 @@ class RingingAssistant(Assistant):
         skill.play_volume, skill.alert_timeout_seconds = 0.9, 1
         skill.speak_alarm = skill.speak_timer = False
         skill.snooze_duration = dt.timedelta(minutes=10)
-        skill.original_volume = 0.3
+        skill.original_volume, skill._loud_alerts = None, set()
+        skill._volume_lock = RLock()
         for name in self.MOCKED:
             setattr(skill, name, Mock())
         for name in filter(lambda name: hasattr(AlertSkill, name), self.BOUND):
