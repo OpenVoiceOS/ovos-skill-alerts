@@ -1210,7 +1210,7 @@ def has_exception(message: Message, alerts: List[Alert]) -> bool:
     """Whether a request leaves alerts out: "all alarms except the one at 7". A
     word for "except" in the name of an alert is none."""
     lang = get_message_lang(message)
-    text = message.data.get("utterance", "").lower()
+    text = message.data.get("utterance", "").lower().replace("’", "'")
     return voc_match(_without_names(text, _named_in(text, alerts, lang)), "except", lang)
 
 
@@ -1221,7 +1221,7 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     or at 9", sv "klockan nio fyrtiofem".
 
     Some words have two senses: "7" is an hour or a day, and nl "voor 7 uur" is
-    "for 7" or "before 7". With several alerts, each sense must mean the same one.
+    "for 7" or "before 7". With several alerts, such words mean none of them.
 
     :returns: the alerts, or None when the request names no clock time. A length
         ("in two hours"), a day, a part of the day and a name are none. A name
@@ -1256,7 +1256,10 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
                 _stands_as_hour(text, rest, number.char_span, lang, wall) for number in unread):
             # the time stands in the name: "the reminder for my 5 pm meeting"
             return _named_by_a_number(utterance, named, lang) and named or None
-        return _at_bare_number(alerts, unread[0], text) if len(unread) == 1 and not joined else []
+        # an hour, a day or "before 7": with several alerts the number picks none
+        is_meant = len(alerts) == len(unread) == 1 and not joined \
+            and _is_at_number(alerts[0], unread[0], text)
+        return alerts if is_meant else []
     if len(clocks) > 1 or not length and (unread or joined):
         return []
     span, starts = clocks[0]
@@ -1288,23 +1291,19 @@ def _stands_as_hour(text: str, rest: str, extent: Tuple[int, int], lang: str,
                for mention in _dated_mentions("7" + text[last:], lang.split("-")[0].lower(), wall))
 
 
-def _at_bare_number(alerts: List[Alert], number: NumberMention, text: str) -> List[Alert]:
-    """The one alert that a number alone means, or none. "The 5th" is a day of the
-    month. "5" is a full hour in either half of the day, or a day."""
-    if not number.value.isdigit():
-        return []
+def _is_at_number(alert: Alert, number: NumberMention, text: str) -> bool:
+    """Whether a number alone can mean ``alert``. "The 5th" is a day of the month.
+    "5" is a full hour in either half of the day, or a day: de "am 5."."""
+    if not alert.expiration or not number.value.isdigit():
+        return False
     value = int(number.value)
     first, last = number.char_span
-    on_day = [alert for alert in alerts if alert.expiration and alert.expiration.day == value]
-    if number.kind is Kind.ORDINAL and text[first].isdigit():
-        return on_day if len(on_day) == 1 else []
+    is_day = number.kind is Kind.ORDINAL and text[first].isdigit()
+    if (is_day or text[last:last + 1] == ".") and alert.expiration.day == value:
+        return True
     hours = {value % 24} if value > 12 else {value % 24, (value + 12) % 24}
-    at_hour = [alert for alert in alerts if value <= 24 and alert.expiration
-               and alert.expiration.minute == 0 and alert.expiration.hour in hours]
-    if len(alerts) > 1:
-        return at_hour if at_hour == on_day and len(at_hour) == 1 else []
-    # de "am 5." is a day, and it "delle 5." is the end of a sentence
-    return at_hour or (on_day if text[last:last + 1] == "." else [])
+    return not is_day and value <= 24 \
+        and alert.expiration.minute == 0 and alert.expiration.hour in hours
 
 
 def _at_clock(alerts: List[Alert], times: List[dt.datetime]) -> List[Alert]:
