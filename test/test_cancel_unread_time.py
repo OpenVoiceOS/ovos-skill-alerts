@@ -1,0 +1,211 @@
+"""A request with a clock time that the skill does not read never cancels the only alarm.
+
+The real skill, its storage and its scheduler run together. The clock stands at
+Wednesday 4 March 2026, 10:00. An alarm today at 16:00 lies outside each time
+that a request names here.
+"""
+import datetime as dt
+from unittest.mock import Mock, patch
+
+import pytest
+import time_machine
+from ovos_bus_client.message import Message
+from ovos_config.locale import get_default_tz
+from test_move_to_a_past_time import Run
+
+from ovos_skill_alerts.util import AlertType
+from ovos_skill_alerts.util.alert import Alert
+
+NOW = dt.datetime(2026, 3, 4, 10, tzinfo=get_default_tz())
+KEPT, CANCELLED = (True, "error_nothing_to_cancel"), (False, "confirm_cancel_alert")
+
+
+@pytest.fixture(scope="module")
+def run(tmp_path_factory):
+    with time_machine.travel(NOW, tick=False) as clock:
+        run = Run(tmp_path_factory.mktemp("skill"), clock)
+        yield run
+        run.skill.shutdown()
+
+
+def _cancel(run, lang, utterance, at, kind=AlertType.ALARM, name="gym"):
+    """Whether the only alert, at the next ``at``, stays, and what the skill says."""
+    hour, minute = map(int, at.split(":"))
+    when = NOW.replace(hour=hour, minute=minute)
+    ident = run.manager.add_alert(Alert.create(
+        expiration=when if when > NOW else when + dt.timedelta(days=1),
+        alert_name=name, alert_type=kind))
+    speak = Mock()
+    with patch.object(run.skill, "speak_dialog", speak):
+        run.skill.handle_cancel_alert(Message(
+            "cancel_alert.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
+    speak.assert_called_once()
+    stays = ident in run.manager.pending_alerts
+    if stays:
+        run.manager.rm_alert(ident)
+    return stays, speak.call_args[0][0]
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    # a bound
+    ("en-US", "cancel the alarms before 9 am"),
+    ("en-US", "cancel everything after 7 pm"),
+    ("en-US", "cancel the alarms until 9 am"),
+    ("en-US", "cancel the alarms before 7"),
+    ("de-DE", "lösche die Wecker vor 9 Uhr morgens"),
+    ("de-DE", "lösche die Wecker nach 19 Uhr"),
+    ("de-DE", "lösche die Wecker bis 9 Uhr"),
+    ("fr-FR", "annule les alarmes avant neuf heures"),
+    ("fr-FR", "annule les alarmes après dix-neuf heures"),
+    ("es-ES", "cancela las alarmas antes de las 9 de la mañana"),
+    ("es-ES", "cancela las alarmas después de las 19:00"),
+    ("it-IT", "annulla le sveglie prima delle 9"),
+    ("it-IT", "annulla le sveglie dopo le 19:00"),
+    ("pt-PT", "cancela os alarmes antes das 9 da manhã"),
+    ("pt-PT", "cancela os alarmes depois das 19:00"),
+    ("nl-NL", "annuleer de wekkers voor negen uur 's ochtends"),
+    ("nl-NL", "annuleer de wekkers na zeven uur 's avonds"),
+    ("da-DK", "slet alarmerne før klokken 9"),
+    ("da-DK", "slet alarmerne efter klokken 19"),
+    ("sv-SE", "avbryt larmen före klockan 9"),
+    ("sv-SE", "avbryt alarm efter klockan 19:00"),
+    # read in part, or not at all
+    ("en-US", "cancel the alarm at 945 am"),
+    ("en-US", "cancel the alarm for 7"),
+    ("de-DE", "lösche den Wecker um drei viertel zehn"),
+    ("fr-FR", "annule l'alarme de midi quarante"),
+    ("nl-NL", "annuleer het alarm van negen uur vijfenveertig"),
+    ("da-DK", "slet alarmen klokken ni femogfyrre"),
+    ("sv-SE", "avbryt larmet klockan nio fyrtiofem"),
+    ("sv-SE", "avbryt larmet klockan tjugo minuter över åtta på morgonen"),
+    ("cs-CZ", "zruš budík na čtyři nula pět v noci"),
+    ("pl-PL", "anuluj alarm na dziesiąta dwadzieścia pięć wieczorem"),
+    # a range with no word for "between"
+    ("cs-CZ", "zruš budíky od půl sedmé do osmi večer"),
+])
+def test_a_time_that_is_not_read_cancels_nothing(run, lang, utterance):
+    assert _cancel(run, lang, utterance, "16:00") == KEPT
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "cancel the alarm at 7 am and the one at 9 am"),
+    ("de-DE", "lösche den Wecker um 7 Uhr und den um 9 Uhr"),
+    ("fr-FR", "annule l'alarme de 7 heures et celle de 9 heures"),
+    ("es-ES", "cancela la alarma de las 7 y la de las 9"),
+    ("it-IT", "annulla la sveglia delle 7 e quella delle 9"),
+    ("pt-PT", "cancela o alarme das 7 e o das 9"),
+    ("nl-NL", "annuleer de wekker van 7 uur en die van 9 uur"),
+    ("da-DK", "slet alarmen klokken 7 og den klokken 9"),
+    ("sv-SE", "avbryt larmet klockan 7 och det klockan 9"),
+])
+def test_two_times_cancel_no_alarm_at_a_third_one(run, lang, utterance):
+    assert _cancel(run, lang, utterance, "16:00")[0]
+
+
+@pytest.mark.parametrize("lang, utterance, bound", [
+    ("en-US", "cancel the alarms before 9 am", "09:00"),
+    ("en-US", "cancel everything after 7 pm", "19:00"),
+    ("en-US", "cancel all alarms except the one at 7 am", "07:00"),
+    ("de-DE", "lösche die Wecker vor 9 Uhr morgens", "09:00"),
+    ("fr-FR", "annule les alarmes avant neuf heures", "19:00"),
+    ("es-ES", "cancela las alarmas después de las 19:00", "19:00"),
+])
+def test_a_bound_cancels_none_of_several_alarms(run, lang, utterance, bound):
+    other = run.manager.add_alert(Alert.create(
+        expiration=NOW + dt.timedelta(hours=6), alert_name="swim", alert_type=AlertType.ALARM))
+    assert _cancel(run, lang, utterance, bound) == KEPT
+    assert other in run.manager.pending_alerts
+    run.manager.rm_alert(other)
+
+
+@pytest.mark.parametrize("utterance, name", [
+    ("cancel the before school alarm at 7 am", "before school"),
+    ("cancel the alarm for route 66", "route 66"),
+    ("cancel the 7 am or 9 am alarm", "7 am or 9 am"),
+])
+def test_the_name_of_the_alarm_is_no_other_time(run, utterance, name):
+    assert _cancel(run, "en-US", utterance, "07:00", name=name) == CANCELLED
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "cancel the alarm at 7 am"),
+    ("de-DE", "lösche den Wecker um 7 Uhr morgens"),
+    ("fr-FR", "annule l'alarme de sept heures du matin"),
+    ("es-ES", "cancela la alarma de las siete de la mañana"),
+    ("it-IT", "annulla la sveglia delle sette di mattina"),
+    ("pt-PT", "cancela o alarme das sete da manhã"),
+    ("nl-NL", "annuleer de wekker van zeven uur 's ochtends"),
+    ("da-DK", "slet alarmen klokken syv om morgenen"),
+    ("sv-SE", "avbryt larmet klockan sju på morgonen"),
+    # a part of the day that the clock does not need
+    ("en-US", "cancel the good night alarm at 7 am"),
+])
+def test_only_the_alarm_at_the_named_time_is_cancelled(run, lang, utterance):
+    assert _cancel(run, lang, utterance, "07:00") == CANCELLED
+    assert _cancel(run, lang, utterance, "16:00") == KEPT
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "cancel the alarm at 7 pm this evening"),
+    ("de-DE", "lösche den Wecker heute Abend um 19 Uhr"),
+    ("fr-FR", "annule l'alarme de ce soir à 19 heures"),
+])
+def test_an_evening_with_its_clock(run, lang, utterance):
+    assert _cancel(run, lang, utterance, "19:00") == CANCELLED
+    assert _cancel(run, lang, utterance, "16:00") == KEPT
+
+
+@pytest.mark.parametrize("lang, plain, now, two_hours, minutes, evening, two_alarms", [
+    ("en-US", "cancel the alarm", "cancel the alarm now", "cancel the alarm in two hours",
+     "cancel the alarm in 45 minutes", "cancel the evening alarm", "cancel my two alarms"),
+    ("de-DE", "lösche den Wecker", "lösche den Wecker jetzt", "lösche den Wecker in zwei Stunden",
+     "lösche den Wecker in 45 Minuten", "lösche den Wecker am Abend", "lösche meine zwei Wecker"),
+    ("fr-FR", "annule l'alarme", "annule l'alarme maintenant", "annule l'alarme dans deux heures",
+     "annule l'alarme dans 45 minutes", "annule l'alarme de ce soir", "annule mes deux alarmes"),
+    ("es-ES", "cancela la alarma", "cancela la alarma ahora", "cancela la alarma en dos horas",
+     "cancela la alarma dentro de 45 minutos", "cancela la alarma de esta noche",
+     "cancela mis dos alarmas"),
+    ("it-IT", "annulla la sveglia", "annulla la sveglia adesso", "annulla la sveglia tra due ore",
+     "annulla la sveglia tra 45 minuti", "annulla la sveglia di stasera",
+     "annulla le mie due sveglie"),
+    ("pt-PT", "cancela o alarme", "cancela o alarme agora", "cancela o alarme daqui a duas horas",
+     "cancela o alarme daqui a 45 minutos", "cancela o alarme desta noite",
+     "cancela os meus dois alarmes"),
+    ("nl-NL", "annuleer de wekker", "annuleer de wekker nu", "annuleer de wekker over twee uur",
+     "annuleer de wekker over 45 minuten", "annuleer de wekker van vanavond",
+     "annuleer mijn twee wekkers"),
+    ("da-DK", "slet alarmen", "slet alarmen nu", "slet alarmen om en time",
+     "slet alarmen om 45 minutter", "slet alarmen i aften", "slet mine to alarmer"),
+    ("sv-SE", "avbryt larmet", "avbryt larmet nu", "avbryt larmet om två timmar",
+     "avbryt larmet om 45 minuter", "avbryt larmet i kväll", "avbryt mina två larm"),
+])
+def test_words_with_no_clock_time_cancel_the_only_alarm(
+        run, lang, plain, now, two_hours, minutes, evening, two_alarms):
+    for utterance in (plain, now, two_hours, minutes, evening, two_alarms):
+        assert _cancel(run, lang, utterance, "16:00") == CANCELLED, utterance
+
+
+@pytest.mark.parametrize("kind", [AlertType.TIMER, AlertType.REMINDER, AlertType.EVENT])
+def test_everything_after_a_time_leaves_an_alert_of_another_kind(run, kind):
+    assert _cancel(run, "en-US", "cancel everything after 7 pm", "16:00", kind) == KEPT
+    assert _cancel(run, "en-US", "cancel everything", "16:00", kind) == CANCELLED
+
+
+@pytest.mark.parametrize("utterance, kind", [
+    ("cancel the reminder at 7 pm", AlertType.REMINDER),
+    ("cancel the event before 9 am", AlertType.EVENT),
+    ("cancel the timer at 7 pm", AlertType.TIMER),
+])
+@pytest.mark.xfail(strict=True, reason="only an alarm is compared with the time of a request (#598)")
+def test_a_time_leaves_the_only_alert_of_another_kind(run, utterance, kind):
+    assert _cancel(run, "en-US", utterance, "16:00", kind)[0]
+
+
+@pytest.mark.xfail(strict=True, reason="two times are read as a period (#599)")
+def test_two_times_leave_an_alarm_between_them(run):
+    assert _cancel(run, "en-US", "cancel the alarm at 7 am and the one at 9 am", "08:20")[0]
+
+
+@pytest.mark.xfail(strict=True, reason="da 'timer' in a length asks for a timer (#600)")
+def test_danish_hours_are_no_timer(run):
+    assert _cancel(run, "da-DK", "slet alarmen om to timer", "16:00") == CANCELLED

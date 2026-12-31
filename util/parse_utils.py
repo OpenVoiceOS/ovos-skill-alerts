@@ -40,7 +40,7 @@ import chronologia
 from chronologia import DAY_PARTS, DateSpan, TimeMention, extract_timespan, extract_timespans
 from chronologia.spoken import UnsupportedForm
 from chronologia.written import written_date
-from numtag import Kind, Reason, tag_numbers
+from numtag import Kind, NumberMention, Reason, tag_numbers
 from ovos_skill_alerts.util import AlertPriority, Weekdays, AlertType, DAVType, LOCAL_USER
 from ovos_skill_alerts.util.alert import Alert
 from ovos_skill_alerts.util.config import use_24h_format, find_resource_file, get_date_format, get_session_tz
@@ -156,10 +156,8 @@ def _read_clock_time(text: str, lang: str, wall: dt.datetime
                 and not any(char.isalpha() for char in _without(said, "answer_time_words", lang)):
             times = [times[0] - dt.timedelta(hours=12), times[0]]
         return (_in_part_of_day(times, part.span), rest) if len(times) > 1 else None
-    # from the second anchor an open half gives the other half of the day, and
-    # "in two hours" another minute
     readings = []
-    for anchor in (wall, wall + dt.timedelta(hours=12, minutes=1)):
+    for anchor in _anchors(wall):
         clocks, rest = [], text
         for mention in extract_timespans(text, code, anchor):
             start, end = mention.span.start_datetime, mention.span.end_datetime
@@ -176,8 +174,7 @@ def _read_clock_time(text: str, lang: str, wall: dt.datetime
     is_open = (time.minute, abs(time.hour - later.hour)) == (later.minute, 12)
     if not (is_open or time.time() == later.time()) \
             or any(voc_match(rest, joiner, lang) for joiner in ("and", "until", "before_after")) \
-            or any(rest[number.char_span[0]] != " " and number.value.strip("0")
-                   and Reason.ARTICLE not in number.reasons for number in tag_numbers(text, code)):
+            or _unread_numbers(text, rest, code):
         return None
     if not is_open:
         return [time], rest
@@ -188,6 +185,20 @@ def _read_clock_time(text: str, lang: str, wall: dt.datetime
         words = words[:first] + " " * (last - first) + words[last:]
     part = _part_of_day(words, code, wall)
     return _in_part_of_day([time, later], part.span) if part else [time, later], rest
+
+
+def _anchors(wall: dt.datetime) -> Tuple[dt.datetime, dt.datetime]:
+    """Two times to read a text from. An hour with an open half of the day gives
+    the other half from the second one, and "in two hours" another minute."""
+    return wall, wall + dt.timedelta(hours=12, minutes=1)
+
+
+def _unread_numbers(text: str, rest: str, code: str) -> List[NumberMention]:
+    """The numbers of ``text`` that no time holds. ``rest`` has a space for each
+    character of a time."""
+    return [number for number in tag_numbers(text, code)
+            if rest[number.char_span[0]] != " " and number.value.strip("0")
+            and Reason.ARTICLE not in number.reasons]
 
 
 def _part_of_day(text: str, code: str, wall: dt.datetime) -> Optional[TimeMention]:
@@ -1153,11 +1164,77 @@ def alerts_at_requested_clock(message: Message, alerts: List[Alert]
     if clock is None:
         return None, False
     times, rest = clock
-    named = [
-        alert for alert in alerts
-        if has_chosen_name(alert, lang)
-        and re.search(r"(?<!\w)" + re.escape(alert.alert_name.lower()) + r"(?!\w)", rest)]
-    return _at_clock(named or alerts, times), len(times) > 1
+    return _at_clock(_named_in(rest, alerts, lang) or alerts, times), len(times) > 1
+
+
+def _named_in(text: str, alerts: List[Alert], lang: str) -> List[Alert]:
+    """The alerts with a chosen name that stands in ``text``."""
+    return [alert for alert in alerts
+            if has_chosen_name(alert, lang) and _name_pattern(alert).search(text)]
+
+
+def _name_pattern(alert: Alert) -> re.Pattern:
+    return re.compile(r"(?<!\w)" + re.escape(alert.alert_name.lower()) + r"(?!\w)")
+
+
+def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[List[Alert]]:
+    """
+    Keep the alerts that a request surely means, when it names a clock time in
+    which ``alerts_at_requested_clock`` reads no single one: "after 7 pm", "at 7
+    or at 9", sv "klockan nio fyrtiofem".
+
+    :returns: the alerts, or None when the request names no clock time. A length
+        ("in two hours"), a day, a part of the day and a name are none.
+    """
+    lang = get_message_lang(message)
+    code = lang.split("-")[0].lower()
+    text = message.data.get("utterance", "").lower()
+    named = _named_in(text, alerts, lang)
+    for alert in named:
+        text = _name_pattern(alert).sub(lambda name: " " * len(name[0]), text)
+    wall = _wall_clock(dt.datetime.now(get_default_tz()))
+    now, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))
+    half = dt.timedelta(hours=12)
+    clocks = [mention.span for mention in now
+              if not _is_whole_days(mention.span)
+              and (mention.span.start_datetime.time(), mention.span.end_datetime.time())
+              not in _day_parts(code)
+              and any(not (other.span.start_datetime - mention.span.start_datetime) % half
+                      for other in later)]
+    rest = text
+    for first, last in (mention.char_span for mention in now):
+        rest = rest[:first] + " " * (last - first) + rest[last:]
+    unread = _unread_numbers(text, rest, code)
+    if not clocks:
+        return [] if any(_stands_as_hour(text, rest, number.char_span, lang, wall)
+                         for number in unread) else None
+    if len(clocks) > 1 or unread \
+            or any(voc_match(rest, joiner, lang) for joiner in ("and", "until", "before_after")):
+        return []
+    start, end = clocks[0].start_datetime, clocks[0].end_datetime
+    if end - start > _INSTANT:
+        return [alert for alert in named or alerts
+                if alert.expiration and start <= _wall_clock(alert.expiration) < end]
+    return _at_clock(named or alerts, [start])
+
+
+def _stands_as_hour(text: str, rest: str, extent: Tuple[int, int], lang: str,
+                    wall: dt.datetime) -> bool:
+    """Whether a number that chronologia does not read stands as an hour.
+
+    It stands at the end of ``rest`` behind a word of a time ("before 7"), or in
+    front of a word that makes an hour of a number ("945 am"). ``rest`` has a
+    space for each character of a time.
+    """
+    first, last = extent
+    if not any(char.isalnum() for char in _without(rest[last:], "courtesy", lang)) \
+            and any(re.search(r"(?<!\w)" + re.escape(word) + r"\s*$", rest[:first])
+                    for resource in ("answer_time_words", "before_after", "until")
+                    for word in get_words_list(f"{resource}.voc", lang)):
+        return True
+    return any(mention.char_span[0] == 0
+               and mention.span.end_datetime - mention.span.start_datetime <= _INSTANT
+               for mention in _dated_mentions("7" + text[last:], lang.split("-")[0].lower(), wall))
 
 
 def _at_clock(alerts: List[Alert], times: List[dt.datetime]) -> List[Alert]:
