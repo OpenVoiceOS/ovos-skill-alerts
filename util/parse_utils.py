@@ -1195,17 +1195,20 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     wall = _wall_clock(dt.datetime.now(get_default_tz()))
     now, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))
     half = dt.timedelta(hours=12)
-    clocks = [mention.span for mention in now
-              if not _is_whole_days(mention.span)
-              and (mention.span.start_datetime.time(), mention.span.end_datetime.time())
-              not in _day_parts(code)
-              and any(not (other.span.start_datetime - mention.span.start_datetime) % half
-                      for other in later)]
+    clocks = []
+    for span in (mention.span for mention in now):
+        starts = [other.span.start_datetime for other in later
+                  if not (other.span.start_datetime - span.start_datetime) % half]
+        if starts and not _is_whole_days(span) and \
+                (span.start_datetime.time(), span.end_datetime.time()) not in _day_parts(code):
+            clocks.append((span, starts))
     rest = text
     for first, last in (mention.char_span for mention in now):
         rest = rest[:first] + " " * (last - first) + rest[last:]
     unread = _unread_numbers(text, rest, code)
-    joined = any(voc_match(rest, joiner, lang) for joiner in ("and", "until", "before_after"))
+    # nl "voor 7 uur" is "for 7" and "before 7": only an alarm at 7 is meant
+    joined = any(voc_match(_without(rest, "answer_time_words", lang), joiner, lang)
+                 for joiner in ("and", "until", "before_after"))
     if not clocks:
         if not re.search(r"\d:\d\d", rest) and not any(
                 _stands_as_hour(text, rest, number.char_span, lang, wall) for number in unread):
@@ -1215,11 +1218,13 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
         return meant if len(meant) == 1 else []
     if len(clocks) > 1 or unread or joined:
         return []
-    start, end = clocks[0].start_datetime, clocks[0].end_datetime
+    span, starts = clocks[0]
+    start, end = span.start_datetime, span.end_datetime
     if end - start > _INSTANT:
         return [alert for alert in named or alerts
                 if alert.expiration and start <= _wall_clock(alert.expiration) < end]
-    return _at_clock(named or alerts, [start])
+    meant = _at_clock(named or alerts, [start, *starts])
+    return meant if len(meant) == 1 else []
 
 
 def _stands_as_hour(text: str, rest: str, extent: Tuple[int, int], lang: str,

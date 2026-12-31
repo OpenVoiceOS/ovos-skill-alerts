@@ -183,6 +183,7 @@ def _stay(run, lang, utterance, *times):
     ("kab", "sefsex aneblag n 7"),
     ("nb-NO", "avbryt alarmen klokken 7"),
     ("nl-NL", "annuleer de wekker van 7"),
+    ("nl-NL", "annuleer de wekker voor 7 uur"),
     ("pl-PL", "anuluj alarm na 7"),
     ("pl-PL", "anuluj alarm na siódmą"),
     ("pt-BR", "cancela o alarme das 7"),
@@ -190,6 +191,7 @@ def _stay(run, lang, utterance, *times):
     ("ru-RU", "отмени будильник на 7"),
     ("sv-FI", "avbryt larmet klockan 7"),
     ("sv-SE", "avbryt larmet klockan 7"),
+    ("sv-SE", "avbryt larmet till sju"),
 ])
 def test_a_bare_hour_is_in_either_half_of_the_day(run, lang, utterance):
     morning, afternoon, evening = (5, 7), (4, 16), (4, 19)
