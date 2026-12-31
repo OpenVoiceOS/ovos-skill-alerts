@@ -156,7 +156,10 @@ class AlertSkill(ConversationalSkill):
             # find_resource raises for a full path, and it logs a missing name
             if not os.path.isabs(name):
                 try:
-                    return self.find_resource(name, "snd")
+                    found = self.find_resource(name, "snd")
+                    # it takes the name as a pattern: "*" finds any file
+                    if not found or os.path.basename(found) == os.path.basename(name):
+                        return found
                 except ValueError:  # "**beep" is no valid pattern
                     pass
         LOG.error(f"This is no sound file: {name!r}")

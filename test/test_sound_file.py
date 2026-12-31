@@ -22,7 +22,7 @@ SOUNDS = Path(ovos_skill_alerts.__file__).parent / "res" / "snd"
 #: the setting of the sound and the default sound of each type
 DEFAULT = {AlertType.ALARM: ("sound_alarm", "default-alarm.wav"),
            AlertType.TIMER: ("sound_timer", "default-timer.wav")}
-NO_FILES = ["{home}/gone.mp3", "{home}", ".", "**beep.mp3", "gone.mp3", 5, True, ["beep.mp3"]]
+NO_FILES = ["{home}/gone.mp3", "{home}", ".", "*", "**beep.mp3", "gone.mp3", 5, True, ["beep.mp3"]]
 
 
 class Ringer:
