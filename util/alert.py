@@ -82,6 +82,14 @@ def _tz_name(tzinfo: Optional[dt.tzinfo]) -> Optional[str]:
     return f"UTC{sign}{hours:02d}:{rem:02d}"
 
 
+def _end_after(start: dt.datetime, end: dt.datetime) -> dt.datetime:
+    """The end of an alert when a clock change skips or repeats its hour: an
+    event from the second 01:20 ends at the second 01:40."""
+    if datetime_ambiguous(end) and end.timestamp() < start.timestamp():
+        end = end.replace(fold=1)
+    return resolve_imaginary(end)
+
+
 def alert_time_in_range(
         start: dt.datetime,
         end: Optional[dt.datetime],
@@ -357,7 +365,8 @@ class Alert:
         """A time that a clock change skips is the time after the gap, as in RFC
         5545, section 3.3.5: 02:30 is 03:30. A repeating alert is back at 02:30
         on the next day. In the second pass of an hour that comes twice, a time
-        that is over is the second one."""
+        that is over is the second one. Both rules are for a time in a zone: a
+        time with a fixed offset, such as UTC, is an instant and stays."""
         if new_expiration.__class__ == dt.date:
             new_expiration = dt.datetime.combine(new_expiration, dt.time.min) \
                 .replace(tzinfo=self.timezone)
@@ -536,7 +545,7 @@ class Alert:
         if isinstance(end, dt.timedelta):
             self._data["until"] = (self.expiration + end).isoformat()
         elif isinstance(end, dt.datetime):
-            self._data["until"] = resolve_imaginary(end).isoformat()
+            self._data["until"] = _end_after(self.awaited_expiration, end).isoformat()
         else:
             raise TypeError("until must be a datetime or timedelta object")
 
@@ -790,7 +799,13 @@ class Alert:
         # worker thread that may still be carrying a stale message from
         # whatever it last handled; an explicit empty context keeps a CalDAV
         # alert from inheriting the DAV-configurer's session
-        return Alert.create(message_context={}, **data)
+        alert = Alert.create(message_context={}, **data)
+        # a calendar item is an instant, also when it is over
+        for key, instant in (("next_expiration_time", data.get("expiration")),
+                             ("until", data.get("until"))):
+            if isinstance(instant, dt.datetime):
+                alert._data[key] = resolve_imaginary(instant).isoformat()
+        return alert
 
     def to_ical(self) -> icalendar.Calendar:
         """
@@ -963,6 +978,8 @@ class Alert:
         alert = Alert(data)
         if expiration:
             alert.expiration = expiration
+            if until:
+                data["until"] = _end_after(alert.awaited_expiration, until).isoformat()
         return alert
 
 

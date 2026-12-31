@@ -5,6 +5,7 @@ Chicago is UTC-6 in winter and UTC-5 in summer. It skips 02:00 to 03:00 on 8
 March 2026, at 08:00 UTC, and repeats 01:00 to 02:00 on 1 November, at 07:00 UTC.
 """
 import datetime as dt
+import time
 from unittest.mock import Mock, patch
 
 import icalendar
@@ -26,6 +27,11 @@ MARCH_7, OCTOBER_31 = (2026, 3, 8, 4), (2026, 11, 1, 3)
 
 def _utc(*when):
     return dt.datetime(*when, tzinfo=dt.timezone.utc)
+
+
+def _in_utc(when):
+    """Python calls a time in an hour that comes twice unequal to the same instant in UTC."""
+    return when.astimezone(dt.timezone.utc)
 
 
 @pytest.fixture
@@ -384,6 +390,91 @@ def test_a_bus_alarm_in_the_second_hour(start):
     assert _create(run, CHICAGO, alert_type="alarm", expiration="2026-11-01T01:30:00")["ok"]
     run.schedules(1)
     _rings_at(run, _utc(2026, 11, 1, 7, 30))
+
+
+@pytest.fixture
+def chicago_system():
+    """Sets the zone of the system, to which the calendar code converts each time.
+    A test calls it after each move of the clock, because a move sets UTC."""
+    with pytest.MonkeyPatch.context() as system:
+        def _set():
+            system.setenv("TZ", "America/Chicago")
+            time.tzset()
+        yield _set
+    time.tzset()
+
+
+def _calendar_item(kind, *times):
+    """The properties of a calendar item, as the CalDAV client gives them."""
+    return kind.from_ical("\r\n".join([
+        f"BEGIN:{kind.name}", "UID:gym", "SUMMARY:gym", "DTSTAMP:20261001T000000Z", *times,
+        f"END:{kind.name}", ""])).property_items()
+
+
+def test_a_reminder_of_a_calendar_rings_once(start, chicago_system):
+    """The calendar still holds it in the second hour. Its time is the first 01:30."""
+    run, calendar = start(2026, 11, 1, 6, 0), Mock()
+    todo = _calendar_item(icalendar.Todo, "DUE:20261101T063000Z")
+
+    def sync():
+        chicago_system()
+        with patch.object(type(run.manager), "dav_active", True), \
+                patch.object(run.manager, "get_dav_calendars", return_value=[calendar]), \
+                patch("ovos_skill_alerts.util.dav_utils.get_default_tz", return_value=CHICAGO), \
+                patch("ovos_skill_alerts.util.alert_manager.get_dav_items",
+                      side_effect=lambda _: [Alert.from_ical(todo)]):
+            run.manager.sync_dav()
+
+    sync()
+    run.schedules(1)
+    _rings_at(run, _utc(2026, 11, 1, 6, 30))
+    run.manager.rm_alert("gym")
+    assert run.rings_by(_utc(2026, 11, 1, 7, 10)) == 1
+    sync()
+    for when in ((7, 29), (7, 30), (9, 0)):
+        assert run.rings_by(_utc(2026, 11, 1, *when)) == 1
+
+
+def test_an_event_of_a_calendar_keeps_its_times(start, chicago_system):
+    """From the first 01:20 to the first 01:40, read at the second 01:10."""
+    start(2026, 11, 1, 7, 10)
+    chicago_system()
+    event = Alert.from_ical(_calendar_item(
+        icalendar.Event, "DTSTART:20261101T062000Z", "DTEND:20261101T064000Z"))
+    assert (_in_utc(event.awaited_expiration), _in_utc(event.until)) == \
+        (_utc(2026, 11, 1, 6, 20), _utc(2026, 11, 1, 6, 40))
+
+
+def test_a_missed_ring_keeps_its_time(start):
+    """A daily alarm for the first 01:30 is delivered at the second 01:10."""
+    run = start(2026, 11, 1, 6, 0)
+    ident = run.add(dt.datetime(2026, 11, 1, 1, 30, tzinfo=CHICAGO), repeat_days=set(EVERYDAY))
+    run.schedules(1)
+    run.clock.move_to(_utc(2026, 11, 1, 7, 10))
+    # a read moves the alarm on to the next day
+    assert run.manager.get_alert(ident).expiration == _utc(2026, 11, 2, 7, 30)
+    assert run.rings_by(_utc(2026, 11, 1, 7, 10)) == 0
+    assert _in_utc(run.manager.missed_alerts[ident].awaited_expiration) == \
+        _utc(2026, 11, 1, 6, 30)
+
+
+@pytest.mark.parametrize("seconds", [0, -1800, -3000])
+def test_a_duration_that_is_not_positive_is_refused(start, seconds):
+    """1800 and 3000 seconds before the second 01:10 is in the first hour."""
+    run = start(2026, 11, 1, 7, 10)
+    assert _create(run, CHICAGO, alert_type="timer", duration=seconds) == {
+        "ok": False, "error": "expiration is in the past"}
+
+
+def test_an_event_ends_in_the_second_hour_too(start):
+    run = start(2026, 11, 1, 7, 10)
+    assert _create(run, CHICAGO, alert_type="event", expiration="2026-11-01T01:20:00",
+                   until="2026-11-01T01:40:00")["ok"]
+    event, = run.manager.pending_alerts.values()
+    assert (_in_utc(event.expiration), _in_utc(event.until)) == \
+        (_utc(2026, 11, 1, 7, 20), _utc(2026, 11, 1, 7, 40))
+    event.until = dt.datetime(2026, 11, 1, 1, 50, tzinfo=CHICAGO)
+    assert _in_utc(event.until) == _utc(2026, 11, 1, 7, 50)
 
 
 @pytest.mark.parametrize("now, alarm, stored", [

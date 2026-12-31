@@ -766,7 +766,7 @@ class AlertManager:
                 return
             due = due or alert.awaited_expiration
             if self._moved_past(alert, due):
-                alert_cpy.expiration = due.astimezone(alert.timezone)
+                alert_cpy.expiration = due
             self._active_alerts[alert_id] = alert_cpy
             self._advance_or_drop(alert, alert_id, due)
             if self._delivered_late(scheduler):
