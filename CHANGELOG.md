@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.13a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.13a2) (2026-12-31)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.13a1...0.14.13a2)
+
+**Merged pull requests:**
+
+- test: Polish minutes in words with a part of the day name one clock time [\#622](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/622) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.13a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.13a1) (2026-12-31)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.12a1...0.14.13a1)
@@ -340,10 +348,6 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.48a1...0.12.49a1)
 
-**Merged pull requests:**
-
-- fix\(locale\): alarm.voc carries each locale's alarm-clock word [\#441](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/441) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.12.48a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.48a1) (2026-10-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.47a1...0.12.48a1)
@@ -351,10 +355,6 @@
 ## [0.12.47a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.47a1) (2026-10-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.46a1...0.12.47a1)
-
-**Merged pull requests:**
-
-- fix\(locale\): ru-RU names an alarm clock будильник, not сигнализация [\#440](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/440) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.12.46a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.46a1) (2026-10-15)
 
