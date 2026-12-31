@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.11a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.11a1) (2026-12-31)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.10a1...0.14.11a1)
+
+**Merged pull requests:**
+
+- fix: a snooze or a timer near a clock change keeps its ring [\#583](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/583) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.10a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.10a1) (2026-12-31)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.9a1...0.14.10a1)
