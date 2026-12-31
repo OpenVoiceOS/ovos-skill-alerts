@@ -112,16 +112,39 @@ def _snooze(run, now, zone, wait):
     run.schedules(1)
 
 
+def _create(run, zone, **data):
+    """The answer to ``ovos.alerts.create`` from another skill."""
+    answers = []
+    run.bus.on("ovos.alerts.create.response", answers.append)
+    with patch("ovos_skill_alerts.get_session_tz", return_value=zone), \
+            patch.object(run.skill, "_update_homescreen"):
+        run.bus.emit(Message("ovos.alerts.create", {"name": "gym", "lang": "en-US", **data}))
+    return answers[-1].data
+
+
+def _bus_timer(run, now, zone, wait):
+    answer = _create(run, zone, alert_type="timer", duration=wait.total_seconds())
+    assert answer["ok"], answer
+    run.schedules(1)
+
+
 @pytest.mark.parametrize("minutes", [20, 90])
 @pytest.mark.parametrize("zone, now", CHANGES)
-@pytest.mark.parametrize("begin", [_timer, _snooze])
+@pytest.mark.parametrize("begin", [_timer, _snooze, _bus_timer])
 def test_minutes_are_real_minutes(start, begin, zone, now, minutes):
     run, wait = start(*now), dt.timedelta(minutes=minutes)
     begin(run, _utc(*now), zone, wait)
     _rings_at(run, _utc(*now) + wait)
 
 
-@pytest.mark.parametrize("begin", [_timer, _snooze])
+@pytest.mark.parametrize("when", ["2026-11-01T06:49:00+00:00", "2026-11-01T01:49:00"])
+def test_a_time_that_is_over_is_refused_on_the_bus(start, when):
+    run = start(2026, 11, 1, 6, 50)     # the first 01:50
+    assert _create(run, CHICAGO, alert_type="alarm", expiration=when) == {
+        "ok": False, "error": "expiration is in the past"}
+
+
+@pytest.mark.parametrize("begin", [_timer, _snooze, _bus_timer])
 def test_a_restart_in_the_hour_that_comes_twice(start, begin):
     """90 minutes from the first 01:50. The restart is at the second 01:20."""
     run = start(2026, 11, 1, 6, 50)
