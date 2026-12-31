@@ -98,10 +98,27 @@ def _day_parts(code: str) -> set:
 def _is_late_range(text: str, lang: str, span: DateSpan, wall: dt.datetime) -> bool:
     """Whether ``span`` is a range of clocks that has started at ``wall``, and
     the text names no day for it: "from 9 am to 3 pm" at 13:04."""
-    start, end = span.start_datetime, span.end_datetime
+    # a time with a zone counts as the same time on the wall clock
+    start, end = (time.replace(tzinfo=None) for time in (span.start_datetime, span.end_datetime))
+    code = lang.split("-")[0].lower()
     return start < wall and _INSTANT < end - start < dt.timedelta(days=1) \
-        and (start.time(), end.time()) not in _day_parts(lang.split("-")[0].lower()) \
-        and not _names_day(text, lang, wall)
+        and (start.time(), end.time()) not in _day_parts(code) \
+        and not _names_day(text, lang, wall) \
+        and not _opens_with_day_part(text, code, wall)
+
+
+def _opens_with_day_part(text: str, code: str, wall: dt.datetime) -> bool:
+    """Whether a day or a part of the day stands before the clocks: "this
+    afternoon from 1 to 5", and not "from 1 to 5 in the afternoon"."""
+    parts = _day_parts(code)
+    for word in re.finditer(r"\S+", text):
+        found = extract_timespan(text[:word.end()], code, wall)
+        start, end = (found.span.start_datetime, found.span.end_datetime) if found else (None, None)
+        # noon and midnight are parts one minute wide, and they are clocks here
+        if start and end and end - start > _INSTANT and (
+                _is_whole_days(found.span) or (start.time(), end.time()) in parts):
+            return True
+    return False
 
 
 def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None,
@@ -1097,7 +1114,7 @@ def parse_relative_time_from_message(message: Message,
             day = anchor_time.replace(hour=0, minute=0, second=0,
                                       microsecond=0)
             on_day, on_day_remainder = extract_datetime(
-                token, lang, day) or (None, remainder)
+                token, lang, day, new_entry=True) or (None, remainder)
             if on_day and on_day.date() == day.date() and \
                     on_day > dt.datetime.now(on_day.tzinfo):
                 time_, remainder = on_day, on_day_remainder
@@ -1350,7 +1367,8 @@ def _names_day(text: str, lang: str, wall: dt.datetime) -> bool:
                   for anchor in (today, today + day))
     return len(now) != len(later) or any(
         _is_whole_days(span) or next_.start_datetime - span.start_datetime != day
-        or span.start_datetime - today >= day for span, next_ in zip(now, later))
+        or span.start_datetime.replace(tzinfo=None) - today >= day
+        for span, next_ in zip(now, later))
 
 
 def _dated_mentions(text: str, code: str, wall: dt.datetime) -> List[TimeMention]:
@@ -1391,16 +1409,18 @@ def _list_number(answer: str, lang: str) -> Optional[int]:
     return int(chosen[0].value)
 
 
-def validate_dt_or_delta(response: str) -> Union[dt.datetime, dt.timedelta, str]:
+def validate_dt_or_delta(response: str, new_entry: bool = True
+                         ) -> Union[dt.datetime, dt.timedelta, str]:
     """
     Validates if the sentence contains a datetime or duration
+    :param new_entry: see ``_read_timespan``; False for an alert that repeats
     """
     message = dig_for_message()  # used inside get_response
     lang = get_message_lang(message) if message else get_default_lang()
     if voc_match(response, "no", lang):
         return "no"
     else:
-        return extract_dt_or_duration(response, lang=lang, new_entry=True)[0]
+        return extract_dt_or_duration(response, lang=lang, new_entry=new_entry)[0]
 
 
 def validate_dt(response: str) -> Union[dt.datetime, str]:
