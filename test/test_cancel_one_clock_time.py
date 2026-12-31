@@ -203,10 +203,9 @@ def test_any_other_words_name_no_single_clock_time(lang, utterance, now):
     ("de-DE", "lösche den Wecker um halb zwölf morgens", "11:30"),
     ("da-DK", "slet vækkeuret klokken halv tolv om morgenen", "11:30"),
     ("sv-SE", "avbryt larmet klockan fem i tolv på morgonen", "11:55"),
-    ("sv-SE", "avbryt larmet klockan tjugo minuter över åtta på morgonen", "08:20"),
     ("ru-RU", "отмени будильник на без четверти двенадцать утра", "11:45"),
 ])
-def test_minutes_with_a_part_of_the_day(lang, utterance, time):
+def test_minutes_around_twelve_with_a_part_of_the_day(lang, utterance, time):
     assert _left(utterance, lang, 10, [time]) == ([], "confirm_cancel_alert")
 
 
@@ -221,6 +220,13 @@ def test_minutes_with_a_part_of_the_day(lang, utterance, time):
 ])
 def test_a_time_that_is_read_wrong(lang, utterance, time):
     assert _left(utterance, lang, 10, [time]) == ([], "confirm_cancel_alert")
+
+
+@pytest.mark.xfail(strict=True, reason="the time is not read: TigreGotico/chronologia#1839")
+def test_a_time_that_is_not_read():
+    # two alarms: the only alarm is cancelled also for a time that is not read
+    utterance = "avbryt larmet klockan tjugo minuter över åtta på morgonen"
+    assert _left(utterance, "sv-SE", 10, ["08:20", "08:00"]) == (["08:00"], "confirm_cancel_alert")
 
 
 @pytest.mark.parametrize("lang, utterance", [
