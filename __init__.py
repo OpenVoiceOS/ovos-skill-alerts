@@ -833,9 +833,8 @@ class AlertSkill(ConversationalSkill):
         else:
             alerts = self._get_alerts_list(alert_type,
                                            disposition=AlertState.PENDING)
-        # an alarm asked for by its clock time is never another alarm. The kind
-        # is ALL for a word that alarm.voc does not have: da "alarmen"
-        by_clock = alerts and alert_type in (AlertType.ALARM, AlertType.ALL) and not (begin and end)
+        # an alert asked for by its clock time is never another alert
+        by_clock = alerts and not (begin and end)
         at_clock, half_is_open = alerts_at_requested_clock(message, alerts) \
             if by_clock else (None, False)
         if by_clock and at_clock is None:

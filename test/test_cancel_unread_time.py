@@ -1,4 +1,4 @@
-"""A request with a clock time that the skill does not read never cancels the only alarm.
+"""A request with a clock time that the skill does not read never cancels another alert.
 
 The real skill, its storage and its scheduler run together. The clock stands at
 Wednesday 4 March 2026, 10:00. An alarm today at 16:00 lies outside each time
@@ -149,11 +149,13 @@ def test_only_the_alarm_at_the_named_time_is_cancelled(run, lang, utterance):
     assert _cancel(run, lang, utterance, "16:00") == KEPT
 
 
-def _stay(run, lang, utterance, *times):
-    """The times of the alarms that stay. No question gets an answer."""
+def _stay(run, lang, utterance, *times, kind=AlertType.ALARM, name="gym", length=None):
+    """The times (day, hour, minute) of the alerts that stay. No question gets
+    an answer."""
+    starts = {time: dt.datetime(2026, 3, *time, tzinfo=NOW.tzinfo) for time in times}
     stored = {run.manager.add_alert(Alert.create(
-        expiration=NOW.replace(day=day, hour=hour), alert_name="gym",
-        alert_type=AlertType.ALARM)): (day, hour) for day, hour in times}
+        expiration=start, until=length and start + length, alert_name=name,
+        alert_type=kind)): time for time, start in starts.items()}
     with patch.multiple(run.skill, speak_dialog=Mock(), speak=Mock(),
                         get_response=Mock(return_value=None)):
         run.skill.handle_cancel_alert(Message(
@@ -261,16 +263,6 @@ def test_everything_after_a_time_leaves_an_alert_of_another_kind(run, kind):
     assert _cancel(run, "en-US", "cancel everything", "16:00", kind) == CANCELLED
 
 
-@pytest.mark.parametrize("utterance, kind", [
-    ("cancel the reminder at 7 pm", AlertType.REMINDER),
-    ("cancel the event before 9 am", AlertType.EVENT),
-    ("cancel the timer at 7 pm", AlertType.TIMER),
-])
-@pytest.mark.xfail(strict=True, reason="only an alarm is compared with the time of a request (#598)")
-def test_a_time_leaves_the_only_alert_of_another_kind(run, utterance, kind):
-    assert _cancel(run, "en-US", utterance, "16:00", kind)[0]
-
-
 @pytest.mark.xfail(strict=True, reason="two times are read as a period (#599)")
 def test_two_times_leave_an_alarm_between_them(run):
     assert _cancel(run, "en-US", "cancel the alarm at 7 am and the one at 9 am", "08:20")[0]
@@ -279,3 +271,135 @@ def test_two_times_leave_an_alarm_between_them(run):
 @pytest.mark.xfail(strict=True, reason="da 'timer' in a length asks for a timer (#600)")
 def test_danish_hours_are_no_timer(run):
     assert _cancel(run, "da-DK", "slet alarmen om to timer", "16:00") == CANCELLED
+
+
+SIX_PM, SEVEN_PM = (4, 18), (4, 19)
+TEN_MINUTES, TWO_HOURS = (4, 10, 10), (4, 12)
+
+
+@pytest.mark.parametrize("kind, lang, at_seven, after_seven", [
+    (AlertType.REMINDER, "en-US", "cancel the reminder at 7 pm",
+     "cancel the reminder after 7 pm"),
+    (AlertType.REMINDER, "de-DE", "lösche die Erinnerung um 19 Uhr",
+     "lösche die Erinnerung nach 19 Uhr"),
+    (AlertType.REMINDER, "fr-FR", "annule le rappel de 19 heures",
+     "annule le rappel après 19 heures"),
+    (AlertType.REMINDER, "es-ES", "cancela el recordatorio de las 19:00",
+     "cancela el recordatorio después de las 19:00"),
+    (AlertType.REMINDER, "it-IT", "annulla il promemoria delle 19:00",
+     "annulla il promemoria dopo le 19:00"),
+    (AlertType.REMINDER, "pt-PT", "cancela o lembrete das 19:00",
+     "cancela o lembrete depois das 19:00"),
+    (AlertType.REMINDER, "nl-NL", "annuleer de herinnering van 19 uur",
+     "annuleer de herinnering na 19 uur"),
+    (AlertType.REMINDER, "da-DK", "slet påmindelsen klokken 19",
+     "slet påmindelsen efter klokken 19"),
+    (AlertType.REMINDER, "sv-SE", "avbryt påminnelsen klockan 19",
+     "avbryt påminnelsen efter klockan 19"),
+    (AlertType.EVENT, "en-US", "cancel the event at 7 pm",
+     "cancel the event after 7 pm"),
+    (AlertType.EVENT, "de-DE", "lösche den Termin um 19 Uhr",
+     "lösche den Termin nach 19 Uhr"),
+    (AlertType.EVENT, "fr-FR", "annule l'événement de 19 heures",
+     "annule l'événement après 19 heures"),
+    (AlertType.EVENT, "es-ES", "cancela el evento de las 19:00",
+     "cancela el evento después de las 19:00"),
+    (AlertType.EVENT, "it-IT", "annulla l'evento delle 19:00",
+     "annulla l'evento dopo le 19:00"),
+    (AlertType.EVENT, "pt-PT", "cancela o evento das 19:00",
+     "cancela o evento depois das 19:00"),
+    (AlertType.EVENT, "nl-NL", "annuleer de afspraak van 19 uur",
+     "annuleer de afspraak na 19 uur"),
+    (AlertType.EVENT, "da-DK", "slet begivenheden klokken 19",
+     "slet begivenheden efter klokken 19"),
+    (AlertType.EVENT, "sv-SE", "avbryt händelsen klockan 19",
+     "avbryt händelsen efter klockan 19"),
+    (AlertType.TIMER, "en-US", "cancel the timer at 7 pm",
+     "cancel the timer after 7 pm"),
+    (AlertType.TIMER, "de-DE", "lösche den Timer um 19 Uhr",
+     "lösche den Timer nach 19 Uhr"),
+    (AlertType.TIMER, "fr-FR", "annule le minuteur de 19 heures",
+     "annule le minuteur après 19 heures"),
+    (AlertType.TIMER, "es-ES", "cancela el temporizador de las 19:00",
+     "cancela el temporizador después de las 19:00"),
+    (AlertType.TIMER, "it-IT", "annulla il timer delle 19:00",
+     "annulla il timer dopo le 19:00"),
+    (AlertType.TIMER, "pt-PT", "cancela o temporizador das 19:00",
+     "cancela o temporizador depois das 19:00"),
+    (AlertType.TIMER, "nl-NL", "annuleer de timer van 19 uur",
+     "annuleer de timer na 19 uur"),
+    (AlertType.TIMER, "da-DK", "slet timeren klokken 19",
+     "slet timeren efter klokken 19"),
+    (AlertType.TIMER, "sv-SE", "avbryt timern klockan 19",
+     "avbryt timern efter klockan 19"),
+])
+def test_a_time_selects_an_alert_of_each_kind(run, kind, lang, at_seven, after_seven):
+    assert _stay(run, lang, at_seven, SEVEN_PM, kind=kind) == []
+    assert _stay(run, lang, at_seven, SIX_PM, kind=kind) == [SIX_PM]
+    assert _stay(run, lang, at_seven, SIX_PM, SEVEN_PM, kind=kind) == [SIX_PM]
+    assert _stay(run, lang, after_seven, SIX_PM, kind=kind) == [SIX_PM]
+    assert _stay(run, lang, after_seven, SIX_PM, SEVEN_PM, kind=kind) == [SIX_PM, SEVEN_PM]
+
+
+@pytest.mark.parametrize("lang, plain, minutes, number, hours", [
+    ("en-US", "cancel the timer", "cancel the 10 minute timer", "cancel the timer for 10",
+     "cancel the two hour timer"),
+    ("de-DE", "lösche den Timer", "lösche den Timer für 10 Minuten", "lösche den Timer für 10",
+     "lösche den Timer mit zwei Stunden"),
+    ("fr-FR", "annule le minuteur", "annule le minuteur de 10 minutes", "annule le minuteur de 10",
+     "annule le minuteur de deux heures"),
+    ("es-ES", "cancela el temporizador", "cancela el temporizador de 10 minutos",
+     "cancela el temporizador de 10", "cancela el temporizador de dos horas"),
+    ("it-IT", "annulla il timer", "annulla il timer di 10 minuti", "annulla il timer di 10",
+     "annulla il timer di due ore"),
+    ("pt-PT", "cancela o temporizador", "cancela o temporizador de 10 minutos",
+     "cancela o temporizador de 10", "cancela o temporizador de duas horas"),
+    ("nl-NL", "annuleer de timer", "annuleer de timer van 10 minuten", "annuleer de timer van 10",
+     "annuleer de timer van twee uur"),
+    ("da-DK", "slet timeren", "slet timeren på 10 minutter", "slet timeren på 10",
+     "slet timeren på to timer"),
+    ("sv-SE", "avbryt timern", "avbryt timern på 10 minuter", "avbryt timern på 10",
+     "avbryt timern på två timmar"),
+])
+def test_a_timer_has_a_length(run, lang, plain, minutes, number, hours):
+    for utterance in (plain, minutes, number):
+        assert _stay(run, lang, utterance, TEN_MINUTES, kind=AlertType.TIMER) == [], utterance
+    for utterance in (plain, hours):
+        assert _stay(run, lang, utterance, TWO_HOURS, kind=AlertType.TIMER) == [], utterance
+    assert _stay(run, lang, number, TWO_HOURS, kind=AlertType.TIMER) == [TWO_HOURS]
+    assert _stay(run, lang, number, TEN_MINUTES, TWO_HOURS, kind=AlertType.TIMER) == [TWO_HOURS]
+
+
+@pytest.mark.parametrize("utterance, times, left", [
+    ("cancel the 1:30 timer", [(4, 10, 1, 30), TWO_HOURS], [TWO_HOURS]),
+    ("cancel the 1:30 timer", [(4, 11, 30), TWO_HOURS], [TWO_HOURS]),
+    ("cancel the timer for 45", [(4, 10, 45), TWO_HOURS], [TWO_HOURS]),
+    # 7 minutes or 7 o'clock, and no answer to the question
+    ("cancel the timer at 7", [(4, 10, 7), SEVEN_PM], [(4, 10, 7), SEVEN_PM]),
+    ("cancel the timer at 7 pm", [(4, 10, 7), SEVEN_PM], [(4, 10, 7)]),
+])
+def test_a_number_is_the_length_or_the_end_of_a_timer(run, utterance, times, left):
+    assert _stay(run, "en-US", utterance, *times, kind=AlertType.TIMER) == left
+
+
+@pytest.mark.parametrize("name, left", [("my 5 pm meeting", []), ("gym", [(4, 16)])])
+def test_a_time_in_the_name_of_a_reminder(run, name, left):
+    assert _stay(run, "en-US", "cancel the reminder for my 5 pm meeting", (4, 16),
+                 kind=AlertType.REMINDER, name=name) == left
+
+
+@pytest.mark.parametrize("utterance, left", [
+    ("cancel the event at 4 pm", []),
+    ("cancel the event from 4 pm to 6 pm", []),
+    ("cancel the event at 5 pm", [(4, 16)]),
+])
+def test_an_event_is_named_by_its_start(run, utterance, left):
+    assert _stay(run, "en-US", utterance, (4, 16), kind=AlertType.EVENT, name="party",
+                 length=dt.timedelta(hours=2)) == left
+
+
+@pytest.mark.parametrize("utterance, only", [
+    ("cancel the 10 minute timer", TWO_HOURS), ("cancel the two hour timer", TEN_MINUTES)])
+@pytest.mark.xfail(strict=True, reason="the only timer goes whatever its length (#610)")
+def test_a_length_leaves_a_timer_of_another_length(run, utterance, only):
+    assert _stay(run, "en-US", utterance, only, kind=AlertType.TIMER) == [only]
