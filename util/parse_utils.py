@@ -1207,8 +1207,10 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
         rest = rest[:first] + " " * (last - first) + rest[last:]
     unread = _unread_numbers(text, rest, code)
     # nl "voor 7 uur" is "for 7" and "before 7": only an alarm at 7 is meant
-    joined = any(voc_match(_without(rest, "answer_time_words", lang), joiner, lang)
-                 for joiner in ("and", "until", "before_after"))
+    joiners = {word.lower() for joiner in ("and", "until", "before_after")
+               for word in get_words_list(f"{joiner}.voc", lang)}
+    joiners -= set(get_words_list("answer_time_words.voc", lang))
+    joined = any(re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", rest) for word in joiners)
     if not clocks:
         if not re.search(r"\d:\d\d", rest) and not any(
                 _stands_as_hour(text, rest, number.char_span, lang, wall) for number in unread):

@@ -108,6 +108,7 @@ def test_two_times_cancel_no_alarm_at_a_third_one(run, lang, utterance):
     ("en-US", "cancel all alarms except the one at 7 am", "07:00"),
     ("de-DE", "lösche die Wecker vor 9 Uhr morgens", "09:00"),
     ("fr-FR", "annule les alarmes avant neuf heures", "19:00"),
+    ("fr-FR", "annule les alarmes jusqu'à neuf heures", "09:00"),
     ("es-ES", "cancela las alarmas después de las 19:00", "19:00"),
 ])
 def test_a_bound_cancels_none_of_several_alarms(run, lang, utterance, bound):
