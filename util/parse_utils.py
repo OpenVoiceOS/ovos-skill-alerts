@@ -1183,6 +1183,9 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     which ``alerts_at_requested_clock`` reads no single one: "after 7 pm", "at 7
     or at 9", sv "klockan nio fyrtiofem".
 
+    Some words have two senses: "7" is an hour or a day, and nl "voor 7 uur" is
+    "for 7" or "before 7". With several alerts, each sense must mean the same one.
+
     :returns: the alerts, or None when the request names no clock time. A length
         ("in two hours"), a day, a part of the day and a name are none.
     """
@@ -1192,6 +1195,7 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     named = _named_in(text, alerts, lang)
     for alert in named:
         text = _name_pattern(alert).sub(lambda name: "_" * len(name[0]), text)
+    alerts = named or alerts
     wall = _wall_clock(dt.datetime.now(get_default_tz()))
     now, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))
     half = dt.timedelta(hours=12)
@@ -1206,26 +1210,25 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     for first, last in (mention.char_span for mention in now):
         rest = rest[:first] + " " * (last - first) + rest[last:]
     unread = _unread_numbers(text, rest, code)
-    # nl "voor 7 uur" is "for 7" and "before 7": only an alarm at 7 is meant
     joiners = {word.lower() for joiner in ("and", "until", "before_after")
                for word in get_words_list(f"{joiner}.voc", lang)}
-    joiners -= set(get_words_list("answer_time_words.voc", lang))
+    if len(alerts) == 1:
+        # "for 7" can mean it, and "before 7" never means an alert at 7
+        joiners -= set(get_words_list("answer_time_words.voc", lang))
     joined = any(re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", rest) for word in joiners)
     if not clocks:
         if not re.search(r"\d:\d\d", rest) and not any(
                 _stands_as_hour(text, rest, number.char_span, lang, wall) for number in unread):
             return None
-        meant = _at_bare_number(named or alerts, unread[0], text) \
-            if len(unread) == 1 and not joined else []
-        return meant if len(meant) == 1 else []
+        return _at_bare_number(alerts, unread[0], text) if len(unread) == 1 and not joined else []
     if len(clocks) > 1 or unread or joined:
         return []
     span, starts = clocks[0]
     start, end = span.start_datetime, span.end_datetime
     if end - start > _INSTANT:
-        return [alert for alert in named or alerts
+        return [alert for alert in alerts
                 if alert.expiration and start <= _wall_clock(alert.expiration) < end]
-    meant = _at_clock(named or alerts, [start, *starts])
+    meant = _at_clock(alerts, [start, *starts])
     return meant if len(meant) == 1 else []
 
 
@@ -1249,18 +1252,22 @@ def _stands_as_hour(text: str, rest: str, extent: Tuple[int, int], lang: str,
 
 
 def _at_bare_number(alerts: List[Alert], number: NumberMention, text: str) -> List[Alert]:
-    """The alerts at the full hour ``number``, in either half of the day: it
-    "delle 7". "The 5th" is a day of the month, and "5." is an hour or a day."""
+    """The one alert that a number alone means, or none. "The 5th" is a day of the
+    month. "5" is a full hour in either half of the day, or a day."""
     if not number.value.isdigit():
         return []
     value = int(number.value)
     first, last = number.char_span
-    is_day = number.kind is Kind.ORDINAL and text[first].isdigit()
-    hours = [] if is_day or value > 24 else \
-        [value % 24] if value > 12 else [value % 24, (value + 12) % 24]
-    return [alert for alert in alerts if alert.expiration
-            and (alert.expiration.minute == 0 and alert.expiration.hour in hours
-                 or alert.expiration.day == value and (is_day or text[last:last + 1] == "."))]
+    on_day = [alert for alert in alerts if alert.expiration and alert.expiration.day == value]
+    if number.kind is Kind.ORDINAL and text[first].isdigit():
+        return on_day if len(on_day) == 1 else []
+    hours = {value % 24} if value > 12 else {value % 24, (value + 12) % 24}
+    at_hour = [alert for alert in alerts if value <= 24 and alert.expiration
+               and alert.expiration.minute == 0 and alert.expiration.hour in hours]
+    if len(alerts) > 1:
+        return at_hour if at_hour == on_day and len(at_hour) == 1 else []
+    # de "am 5." is a day, and it "delle 5." is the end of a sentence
+    return at_hour or (on_day if text[last:last + 1] == "." else [])
 
 
 def _at_clock(alerts: List[Alert], times: List[dt.datetime]) -> List[Alert]:

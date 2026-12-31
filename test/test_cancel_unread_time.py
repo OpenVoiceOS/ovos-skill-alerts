@@ -164,55 +164,131 @@ def _stay(run, lang, utterance, *times):
     return [stored[ident] for ident in left]
 
 
-@pytest.mark.parametrize("lang, utterance", [
+SURELY_AN_HOUR = [
     ("ca-ES", "cancel·la l'alarma de les 7"),
-    ("cs-CZ", "zruš budík na 7"),
     ("da-DK", "slet alarmen klokken 7"),
-    ("de-DE", "lösche den Wecker von 7"),
     ("en-US", "cancel the alarm for 7"),
     ("es-CO", "cancela la alarma de las 7"),
     ("es-ES", "cancela la alarma de las 7"),
-    pytest.param("eu-ES", "ezabatu 7etako alarma", marks=pytest.mark.xfail(
-        strict=True, reason="a number inside a word is no hour (#595)")),
     ("fa-IR", "زنگ ساعت ۷ را لغو کن"),
     ("fi-FI", "peruuta herätys kello 7"),
-    ("fr-FR", "annule l'alarme de 7"),
-    ("gl-ES", "cancela a alarma das 7"),
     ("hu-HU", "töröld az ébresztőt 7 órakor"),
-    ("it-IT", "annulla la sveglia delle 7"),
-    ("it-IT", "annulla la sveglia delle sette."),
-    ("kab", "sefsex aneblag n 7"),
     ("nb-NO", "avbryt alarmen klokken 7"),
-    ("nl-NL", "annuleer de wekker van 7"),
-    ("nl-NL", "annuleer de wekker voor 7 uur"),
-    ("pl-PL", "anuluj alarm na 7"),
-    ("pl-PL", "anuluj alarm na siódmą"),
-    ("pt-BR", "cancela o alarme das 7"),
-    ("pt-PT", "cancela o alarme das sete"),
     ("ru-RU", "отмени будильник на 7"),
     ("sv-FI", "avbryt larmet klockan 7"),
     ("sv-SE", "avbryt larmet klockan 7"),
+]
+# an hour or a day, "for" or "before"
+TWO_SENSES = [
+    ("cs-CZ", "zruš budík na 7"),
+    ("cs-CZ", "zruš budík na 7."),
+    ("de-DE", "lösche den Wecker von 7"),
+    ("de-DE", "lösche den Wecker am siebten"),
+    ("en-US", "cancel the alarm for the seventh"),
+    ("es-ES", "cancela la alarma del 7"),
+    ("fr-FR", "annule l'alarme de 7"),
+    ("fr-FR", "annule l'alarme de 7."),
+    ("fr-FR", "annule l'alarme du 7"),
+    ("gl-ES", "cancela a alarma das 7"),
+    ("it-IT", "annulla la sveglia delle 7"),
+    ("it-IT", "annulla la sveglia delle 7."),
+    ("it-IT", "annulla la sveglia delle sette."),
+    ("it-IT", "annulla la sveglia del 7"),
+    ("it-IT", "annulla la sveglia per il 7"),
+    ("kab", "sefsex aneblag n 7"),
+    ("nb-NO", "avbryt alarmene til klokken 7"),
+    ("nl-NL", "annuleer de wekker van 7"),
+    ("nl-NL", "annuleer de wekker van 7."),
+    ("nl-NL", "annuleer de wekker voor 7 uur"),
+    ("nl-NL", "annuleer de wekkers voor zeven uur"),
+    ("nl-NL", "annuleer alle wekkers voor 7 uur"),
+    ("pl-PL", "anuluj alarm na 7"),
+    ("pl-PL", "anuluj alarm na 7."),
+    ("pl-PL", "anuluj alarm na siódmą"),
+    ("pt-BR", "cancela o alarme das 7"),
+    ("pt-PT", "cancela o alarme das sete"),
+    ("pt-PT", "cancela o alarme das 7."),
+    ("sv-SE", "avbryt larmet den 7"),
     ("sv-SE", "avbryt larmet till sju"),
+    ("sv-SE", "avbryt larmen till klockan 7"),
+]
+MORNING, AFTERNOON, EVENING = (5, 7), (4, 16), (4, 19)
+
+
+@pytest.mark.parametrize("lang, utterance", SURELY_AN_HOUR + TWO_SENSES + [
+    pytest.param("eu-ES", "ezabatu 7etako alarma", marks=pytest.mark.xfail(
+        strict=True, reason="a number inside a word is no hour (#595)")),
 ])
-def test_a_bare_hour_is_in_either_half_of_the_day(run, lang, utterance):
-    morning, afternoon, evening = (5, 7), (4, 16), (4, 19)
-    assert _stay(run, lang, utterance, morning) == []
-    assert _stay(run, lang, utterance, evening) == []
-    assert _stay(run, lang, utterance, afternoon) == [afternoon]
-    assert _stay(run, lang, utterance, morning, afternoon) == [afternoon]
-    assert _stay(run, lang, utterance, morning, evening) == [morning, evening]
+def test_an_hour_in_either_half_of_the_day_cancels_the_only_alarm(run, lang, utterance):
+    assert _stay(run, lang, utterance, MORNING) == []
+    assert _stay(run, lang, utterance, EVENING) == []
+    assert _stay(run, lang, utterance, AFTERNOON) == [AFTERNOON]
+
+
+@pytest.mark.parametrize("lang, utterance", SURELY_AN_HOUR)
+def test_an_hour_picks_one_of_several_alarms(run, lang, utterance):
+    assert _stay(run, lang, utterance, MORNING, AFTERNOON) == [AFTERNOON]
+    assert _stay(run, lang, utterance, MORNING, EVENING) == [MORNING, EVENING]
+
+
+@pytest.mark.parametrize("lang, utterance", TWO_SENSES)
+@pytest.mark.parametrize("times", [
+    [(5, 7), (7, 9)],
+    [(4, 16), (7, 9)],
+    [(5, 7), (9, 9)],
+    [(5, 6), (5, 7)],
+    [(4, 16), (5, 7), (7, 9)],
+    [(5, 6), (5, 7), (5, 8)],
+])
+def test_two_senses_cancel_none_of_several_alarms(run, lang, utterance, times):
+    assert _stay(run, lang, utterance, *times) == times
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("nl-NL", "annuleer de wekkers voor negen uur"),
+    ("nl-NL", "annuleer alle wekkers voor 9 uur"),
+    ("sv-SE", "avbryt larmen till klockan 9"),
+    ("sv-SE", "avbryt larmen fram till klockan 9"),
+    ("sv-FI", "avbryt larmen fram till klockan 9"),
+    ("nb-NO", "avbryt alarmene til klokken 9"),
+    ("nb-NO", "avbryt alarmene frem til klokken 9"),
+])
+def test_until_nine_keeps_the_alarm_at_nine(run, lang, utterance):
+    assert _stay(run, lang, utterance, (5, 8), (5, 9)) == [(5, 8), (5, 9)]
+    assert _stay(run, lang, utterance, (5, 7), (5, 8), (5, 9)) == [(5, 7), (5, 8), (5, 9)]
+    if " fram " in utterance or " frem " in utterance:
+        assert _stay(run, lang, utterance, (5, 9)) == [(5, 9)]
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("de-DE", "lösche den Wecker am siebten"),
+    ("fr-FR", "annule l'alarme du 7"),
+    ("it-IT", "annulla la sveglia delle 7."),
+])
+def test_an_alarm_that_fits_both_senses_is_cancelled(run, lang, utterance):
+    assert _stay(run, lang, utterance, (7, 7), (4, 16)) == [(4, 16)]
+    assert _stay(run, lang, utterance, (7, 7), (4, 16), (9, 9)) == [(4, 16), (9, 9)]
 
 
 @pytest.mark.parametrize("lang, utterance", [
     ("en-US", "cancel the alarm for the 5th"),
-    ("de-DE", "lösche den Wecker am 5."),
     ("nl-NL", "annuleer de wekker van de 5e"),
-    ("da-DK", "slet alarmen den 5."),
 ])
 def test_a_day_of_the_month_is_no_hour(run, lang, utterance):
     assert _stay(run, lang, utterance, (5, 7)) == []
     assert _stay(run, lang, utterance, (6, 7)) == [(6, 7)]
     assert _stay(run, lang, utterance, (5, 7), (6, 7)) == [(6, 7)]
+    assert _stay(run, lang, utterance, (5, 7), (6, 5)) == [(6, 5)]
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("de-DE", "lösche den Wecker am 5."),
+    ("da-DK", "slet alarmen den 5."),
+])
+def test_a_day_with_a_full_stop_names_only_a_single_alarm(run, lang, utterance):
+    assert _stay(run, lang, utterance, (5, 7)) == []
+    assert _stay(run, lang, utterance, (6, 7)) == [(6, 7)]
+    assert _stay(run, lang, utterance, (5, 7), (6, 5)) == [(5, 7), (6, 5)]
 
 
 @pytest.mark.parametrize("lang, utterance", [
