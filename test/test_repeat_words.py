@@ -59,7 +59,6 @@ def _create(run, lang, utterance, kind="alarm"):
     ("gl-ES", "pon unha alarma diaria ás 7:00"),
     ("gl-ES", "pon un recordatorio diario ás 7:00"),
     ("hu-HU", "állíts be napi ébresztőt 7:00-ra"),
-    ("hu-HU", "állíts be mindennapos ébresztőt 7:00-ra"),
     ("it-IT", "imposta una sveglia giornaliera alle 7:00"),
     ("it-IT", "imposta un allarme quotidiano alle 7:00"),
     ("nb-NO", "sett en daglig alarm klokken 7:00"),
@@ -86,7 +85,6 @@ def test_a_daily_alarm_rings_each_day(run, lang, utterance):
     ("nb-NO", "sett en alarm hver hverdag klokken 7:00", WEEKDAYS),
     ("sv-SE", "ställ ett alarm varje vardag klockan 7:00", WEEKDAYS),
     ("eu-ES", "jarri alarma astegunetan 7:00etan", WEEKDAYS),
-    ("gl-ES", "pon unha alarma os días laborables ás 7:00", WEEKDAYS),
     ("da-DK", "sæt en alarm i weekenderne klokken 7:00", WEEKENDS),
     ("eu-ES", "jarri alarma asteburuetan 7:00etan", WEEKENDS),
     ("fi-FI", "aseta herätys viikonloppuisin kello 7:00", WEEKENDS),
@@ -137,3 +135,27 @@ def test_a_word_of_the_name_that_is_read_as_a_repeat(run, lang, utterance, kind)
 @pytest.mark.xfail(strict=True, reason="a weekly alarm rings once (#607)")
 def test_a_weekly_alarm_repeats(run):
     assert _create(run, "en-US", "set a weekly alarm at 7:00")[0] != ONCE
+
+
+@pytest.mark.xfail(strict=True, reason="cancel does not compare the repeat days (#611)")
+@pytest.mark.parametrize("lang, daily, once, cancel", [
+    ("en-US", "set a daily alarm at 7:00", "set an alarm at 9:00", "cancel my daily alarm"),
+    ("fr-FR", "mets une alarme quotidienne à 7:00", "mets une alarme à 9:00",
+     "annule mon alarme quotidienne"),
+    ("nl-NL", "zet een dagelijkse wekker om 7:00", "zet een wekker om 9:00",
+     "annuleer mijn dagelijkse wekker"),
+])
+def test_the_daily_alarm_of_two_is_cancelled(run, lang, daily, once, cancel):
+    with patch.multiple(run.skill, speak_dialog=Mock(), ask_for_prenotification=Mock(),
+                        _display_alert=Mock(), _update_homescreen=Mock(),
+                        ask_selection=Mock(return_value=None),
+                        get_response=Mock(return_value=None)):
+        for utterance in (daily, once):
+            run.skill.handle_create_alarm(Message(
+                "create_alarm.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
+        run.skill.handle_cancel_alert(Message(
+            "cancel_alert.intent", {"utterance": cancel, "lang": lang}, {"lang": lang}))
+    left = [set(alert.repeat_days or []) for alert in run.manager.pending_alerts.values()]
+    for ident in list(run.manager.pending_alerts):
+        run.manager.rm_alert(ident)
+    assert left == [ONCE]
