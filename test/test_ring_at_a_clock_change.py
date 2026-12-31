@@ -324,3 +324,75 @@ def test_a_time_with_its_own_offset_stays(start):
     start(*MARCH_7)
     own = dt.datetime.fromisoformat("2026-03-08T02:30:00-05:00")
     assert Alert.create(expiration=own).expiration == _utc(2026, 3, 8, 7, 30)
+
+
+#: ten minutes after the hour starts again, and 20 minutes before the ring
+SECOND_HOUR = [
+    (CHICAGO, (2026, 11, 1, 7, 10), (2026, 11, 1, 1, 30)),
+    (LISBON, (2026, 10, 25, 1, 10), (2026, 10, 25, 1, 30)),
+    (SANTIAGO, (2026, 4, 5, 3, 10), (2026, 4, 4, 23, 30)),
+    (PHOENIX, (2026, 11, 1, 8, 10), (2026, 11, 1, 1, 30)),
+]
+
+
+@pytest.mark.parametrize("kind", [AlertType.ALARM, AlertType.REMINDER, AlertType.EVENT])
+@pytest.mark.parametrize("zone, now, alarm", SECOND_HOUR)
+def test_a_time_in_the_second_hour_rings_in_that_hour(start, zone, now, alarm, kind):
+    run, ring = start(*now), _utc(*now) + dt.timedelta(minutes=20)
+    run.add(dt.datetime(*alarm, tzinfo=zone), kind=kind)
+    _rings_at(run, ring)
+    assert run.rings_by(ring + dt.timedelta(days=1)) == 1
+
+
+@pytest.mark.parametrize("zone, now, alarm", SECOND_HOUR)
+def test_a_daily_alarm_in_the_second_hour(start, zone, now, alarm):
+    """The next day has no change, so the next ring is 24 hours later."""
+    run, ring = start(*now), _utc(*now) + dt.timedelta(minutes=20)
+    run.add(dt.datetime(*alarm, tzinfo=zone), repeat_days=set(EVERYDAY))
+    _rings_at(run, ring, ring + dt.timedelta(days=1))
+
+
+@pytest.mark.parametrize("zone, now, alarm", SECOND_HOUR)
+def test_a_move_to_a_time_in_the_second_hour(start, zone, now, alarm):
+    run, ring = start(*now), _utc(*now) + dt.timedelta(minutes=20)
+    ident = run.add(ring.astimezone(zone) + dt.timedelta(days=3))
+    run.manager.reschedule_alert(run.manager.pending_alerts[ident],
+                                 dt.datetime(*alarm, tzinfo=zone))
+    run.schedules(1)
+    _rings_at(run, ring)
+
+
+@pytest.mark.parametrize("handler, utterance", [
+    ("handle_create_alarm", "set an alarm for 1:30 am"),
+    ("handle_create_reminder", "remind me to call mum at 1:30 am")])
+def test_an_alert_said_in_the_second_hour(start, handler, utterance):
+    run, speak = start(2026, 11, 1, 7, 10), Mock()
+    with patch.multiple(run.skill, speak_dialog=speak, _display_alert=Mock(),
+                        _update_homescreen=Mock(), ask_for_prenotification=Mock()), \
+            patch("ovos_skill_alerts.util.parse_utils.get_session_tz", return_value=CHICAGO):
+        getattr(run.skill, handler)(Message(
+            "", {"utterance": utterance, "lang": "en-US"}, {"lang": "en-US"}))
+    run.schedules(1)
+    assert "half past one" in speak.call_args[0][1]["begin"]
+    _rings_at(run, _utc(2026, 11, 1, 7, 30))
+
+
+def test_a_bus_alarm_in_the_second_hour(start):
+    run = start(2026, 11, 1, 7, 10)
+    assert _create(run, CHICAGO, alert_type="alarm", expiration="2026-11-01T01:30:00")["ok"]
+    run.schedules(1)
+    _rings_at(run, _utc(2026, 11, 1, 7, 30))
+
+
+@pytest.mark.parametrize("now, alarm, stored", [
+    # a stopwatch starts in the first hour, and is over at once
+    ((2026, 11, 1, 6, 50, 1), (2026, 11, 1, 1, 50), (2026, 11, 1, 6, 50)),
+    # both are over
+    ((2026, 11, 1, 7, 40), (2026, 11, 1, 1, 30), (2026, 11, 1, 7, 30)),
+    # the change of the next year
+    ((2026, 11, 1, 7, 10), (2027, 11, 7, 1, 30), (2027, 11, 7, 6, 30)),
+])
+def test_which_of_the_two_hours_is_stored(start, now, alarm, stored):
+    start(*now)
+    alert = Alert.create(expiration=dt.datetime(*alarm, tzinfo=CHICAGO))
+    assert alert.awaited_expiration == _utc(*stored)

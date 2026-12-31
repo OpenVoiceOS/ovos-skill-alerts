@@ -35,7 +35,7 @@ from zoneinfo import ZoneInfo
 
 import icalendar
 from dateutil.relativedelta import relativedelta
-from dateutil.tz import datetime_exists, gettz, resolve_imaginary
+from dateutil.tz import datetime_ambiguous, datetime_exists, gettz, resolve_imaginary
 from json_database.utils import merge_dict
 from ovos_config import Configuration
 from ovos_config.locale import get_default_tz, get_default_lang
@@ -356,7 +356,8 @@ class Alert:
     def expiration(self, new_expiration: Union[dt.datetime, dt.date]):
         """A time that a clock change skips is the time after the gap, as in RFC
         5545, section 3.3.5: 02:30 is 03:30. A repeating alert is back at 02:30
-        on the next day."""
+        on the next day. In the second pass of an hour that comes twice, a time
+        that is over is the second one."""
         if new_expiration.__class__ == dt.date:
             new_expiration = dt.datetime.combine(new_expiration, dt.time.min) \
                 .replace(tzinfo=self.timezone)
@@ -365,6 +366,10 @@ class Alert:
         if not datetime_exists(new_expiration):
             self._data["repeat_time_of_day"] = \
                 new_expiration.astimezone(self.timezone).time().isoformat()
+        now = dt.datetime.now(new_expiration.tzinfo)
+        if datetime_ambiguous(new_expiration) and now.fold \
+                and new_expiration.timestamp() < now.timestamp():
+            new_expiration = new_expiration.replace(fold=1)
         self._data["next_expiration_time"] = \
             resolve_imaginary(new_expiration).isoformat()
 
