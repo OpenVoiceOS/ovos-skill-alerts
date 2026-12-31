@@ -29,7 +29,7 @@
 import datetime as dt
 import re
 from time import time
-from typing import Optional, List, Union, Tuple, Any
+from typing import Optional, List, Union, Tuple, Any, Set
 from uuid import uuid4
 
 from dateutil.relativedelta import relativedelta
@@ -511,6 +511,24 @@ def _names_its_own_time(alert: Alert, lang: str) -> bool:
         int(clock[1]) in (due.hour, due.hour % 12 or 12)
 
 
+def first_repeat(time: dt.datetime, repeat_days: Union[Set[Weekdays], List[Weekdays], None],
+                 text: str = "", lang: str = None) -> dt.datetime:
+    """The first time from ``time`` on that is on a repeat day, at the same clock time.
+
+    A day that ``text`` names for ``time`` stays: "tomorrow at 7 and every weekday".
+    """
+    if not repeat_days or Weekdays(time.weekday()) in repeat_days:
+        return time
+    wall = time.replace(tzinfo=None)
+    if text:
+        named, _ = _split_day(text, lang, _wall_clock(dt.datetime.now(time.tzinfo)))
+        if named and named[0] <= wall < named[1]:
+            return time
+    while Weekdays(time.weekday()) not in repeat_days:
+        time += dt.timedelta(days=1)
+    return time
+
+
 def build_alert_from_intent(message: Message) -> Optional[Alert]:
     """
     Parses alert parameters from an intent message and constructs an Alert object.
@@ -547,9 +565,12 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
 
     # Parse data in a specific order since tokens are mutated in parse methods
     data["priority"] = parse_alert_priority_from_message(message, tokens)
+    text = " ".join(tokens)
     # a repeating alert whose time is over waits for its next day by itself
     alert_time = parse_alert_time_from_message(message, tokens, timezone, anchor_time,
                                                new_entry=not repeat)
+    if alert_time:
+        alert_time = first_repeat(alert_time, repeat_days, text, lang)
     until = parse_end_condition_from_message(message, tokens, timezone, alert_time or anchor_time)
     data["audio_file"] = parse_audio_file_from_message(message, tokens)
 
@@ -656,6 +677,20 @@ def _voc_match_index(tokens: Tokens, resource: str, lang: str = None) -> Optiona
     return None
 
 
+def _read_weekday(word: str, lang: str) -> Optional[Weekdays]:
+    """The day of the week that a word names. "Tomorrow" is another weekday when
+    it is read eight days later, and "april" is the same date."""
+    now = dt.datetime.now(get_default_tz())
+    readings = [extract_datetime(word, lang, now + dt.timedelta(days=days)) for days in (0, 8)]
+    if None in readings:
+        return None
+    first, later = (time for time, _ in readings)
+    if first.time() != dt.time() or first.date() == later.date() \
+            or first.weekday() != later.weekday():
+        return None
+    return Weekdays(first.weekday())
+
+
 def parse_repeat_from_message(message: Message,
                               tokens: Optional[list] = None) -> Union[List[Weekdays], dt.timedelta]:
     """
@@ -707,7 +742,6 @@ def parse_repeat_from_message(message: Message,
         repeat_clause = tokens.pop(repeat_index)
         repeat_days = list()
         remainder = ""
-        zero_hour = dt.time()
         # Parse repeat days
         if voc_match(repeat_clause, "days", lang):
             for word in repeat_clause.split():  # Iterate over possible weekdays
@@ -715,13 +749,9 @@ def parse_repeat_from_message(message: Message,
                     # Don't try to parse time intervals
                     remainder += f' {word}'
                     continue
-                extracted_content = extract_datetime(word, lang)
-                if not extracted_content:
-                    remainder += f' {word}'
-                    continue
-                extracted_dt = extracted_content[0]
-                if extracted_dt.time() == zero_hour:
-                    repeat_days.append(Weekdays(extracted_dt.weekday()))
+                weekday = _read_weekday(word, lang)
+                if weekday is not None:
+                    repeat_days.append(weekday)
                     remainder += '\n'
                 else:
                     remainder += f' {word}'

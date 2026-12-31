@@ -42,6 +42,9 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    When you name the day, as in "today from 9 in the morning to 3 in the afternoon", the alert does not move to the next day.
    For a new alarm, reminder or event, the skill then asks for a time.
    In a question, a range that has started is that of today.
+6. An alert that repeats on weekdays rings first on the first of these days.
+   "Every tuesday at 9 am", said on a Tuesday at 13:04, rings first on the next Tuesday.
+   When the request names the first day, as in "tomorrow at 7 am and every weekday", the alert rings on that day too.
 
 When you create an alert, the skill reads the time in that sentence in the time zone of the session.
 Without one, it uses the time zone in `mycroft.conf`.

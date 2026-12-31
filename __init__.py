@@ -67,6 +67,7 @@ from ovos_skill_alerts.util.parse_utils import (
     add_elapsed,
     tokenize_utterance,
     build_alert_from_intent,
+    first_repeat,
     parse_alert_name_from_message,
     parse_timedelta_from_message,
     parse_relative_time_from_message,
@@ -325,9 +326,9 @@ class AlertSkill(ConversationalSkill):
                 "alarm_ask_time", validator=validate_dt_or_delta, num_retries=0
             )
             if isinstance(time_, datetime):
-                alarm.expiration = time_
+                alarm.expiration = first_repeat(time_, alarm.repeat_days)
             elif isinstance(time_, timedelta):
-                alarm.expiration = add_elapsed(alarm.created, time_)
+                alarm.expiration = first_repeat(add_elapsed(alarm.created, time_), alarm.repeat_days)
             else:
                 self.speak_dialog("error_no_time", {"kind": "alarm"}, wait=True)
                 return
@@ -396,9 +397,9 @@ class AlertSkill(ConversationalSkill):
             )
             #if response and response != "no":
             if isinstance(time_, datetime):
-                alert.expiration = time_
+                alert.expiration = first_repeat(time_, alert.repeat_days)
             elif isinstance(time_, timedelta):
-                alert.expiration = add_elapsed(alert.created, time_)
+                alert.expiration = first_repeat(add_elapsed(alert.created, time_), alert.repeat_days)
             # will be handled as todo entry
             else:
                 alert.alert_type = AlertType.TODO
@@ -479,6 +480,9 @@ class AlertSkill(ConversationalSkill):
         if not all_day:
             if isinstance(rescheduled_time, (timedelta, relativedelta)):
                 rescheduled_time = alert.expiration + rescheduled_time
+            elif not once:
+                rescheduled_time = first_repeat(rescheduled_time, alert.repeat_days,
+                                                message.data["utterance"], self.lang)
             # a copy tells when the moved alert rings, before the stored one changes
             moved = deepcopy(alert)
             if once:
