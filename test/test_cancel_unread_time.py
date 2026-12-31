@@ -113,9 +113,11 @@ def test_two_times_cancel_no_alarm_at_a_third_one(run, lang, utterance):
 def test_a_bound_cancels_none_of_several_alarms(run, lang, utterance, bound):
     other = run.manager.add_alert(Alert.create(
         expiration=NOW + dt.timedelta(hours=6), alert_name="swim", alert_type=AlertType.ALARM))
-    assert _cancel(run, lang, utterance, bound) == KEPT
-    assert other in run.manager.pending_alerts
-    run.manager.rm_alert(other)
+    result = _cancel(run, lang, utterance, bound)
+    other_stays = other in run.manager.pending_alerts
+    if other_stays:
+        run.manager.rm_alert(other)
+    assert (result, other_stays) == (KEPT, True)
 
 
 @pytest.mark.parametrize("utterance, name", [
