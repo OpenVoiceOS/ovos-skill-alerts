@@ -1643,12 +1643,9 @@ class AlertSkill(ConversationalSkill):
 
         expiration = when("expiration")
         if alert_type == AlertType.TIMER and data.get("duration") is not None:
-            expiration = datetime.now(tz) + timedelta(seconds=float(data["duration"]))
+            expiration = add_elapsed(datetime.now(tz), timedelta(seconds=float(data["duration"])))
         if expiration is None:
             raise ValueError("expiration (or duration, for a timer) is needed")
-        repeats = data.get("repeat_days") or data.get("repeat_frequency") or data.get("until")
-        if expiration <= datetime.now(tz) and not repeats:
-            raise ValueError("expiration is in the past")
         repeat_days = {Weekdays(int(d)) for d in data.get("repeat_days") or []} or None
         pre = data.get("prenotification")
         alert = Alert.create(
