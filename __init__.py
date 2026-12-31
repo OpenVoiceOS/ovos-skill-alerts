@@ -180,12 +180,18 @@ class AlertSkill(ConversationalSkill):
         return file
 
     @property
-    def play_volume(self) -> int:
+    def play_volume(self) -> float:
         """
-        Return the volume to play audio files at
+        Return the volume to play audio files at, 1 for 100 percent
         """
-        LOG.debug(f"play_volume: {int(self.settings.get('play_volume', 100))}")
-        return int(self.settings.get('play_volume', 100)) / 100
+        try:
+            percent = int(self.settings.get("play_volume"))
+        except (TypeError, ValueError):
+            percent = -1
+        if percent < 0:
+            LOG.error("Invalid `play_volume` in settings, the default is used")
+            percent = DEFAULT_SETTINGS["play_volume"]
+        return percent / 100
 
     @property
     def snooze_duration(self) -> timedelta:
@@ -205,9 +211,9 @@ class AlertSkill(ConversationalSkill):
         Return the number of seconds to repeat an alert before marking it missed
         """
         timeout_minutes = self.settings.get('timeout_min') or 1
-        if not isinstance(timeout_minutes, (int, float,)):
+        if not isinstance(timeout_minutes, (int, float,)) or timeout_minutes < 0:
             LOG.error(f'Invalid `timeout_min` in settings. '
-                      f'Expected int/float but got: {type(timeout_minutes)}')
+                      f'Expected a positive number but got: {timeout_minutes!r}')
             timeout_minutes = 1
         return 60 * timeout_minutes
 
@@ -2062,12 +2068,14 @@ class AlertSkill(ConversationalSkill):
         if alert.alert_type == AlertType.TIMER:
             escalate = False
 
+        # seconds between two increments of 10% vol, 0 without escalation
+        steps = 0
         if escalate:
-            volume = 0.1
-            # half of the time play on full loudness, increments of 10% vol
-            steps = int(timeout / 2 / ((max_volume - volume) / 0.1))
-        else:
-            volume = max_volume
+            max_volume = max(max_volume, 0.1)
+            if max_volume > 0.1:
+                # half of the time play on full loudness
+                steps = int(timeout / 2 / ((max_volume - 0.1) / 0.1))
+        volume = 0.1 if steps else max_volume
         self.bus.emit(Message("mycroft.volume.set", {"percent": volume}))
 
         alert_id = alert.ident
@@ -2103,9 +2111,9 @@ class AlertSkill(ConversationalSkill):
         while self.alert_manager.get_alert_status(alert_id) == \
                 AlertState.ACTIVE and secs_played < timeout:
             secs_played += 1
-            if escalate and secs_played % steps == 0 \
+            if steps and secs_played % steps == 0 \
                     and volume < max_volume:
-                volume_step = min(0.1, self.play_volume - volume)
+                volume_step = min(0.1, max_volume - volume)
                 volume = round(volume + volume_step, 2)
                 _data = {'play_sound': False}
                 if volume_step != 0.1:
