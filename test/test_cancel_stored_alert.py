@@ -65,9 +65,11 @@ def test_one_stored_alarm_is_cancelled(lang, utterance, stored, cancelled, tmp_p
     assert left == sorted(set(stored) - {cancelled})
 
 
-@pytest.mark.xfail(strict=True, reason="#553: the length is read as a point in time")
-@pytest.mark.parametrize("utterance", ["cancel the 45 minute timer",
-                                       "cancel the forty five minutes timer"])
+@pytest.mark.parametrize("utterance", [
+    pytest.param("cancel the 45 minute timer", marks=pytest.mark.xfail(
+        strict=True, reason="#553: the length is read as a point in time")),
+    "cancel the forty five minutes timer",
+])
 def test_a_timer_is_cancelled_by_its_length(utterance, tmp_path):
     left = _names_after(utterance, {"twenty five minutes timer": _in(minutes=25),
                                     "forty five minutes timer": _in(minutes=40)},
