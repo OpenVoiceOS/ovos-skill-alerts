@@ -85,7 +85,7 @@ Say "no" to move only the next one.
 
 To cancel one alarm, say its time: "cancel the alarm at half past six in the evening". With the half of the day, the skill cancels only an alarm at that time, and nothing when none stands there. "Half past six" alone selects the alarm at that time in the morning or in the evening. When there is more than one, the skill reads the times and asks which one. Answer with a time ("half past six in the evening"), a part of the day ("the evening one"), a number of the list ("the second one") or "both". "Cancel" before the answer is fine: "cancel the evening one". Any other answer cancels nothing, and so does an answer with one more word: "keep the evening one", "what's the weather tomorrow". The name of an alarm is not an answer. When a word can be both an hour and "both", as "las dos" for alarms at two o'clock, name the part of the day.
 A time that the skill does not read as one clock time cancels nothing: "cancel the alarms after 7 pm", "cancel the alarm at 7 or at 9".
-The same rules apply to a reminder, to the start of an event and to the end of a timer. A timer also has a length: "cancel the 10 minute timer", "cancel the timer for 10".
+The same rules apply to a reminder, to the start of an event and to the end of a timer. A timer also has a length: "cancel the 10 minute timer". Say its unit, because "the timer for 10" is one that ends at ten o'clock.
 The skill cannot leave an alert out: "cancel all alarms except the one at 7 am" cancels nothing.
 To cancel the alerts of a period, name the day: "cancel the alarms on saturday".
 Read [Known limits](troubleshooting.md) before you use "cancel all".

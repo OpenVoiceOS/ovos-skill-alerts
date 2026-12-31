@@ -1154,7 +1154,7 @@ def alerts_at_requested_clock(message: Message, alerts: List[Alert]
 
     When the words around the time hold the name of an alert, only alerts with
     such a name count. A time in a name is not the time of the request: "my 5 pm
-    meeting". A timer counts by its length too: "the timer for 10".
+    meeting". A timer counts by a length with its unit too: nl "twee uur".
     :returns: the alerts, or None when the request names no single clock time,
         and whether the request leaves the half of the day open ("half past
         six"). The alerts are then those of both halves.
@@ -1168,8 +1168,7 @@ def alerts_at_requested_clock(message: Message, alerts: List[Alert]
         return None, False
     times, rest = clock
     alerts = timed + _named_in(rest, alerts, lang) or alerts
-    return _at_clock_or_length(alerts, _at_clock(alerts, times),
-                               _said_lengths(text, rest, alerts, lang)), len(times) > 1
+    return _at_clock_or_length(alerts, times, _said_length(text, lang), lang), len(times) > 1
 
 
 def _named_by_a_number(text: str, alerts: List[Alert], lang: str) -> List[Alert]:
@@ -1179,9 +1178,21 @@ def _named_by_a_number(text: str, alerts: List[Alert], lang: str) -> List[Alert]
 
 
 def _named_in(text: str, alerts: List[Alert], lang: str) -> List[Alert]:
-    """The alerts with a chosen name that stands in ``text``."""
+    """The alerts with a chosen name that stands in ``text``. A name that is only
+    a time or a number, "7 am", does not count."""
     return [alert for alert in alerts
-            if has_chosen_name(alert, lang) and _name_pattern(alert).search(text)]
+            if has_chosen_name(alert, lang) and _name_pattern(alert).search(text)
+            and not _is_a_time(alert.alert_name.lower(), lang)]
+
+
+def _is_a_time(name: str, lang: str) -> bool:
+    code = lang.split("-")[0].lower()
+    numbers = tag_numbers(name, code)
+    wall = _wall_clock(dt.datetime.now(get_default_tz()))
+    for found in (*numbers, *extract_timespans(name, code, wall)):
+        first, last = found.char_span
+        name = name[:first] + " " * (last - first) + name[last:]
+    return bool(numbers) and not any(char.isalnum() for char in name)
 
 
 def _name_pattern(alert: Alert) -> re.Pattern:
@@ -1236,28 +1247,25 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     for first, last in (mention.char_span for mention in now):
         rest = rest[:first] + " " * (last - first) + rest[last:]
     unread = _unread_numbers(text, rest, code)
-    joiners = {word.lower() for joiner in ("and", "until", "before_after")
-               for word in get_words_list(f"{joiner}.voc", lang)}
-    if len(alerts) == 1:
-        # "for 7" can mean it, and "before 7" never means an alert at 7
-        joiners -= set(get_words_list("answer_time_words.voc", lang))
-    joined = any(re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", rest) for word in joiners)
+    # "for 7" can mean the only alert, and "before 7" never means one at 7
+    joined = _joins(rest, lang, sure_only=len(alerts) == 1)
+    length = _said_length(text, lang) \
+        if any(alert.alert_type == AlertType.TIMER for alert in alerts) else None
     if not clocks:
-        if not re.search(r"\d:\d\d", rest) and not any(
+        if length or not re.search(r"\d:\d\d", rest) and not any(
                 _stands_as_hour(text, rest, number.char_span, lang, wall) for number in unread):
             # the time stands in the name: "the reminder for my 5 pm meeting"
             return _named_by_a_number(utterance, named, lang) and named or None
-        return _at_bare_number(alerts, unread[0], text, lang) \
-            if len(unread) == 1 and not joined else []
-    if len(clocks) > 1 or unread or joined:
+        return _at_bare_number(alerts, unread[0], text) if len(unread) == 1 and not joined else []
+    if len(clocks) > 1 or not length and (unread or joined):
         return []
     span, starts = clocks[0]
     start, end = span.start_datetime, span.end_datetime
-    if end - start > _INSTANT:
+    if end - start > _INSTANT and not length:
         return [alert for alert in alerts
                 if alert.expiration and start <= _wall_clock(alert.expiration) < end]
-    meant = _at_clock_or_length(alerts, _at_clock(alerts, [start, *starts]),
-                                _said_lengths(text, rest, alerts, lang))
+    times = [start] if starts[0].time() == start.time() else [start, *starts]
+    meant = _at_clock_or_length(alerts, times, length, lang)
     return meant if len(meant) == 1 else []
 
 
@@ -1280,11 +1288,9 @@ def _stands_as_hour(text: str, rest: str, extent: Tuple[int, int], lang: str,
                for mention in _dated_mentions("7" + text[last:], lang.split("-")[0].lower(), wall))
 
 
-def _at_bare_number(alerts: List[Alert], number: NumberMention, text: str,
-                    lang: str) -> List[Alert]:
+def _at_bare_number(alerts: List[Alert], number: NumberMention, text: str) -> List[Alert]:
     """The one alert that a number alone means, or none. "The 5th" is a day of the
-    month. "5" is a full hour in either half of the day, or a day. Beside a timer
-    it is an hour or a number of minutes."""
+    month. "5" is a full hour in either half of the day, or a day."""
     if not number.value.isdigit():
         return []
     value = int(number.value)
@@ -1295,13 +1301,10 @@ def _at_bare_number(alerts: List[Alert], number: NumberMention, text: str,
     hours = {value % 24} if value > 12 else {value % 24, (value + 12) % 24}
     at_hour = [alert for alert in alerts if value <= 24 and alert.expiration
                and alert.expiration.minute == 0 and alert.expiration.hour in hours]
-    lengths = [] if _is_said_as_hour(text[:first], lang) else [dt.timedelta(minutes=value)]
-    meant = _at_clock_or_length(alerts, at_hour, lengths)
-    if len(alerts) == 1:
-        # de "am 5." is a day, and it "delle 5." is the end of a sentence
-        return meant or (on_day if text[last:last + 1] == "." else [])
-    has_timer = any(alert.alert_type == AlertType.TIMER for alert in alerts)
-    return meant if len(meant) == 1 and (has_timer or meant == on_day) else []
+    if len(alerts) > 1:
+        return at_hour if at_hour == on_day and len(at_hour) == 1 else []
+    # de "am 5." is a day, and it "delle 5." is the end of a sentence
+    return at_hour or (on_day if text[last:last + 1] == "." else [])
 
 
 def _at_clock(alerts: List[Alert], times: List[dt.datetime]) -> List[Alert]:
@@ -1311,20 +1314,23 @@ def _at_clock(alerts: List[Alert], times: List[dt.datetime]) -> List[Alert]:
             and (alert.expiration.hour, alert.expiration.minute) in clocks]
 
 
-def _at_clock_or_length(alerts: List[Alert], at_clock: List[Alert],
-                        lengths: List[dt.timedelta]) -> List[Alert]:
-    """The alerts that a time means, when it can be a clock time or the length of
-    a timer. ``at_clock`` holds the ones of ``alerts`` at that clock time.
+def _at_clock_or_length(alerts: List[Alert], times: List[dt.datetime],
+                        length: Optional[dt.timedelta], lang: str) -> List[Alert]:
+    """The alerts at the clock of one of ``times``, or the timers of ``length``.
 
-    With several alerts, a length means the one timer that has it, and only when
-    no other alert stands at the clock time.
+    fr "2 heures" is a length and 02:00. When a timer has that length and another
+    alert stands at that time, the words mean neither. An hour in either half of
+    the day, nl "twee uur", is only a length for a timer.
     """
-    of_length = [alert for alert in alerts if _timer_length(alert) in lengths]
-    if len(alerts) == 1:
-        return at_clock or of_length
-    if not lengths or not any(alert.alert_type == AlertType.TIMER for alert in alerts):
+    at_clock = _at_clock(alerts, times)
+    if length is None:
         return at_clock
-    return of_length if len(of_length) == 1 and at_clock in ([], of_length) else []
+    if len(times) > 1 or get_words_list("clock_not_length.voc", lang):
+        at_clock = [alert for alert in at_clock if alert.alert_type != AlertType.TIMER]
+    of_length = [alert for alert in alerts if _timer_length(alert) == length]
+    if of_length and at_clock and of_length != at_clock:
+        return []
+    return of_length or at_clock
 
 
 def _timer_length(alert: Alert) -> Optional[dt.timedelta]:
@@ -1333,36 +1339,26 @@ def _timer_length(alert: Alert) -> Optional[dt.timedelta]:
     return alert.expiration.replace(microsecond=0) - alert.created
 
 
-def _said_lengths(text: str, rest: str, alerts: List[Alert], lang: str) -> List[dt.timedelta]:
-    """The lengths of a timer that the time in ``text`` can also name: nl "twee
-    uur", "1:30", and minutes for "10" alone. "At 10" and "10 o'clock" name none.
-    ``rest`` has a space for each character of the time."""
-    said = "".join(char if left == " " else " " for char, left in zip(text, rest))
-    digits = re.search(r"(\d+):(\d\d)", said)
-    numbers = tag_numbers(said, lang.split("-")[0].lower())
-    if not (digits or numbers):
-        return []
-    first, last = digits.span() if digits else (numbers[0].char_span[0], numbers[-1].char_span[1])
-    if _is_said_as_hour(text[:first], lang):
-        return []
-    # fr "de 19 heures" is only a clock time when no timer has 19 hours
-    length, _ = extract_duration(text, lang)
-    lengths = [length] if length in map(_timer_length, alerts) and length else []
-    if any(char.isalnum() for char in said[last:]):
-        return lengths
-    if digits:
-        major, minor = int(digits[1]), int(digits[2])
-        return lengths + [dt.timedelta(hours=major, minutes=minor),
-                          dt.timedelta(minutes=major, seconds=minor)]
-    if len(numbers) == 1 and numbers[0].value.isdigit():
-        lengths.append(dt.timedelta(minutes=int(numbers[0].value)))
-    return lengths
+def _said_length(text: str, lang: str) -> Optional[dt.timedelta]:
+    """The length that ``text`` names with its unit. None when a part of it is not
+    read: "30" in fr "1 heure 30". nl "om twee uur" is a clock time."""
+    length, rest = extract_duration(text, lang)
+    if length is None or voc_match(text, "clock_not_length", lang) \
+            or _joins(rest, lang, sure_only=True) \
+            or any(number.value.strip("0") and Reason.ARTICLE not in number.reasons
+                   for number in tag_numbers(rest, lang.split("-")[0].lower())):
+        return None
+    return length
 
 
-def _is_said_as_hour(before: str, lang: str) -> bool:
-    """Whether the words in front of a number make it an hour: "at", it "delle"."""
-    return any(re.search(r"(?<!\w)" + re.escape(word) + r"\.?\s*$", before)
-               for word in get_words_list("before_an_hour.voc", lang))
+def _joins(text: str, lang: str, sure_only: bool) -> bool:
+    """Whether ``text`` holds a bound or an "and". With ``sure_only``, a word that
+    also stands in front of a plain time does not count: nl "voor"."""
+    joiners = {word.lower() for joiner in ("and", "until", "before_after")
+               for word in get_words_list(f"{joiner}.voc", lang)}
+    if sure_only:
+        joiners -= set(get_words_list("answer_time_words.voc", lang))
+    return any(re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", text) for word in joiners)
 
 
 def alerts_in_answer(answer: str, alerts: List[Alert], lang: str) -> List[Alert]:

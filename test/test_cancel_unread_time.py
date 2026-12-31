@@ -15,6 +15,7 @@ from test_move_to_a_past_time import Run
 
 from ovos_skill_alerts.util import AlertType
 from ovos_skill_alerts.util.alert import Alert
+from ovos_skill_alerts.util.parse_utils import get_default_alert_name
 
 NOW = dt.datetime(2026, 3, 4, 10, tzinfo=get_default_tz())
 KEPT, CANCELLED = (True, "error_nothing_to_cancel"), (False, "confirm_cancel_alert")
@@ -151,10 +152,11 @@ def test_only_the_alarm_at_the_named_time_is_cancelled(run, lang, utterance):
 
 def _stay(run, lang, utterance, *times, kind=AlertType.ALARM, name="gym", length=None):
     """The times (day, hour, minute) of the alerts that stay. No question gets
-    an answer."""
+    an answer. A timer with no ``name`` gets its default name."""
     starts = {time: dt.datetime(2026, 3, *time, tzinfo=NOW.tzinfo) for time in times}
     stored = {run.manager.add_alert(Alert.create(
-        expiration=start, until=length and start + length, alert_name=name,
+        expiration=start, until=length and start + length,
+        alert_name=name or get_default_alert_name(start, kind, now_time=NOW, lang=lang),
         alert_type=kind)): time for time, start in starts.items()}
     with patch.multiple(run.skill, speak_dialog=Mock(), speak=Mock(),
                         get_response=Mock(return_value=None)):
@@ -471,7 +473,7 @@ TEN_MINUTES, TWO_HOURS = (4, 10, 10), (4, 12)
      "annulla il timer dopo le 19:00"),
     (AlertType.TIMER, "pt-PT", "cancela o temporizador das 19:00",
      "cancela o temporizador depois das 19:00"),
-    (AlertType.TIMER, "nl-NL", "annuleer de timer van 19 uur",
+    (AlertType.TIMER, "nl-NL", "annuleer de timer om 19 uur",
      "annuleer de timer na 19 uur"),
     (AlertType.TIMER, "da-DK", "slet timeren klokken 19",
      "slet timeren efter klokken 19"),
@@ -507,65 +509,106 @@ def test_a_time_selects_an_alert_of_each_kind(run, kind, lang, at_seven, after_s
      "avbryt timern på två timmar"),
 ])
 def test_a_timer_has_a_length(run, lang, plain, minutes, number, hours):
-    for utterance in (plain, minutes, number):
+    for utterance in (plain, minutes):
         assert _stay(run, lang, utterance, TEN_MINUTES, kind=AlertType.TIMER) == [], utterance
     for utterance in (plain, hours):
         assert _stay(run, lang, utterance, TWO_HOURS, kind=AlertType.TIMER) == [], utterance
-    assert _stay(run, lang, number, TWO_HOURS, kind=AlertType.TIMER) == [TWO_HOURS]
-    assert _stay(run, lang, number, TEN_MINUTES, TWO_HOURS, kind=AlertType.TIMER) == [TWO_HOURS]
+    for times in ([TEN_MINUTES], [TWO_HOURS], [TEN_MINUTES, TWO_HOURS]):
+        assert _stay(run, lang, number, *times, kind=AlertType.TIMER, name=None) == times
 
 
 @pytest.mark.parametrize("utterance, times, left", [
-    ("cancel the 1:30 timer", [(4, 10, 1, 30), TWO_HOURS], [TWO_HOURS]),
-    ("cancel the 1:30 timer", [(4, 11, 30), TWO_HOURS], [TWO_HOURS]),
-    ("cancel the timer for 45", [(4, 10, 45), TWO_HOURS], [TWO_HOURS]),
-    # 7 minutes or 7 o'clock
-    ("cancel the timer for 7", [(4, 10, 7), SEVEN_PM], [(4, 10, 7), SEVEN_PM]),
+    # a number with no unit is no length
+    ("cancel the 1:30 timer", [(4, 10, 1, 30), TWO_HOURS], [(4, 10, 1, 30), TWO_HOURS]),
+    ("cancel the timer for 45", [(4, 10, 45), TWO_HOURS], [(4, 10, 45), TWO_HOURS]),
+    ("cancel the timer for 5", [(4, 10, 5), (4, 10, 45)], [(4, 10, 5), (4, 10, 45)]),
     ("cancel the timer at 7", [(4, 10, 7), SEVEN_PM], [(4, 10, 7)]),
     ("cancel the timer at 7 o'clock", [(4, 10, 7), SEVEN_PM], [(4, 10, 7)]),
-    # 5 minutes or 5 o'clock, and only one of them is there
-    ("cancel the timer for 5", [(4, 17), (4, 10, 45)], [(4, 17), (4, 10, 45)]),
-    ("cancel the timer for 5", [(4, 17), (4, 10, 5), (4, 10, 45)], [(4, 17), (4, 10, 5), (4, 10, 45)]),
-    ("cancel the timer for 5", [(4, 10, 5), (4, 10, 45)], [(4, 10, 45)]),
     ("cancel the timer at 7 pm", [(4, 10, 7), SEVEN_PM], [(4, 10, 7)]),
 ])
-def test_a_number_is_the_length_or_the_end_of_a_timer(run, utterance, times, left):
-    assert _stay(run, "en-US", utterance, *times, kind=AlertType.TIMER) == left
+def test_a_number_alone_is_the_end_of_a_timer(run, utterance, times, left):
+    assert _stay(run, "en-US", utterance, *times, kind=AlertType.TIMER, name=None) == left
 
 
 @pytest.mark.parametrize("lang, utterance, minutes", [
-    ("en-US", "cancel the timer at 8", 20), ("en-US", "cancel the timer at 2", 14),
-    ("en-US", "cancel the timer at 7", 19), ("en-US", "cancel the timer at 8 o'clock", 20),
+    ("en-US", "cancel the timer at 8", 20), ("en-US", "cancel the timer at 8", 8),
+    ("en-US", "cancel the timer at 2", 14), ("en-US", "cancel the timer at 7", 19),
     ("en-US", "cancel the timer at 8 o'clock", 8), ("en-US", "cancel the timer for 8", 20),
+    ("en-US", "cancel the timer at quarter past 8", 8),
+    ("en-US", "cancel the timer for quarter to 8", 8),
     ("de-DE", "lösche den Timer um 8", 20), ("de-DE", "lösche den Timer um 8 Uhr", 8),
-    ("fr-FR", "annule le minuteur à 8 heures", 20),
+    ("de-DE", "lösche den Timer um halb 8", 8), ("de-DE", "lösche den Timer um halb acht", 8),
+    ("de-DE", "lösche den Timer um Viertel vor 8", 8),
+    ("de-DE", "lösche den Timer für Viertel nach 8", 8),
+    ("fr-FR", "annule le minuteur à 8 heures", 20), ("fr-FR", "annule le minuteur de 8 heures", 8),
     ("es-ES", "cancela el temporizador de las 8", 20),
-    ("it-IT", "annulla il timer delle 8", 20), ("pt-PT", "cancela o temporizador das 8", 20),
+    ("es-ES", "cancela el temporizador de las 8 y media", 8),
+    ("it-IT", "annulla il timer delle 8", 20), ("it-IT", "annulla il timer alle ore 8", 8),
+    ("it-IT", "annulla il timer all'una", 1), ("pt-PT", "cancela o temporizador das 8", 20),
+    ("pt-PT", "cancela o temporizador da uma", 1),
     ("nl-NL", "annuleer de timer van een uur", 13), ("nl-NL", "annuleer de timer om 8 uur", 8),
-    ("da-DK", "slet timeren klokken 8", 20), ("sv-SE", "avbryt timern klockan 8", 20),
+    ("nl-NL", "annuleer de timer om kwart voor 8", 8),
+    ("da-DK", "slet timeren klokken 8", 20), ("da-DK", "slet timeren klokken kvart i 8", 8),
+    ("nb-NO", "avbryt timeren kvart over 8", 8), ("sv-SE", "avbryt timern klockan 8", 20),
+    ("sv-SE", "avbryt timern klockan kvart i 8", 8), ("pl-PL", "anuluj minutnik o wpół do ósmej", 8),
+    ("pl-PL", "anuluj minutnik na godzinę 8", 8), ("fi-FI", "peruuta ajastin kahdeksalta", 8),
+    ("ru-RU", "отмени таймер в половине восьмого", 8),
 ])
 def test_a_clock_time_is_no_length(run, lang, utterance, minutes):
     timer = (4, 10, minutes)
-    for times in ([timer], [timer, (4, 10, 45)], [timer, (4, 10, 45), (4, 16)]):
-        assert _stay(run, lang, utterance, *times, kind=AlertType.TIMER) == times
+    for times in ([timer, (4, 10, 45)], [timer, (4, 10, 45), (4, 16)]):
+        assert _stay(run, lang, utterance, *times, kind=AlertType.TIMER, name=None) == times
 
 
-@pytest.mark.parametrize("lang, utterance", [
-    ("en-US", "cancel the timer for 20"), ("de-DE", "lösche den Timer für 20"),
-    ("fr-FR", "annule le minuteur de 20"), ("es-ES", "cancela el temporizador de 20"),
-    ("it-IT", "annulla il timer di 20"), ("pt-PT", "cancela o temporizador de 20"),
-    ("nl-NL", "annuleer de timer van 20"), ("da-DK", "slet timeren på 20"),
-    ("sv-SE", "avbryt timern på 20"),
+@pytest.mark.parametrize("lang, utterance, minutes", [
+    ("nl-NL", "annuleer de timer van een half uur", 30),
+    ("nl-NL", "annuleer de timer voor een half uur", 30),
+    ("nl-NL", "annuleer de timer van half uur", 30),
+    ("nl-NL", "annuleer de timer van anderhalf uur", 90),
+    ("nl-NL", "annuleer de timer van tweeënhalf uur", 150),
+    ("nl-NL", "annuleer de timer van een uur", 60), ("nl-NL", "annuleer de timer voor een uur", 60),
+    ("nl-NL", "annuleer de timer van twee uur", 120),
+    ("nl-NL", "annuleer de timer voor twee uur", 120),
+    ("nl-NL", "annuleer de timer voor 2 uur", 120),
+    ("fr-FR", "annule le minuteur d'une demi-heure", 30),
+    ("fr-FR", "annule le minuteur d'un quart d'heure", 15),
+    ("fr-FR", "annule le minuteur d'une heure et demie", 90),
+    ("fr-FR", "annule le minuteur de 2 heures", 120),
+    ("en-US", "cancel the half hour timer", 30),
+    ("en-US", "cancel the two and a half hour timer", 150),
+    ("de-DE", "lösche den Timer für eine halbe Stunde", 30),
+    ("es-ES", "cancela el temporizador de media hora", 30),
 ])
-def test_twenty_is_a_length_or_an_hour(run, lang, utterance):
-    twenty, at_eight = (4, 10, 20), (4, 20)
-    assert _stay(run, lang, utterance, twenty, kind=AlertType.TIMER) == []
-    assert _stay(run, lang, utterance, twenty, TWO_HOURS, kind=AlertType.TIMER) == [TWO_HOURS]
-    assert _stay(run, lang, utterance, twenty, SIX_PM, TWO_HOURS,
-                 kind=AlertType.TIMER) == [SIX_PM, TWO_HOURS]
-    assert _stay(run, lang, utterance, twenty, at_eight, kind=AlertType.TIMER) == [twenty, at_eight]
-    assert _stay(run, lang, utterance, at_eight, TWO_HOURS,
-                 kind=AlertType.TIMER) == [at_eight, TWO_HOURS]
+def test_a_length_with_its_unit_names_a_timer(run, lang, utterance, minutes):
+    def ends(length):
+        return 4, 10 + length // 60, length % 60
+    timer, others = ends(minutes), [ends(45), ends(200)]
+    assert _stay(run, lang, utterance, timer, kind=AlertType.TIMER, name=None) == []
+    assert _stay(run, lang, utterance, timer, others[0], kind=AlertType.TIMER,
+                 name=None) == others[:1]
+    assert _stay(run, lang, utterance, timer, *others, kind=AlertType.TIMER, name=None) == others
+
+
+@pytest.mark.parametrize("lang, utterance, minutes", [
+    # 14:00, 13:00 and 15:00
+    ("nl-NL", "annuleer de timer van twee uur", 240), ("nl-NL", "annuleer de timer van een uur", 180),
+    ("nl-NL", "annuleer de timer van drie uur", 300),
+    # only a part of the length is read
+    ("fr-FR", "annule le minuteur de 1 heure 30", 60),
+    ("fr-FR", "annule le minuteur d'une heure trente", 60),
+    ("fr-FR", "annule le minuteur de 2 heures 30", 120),
+    ("fr-FR", "annule le minuteur de 1 heure 15", 60),
+])
+def test_a_length_leaves_the_timers_of_another_length(run, lang, utterance, minutes):
+    times = [(4, 10, 20), (4, 10 + minutes // 60)]
+    assert _stay(run, lang, utterance, *times, kind=AlertType.TIMER, name=None) == times
+
+
+@pytest.mark.parametrize("utterance, name", [
+    ("cancel the alarm at 7", "7"), ("cancel the alarm at 7 am", "7 am")])
+def test_a_name_that_is_only_a_time_is_no_name(run, utterance, name):
+    assert _names_that_stay(run, "en-US", utterance, ("gym", AlertType.ALARM, (5, 7)),
+                            (name, AlertType.ALARM, (4, 16))) == [name]
 
 
 def _names_that_stay(run, lang, utterance, *alerts):
@@ -581,6 +624,23 @@ def _names_that_stay(run, lang, utterance, *alerts):
     for ident in left:
         run.manager.rm_alert(ident)
     return [names[ident] for ident in left]
+
+
+def test_a_length_is_found_when_the_clock_moves(run):
+    alerts = [("tea", AlertType.TIMER, (4, 12)), ("rice", AlertType.TIMER, (4, 11))]
+    names = {run.manager.add_alert(Alert.create(
+        expiration=dt.datetime(2026, 3, *time, tzinfo=NOW.tzinfo), alert_name=name,
+        alert_type=kind)): name for name, kind, time in alerts}
+    run.clock.move_to(NOW + dt.timedelta(minutes=3))
+    with patch.multiple(run.skill, speak_dialog=Mock(), speak=Mock()):
+        run.skill.handle_cancel_alert(Message(
+            "cancel_alert.intent", {"utterance": "annuleer de timer voor twee uur", "lang": "nl-NL"},
+            {"lang": "nl-NL"}))
+    run.clock.move_to(NOW)
+    left = [ident for ident in names if ident in run.manager.pending_alerts]
+    for ident in left:
+        run.manager.rm_alert(ident)
+    assert [names[ident] for ident in left] == ["rice"]
 
 
 def test_everything_at_eight_leaves_a_timer_of_twenty_minutes(run):
