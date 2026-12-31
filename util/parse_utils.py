@@ -521,7 +521,8 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
     tokens = tokenize_utterance(message)
     alert_type = get_alert_type(message)
 
-    repeat = parse_repeat_from_message(message, tokens)
+    repeat = parse_repeat_from_message(message, tokens,
+                                       new_reminder=alert_type == AlertType.REMINDER)
     if isinstance(repeat, dt.timedelta):
         repeat_interval = repeat
         repeat_days = None
@@ -638,23 +639,40 @@ def _voc_match_index(tokens: Tokens, resource: str, lang: str = None) -> Optiona
     return None
 
 
-def _is_everyday(message: Message, utterance: str, lang: str) -> bool:
+def _is_everyday(message: Message, utterance: str, lang: str, new_reminder: bool) -> bool:
     """Whether the request repeats each day.
 
-    An adjective names an alert that already repeats when the request also names
-    one day: "remind me to turn off the daily alarm tomorrow at 7".
+    The text of a new reminder can name an alert that repeats: "remind me to turn
+    off the daily alarm tomorrow at 7" is one reminder, on the day that it names.
     """
     rest = _without(utterance, "everyday_adjective", lang)
+    if message.data.get("everyday") or voc_match(rest, "everyday", lang=lang):
+        return True
     if rest == utterance:
-        return bool(message.data.get("everyday")) or voc_match(utterance, "everyday", lang=lang)
-    if voc_match(rest, "everyday", lang=lang) or voc_match(rest, "until", lang=lang):
+        return False
+    if not new_reminder or voc_match(rest, "until", lang=lang) \
+            or _is_reminder_everyday(utterance, lang):
         return True
     days, _ = _split_day(utterance, lang, _wall_clock(dt.datetime.now(get_session_tz(message))))
-    return not days or not dt.timedelta() < days[1] - days[0] <= dt.timedelta(days=1)
+    return not days or days[1] - days[0] > dt.timedelta(days=1)
+
+
+def _is_reminder_everyday(utterance: str, lang: str) -> bool:
+    """Whether the adjective stands at the word for a reminder: "daily reminder",
+    "lembrete diário"."""
+    kinds = tuple(word.lower() for word in get_words_list("reminder.voc", lang) if word)
+    return any(
+        word.startswith(kinds)
+        for phrase in get_words_list("everyday_adjective.voc", lang)
+        for found in re.finditer(r"(?:\w+ )?\b" + re.escape(phrase.lower()) + r"\b(?: \w+)?",
+                                 utterance.lower())
+        for word in found.group().split())
 
 
 def parse_repeat_from_message(message: Message,
-                              tokens: Optional[list] = None) -> Union[List[Weekdays], dt.timedelta]:
+                              tokens: Optional[list] = None,
+                              new_reminder: bool = False
+                              ) -> Union[List[Weekdays], dt.timedelta]:
     """
     Parses the repeat schedule from a message, returning repeat weekdays or an interval.
       
@@ -663,6 +681,7 @@ def parse_repeat_from_message(message: Message,
     Args:
         message: The message containing the utterance and intent data.
         tokens: Optional list of tokens to update as repeat information is parsed.
+        new_reminder: The message makes a reminder, so its text can name another alert.
     
     Returns:
         A list of `Weekdays` if repeating on specific days, or a `timedelta` if repeating at a fixed interval.
@@ -678,7 +697,7 @@ def parse_repeat_from_message(message: Message,
     # keywords: chronologia reads pt "fim de semana" as the coming weekend,
     # and the name would keep the words.
     utt = message.data.get("utterance", "")
-    if _is_everyday(message, utt, lang):
+    if _is_everyday(message, utt, lang, new_reminder):
         repeat_days = [Weekdays(i) for i in range(0, 7)]
         if not message.data.get("everyday"):
             _strip_voc_phrase(tokens, "everyday", lang)
