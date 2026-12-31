@@ -38,9 +38,8 @@ The name of an alert can be a word of the command, such as "set" ([#499](https:/
 
 ## Changes
 
-- A request to change the repeat of an alert, such as "change my alarm to repeat every monday", does not change it.
-  With "every day", "on weekdays" or "on weekends", the skill can say that it did.
-  Cancel the alert and set it again, for example "set an alarm every weekday at 7 am".
+- When you change the repeat of an alert that rings once, the first ring stays at its old time.
+  "Change my alarm to repeat every monday" for an alarm of tomorrow rings tomorrow, and then each Monday.
 - A request such as "extend my event to last for 2 hours" fails, and the end of the alert stays the same.
   A new spoken request with a length does not help: "at 3 pm for 2 hours" gives a start 2 hours from the request, and no end.
   With CalDAV sync, change the end of the event on the server.

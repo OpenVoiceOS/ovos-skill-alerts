@@ -677,7 +677,7 @@ def parse_repeat_from_message(message: Message,
             _strip_voc_phrase(tokens, "weekdays", lang)
     elif message.data.get("repeat") or voc_match(utt, "repeat", lang=lang):
         tokens = tokens or tokenize_utterance(message)
-        if message.data.get("repeat"):
+        if message.data.get("repeat") in tokens:
             repeat_index = tokens.index(message.data["repeat"]) + 1
         else:
             repeat_index = _voc_match_index(tokens, "repeat", lang)

@@ -545,14 +545,14 @@ class AlertManager:
         return new_alert
         
     def reschedule_repeat(self, alert: Alert,
-                          new_repeat: Union[dt.timedelta, set]):
+                          new_repeat: Union[dt.timedelta, List[Weekdays]]):
 
         alert.reset_repeat()
-        if isinstance(new_repeat, set):
-            alert._data["repeat_days"] = new_repeat
-        elif isinstance(new_repeat, dt.timedelta):
-            alert._data["repeat_frequency"] = round(new_repeat.total_seconds())
-        
+        by_length = isinstance(new_repeat, dt.timedelta)
+        alert._data["repeat_days"] = None if by_length else [day.value for day in new_repeat]
+        alert._data["repeat_frequency"] = \
+            round(new_repeat.total_seconds()) if by_length else None
+
         self.reschedule_alert(alert)
         return alert.expiration
         
