@@ -146,39 +146,43 @@ class AlertSkill(ConversationalSkill):
         """
         return self.settings.get('speak_timer', True)
 
+    def _find_sound(self, name) -> Optional[str]:
+        """
+        The path of a sound file, or None after an error in the log
+        :param name: a full path, or the name of a resource of the skill
+        """
+        if isinstance(name, str):
+            if os.path.isfile(name):
+                return name
+            # find_resource raises for a full path, and it logs a missing name
+            if not os.path.isabs(name):
+                try:
+                    found = self.find_resource(name, "snd")
+                    # it takes the name as a pattern: "*" finds any file
+                    if not found or os.path.basename(found) == os.path.basename(name):
+                        return found
+                except ValueError:  # "**beep" is no valid pattern
+                    pass
+        LOG.error(f"This is no sound file: {name!r}")
+        return None
+
     @property
     def alarm_sound_file(self) -> str:
         """
-        Return the path to a valid alarm sound resource file
+        Return the path of the alarm sound in the settings, else of the default
         """
-        filename = self.settings.get('sound_alarm') or 'default-alarm.wav'
-        if os.path.isfile(filename):
-            return filename
-        file = self.find_resource(filename)
-        if not file:
-            LOG.warning(f'Could not resolve requested file: {filename}')
-            file = os.path.join(os.path.dirname(__file__), 'res', 'snd',
-                                'default-alarm.wav')
-        if not file:
-            raise FileNotFoundError(f"Could not resolve sound: {filename}")
-        return file
+        filename = self.settings.get('sound_alarm')
+        return (filename and self._find_sound(filename)) or \
+            os.path.join(os.path.dirname(__file__), 'res', 'snd', 'default-alarm.wav')
 
     @property
     def timer_sound_file(self) -> str:
         """
-        Return the path to a valid timer sound resource file
+        Return the path of the timer sound in the settings, else of the default
         """
-        filename = self.settings.get('sound_timer') or 'default-timer.wav'
-        if os.path.isfile(filename):
-            return filename
-        file = self.find_resource(filename)
-        if not file:
-            LOG.warning(f'Could not resolve requested file: {filename}')
-            file = os.path.join(os.path.dirname(__file__), 'res', 'snd',
-                                'default-timer.wav')
-        if not file:
-            raise FileNotFoundError(f"Could not resolve sound: {filename}")
-        return file
+        filename = self.settings.get('sound_timer')
+        return (filename and self._find_sound(filename)) or \
+            os.path.join(os.path.dirname(__file__), 'res', 'snd', 'default-timer.wav')
 
     @property
     def play_volume(self) -> float:
@@ -2084,19 +2088,14 @@ class AlertSkill(ConversationalSkill):
                 alert.ocp_request = None
 
         if not alert.ocp_request:
-            if alert.audio_file:
-                LOG.debug(alert.audio_file)
+            to_play = alert.audio_file and self._find_sound(alert.audio_file)
+            if to_play:
                 self.speak_dialog("expired_audio_alert_intro", wait=True)
-                to_play = self.find_resource(alert.audio_file, "snd")
             elif alert.alert_type == AlertType.ALARM:
                 to_play = self.alarm_sound_file
             elif alert.alert_type == AlertType.TIMER:
                 to_play = self.timer_sound_file
-            else:
-                LOG.error(f"Audio File Not Specified")
-                to_play = None
-
-            if not to_play:
+            else:  # a reminder or an event has no default sound
                 self._speak_notify_expired(alert)
                 return
 
