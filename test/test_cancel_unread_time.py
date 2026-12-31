@@ -71,7 +71,7 @@ def _cancel(run, lang, utterance, at, kind=AlertType.ALARM, name="gym"):
     ("sv-SE", "avbryt alarm efter klockan 19:00"),
     # read in part, or not at all
     ("en-US", "cancel the alarm at 945 am"),
-    ("en-US", "cancel the alarm for 7"),
+    ("en-US", "cancel the alarm at 7:75"),
     ("de-DE", "lösche den Wecker um drei viertel zehn"),
     ("fr-FR", "annule l'alarme de midi quarante"),
     ("nl-NL", "annuleer het alarm van negen uur vijfenveertig"),
@@ -123,6 +123,7 @@ def test_a_bound_cancels_none_of_several_alarms(run, lang, utterance, bound):
 @pytest.mark.parametrize("utterance, name", [
     ("cancel the before school alarm at 7 am", "before school"),
     ("cancel the alarm for route 66", "route 66"),
+    ("cancel the alarm for apartment 9", "apartment"),
     ("cancel the 7 am or 9 am alarm", "7 am or 9 am"),
 ])
 def test_the_name_of_the_alarm_is_no_other_time(run, utterance, name):
@@ -145,6 +146,70 @@ def test_the_name_of_the_alarm_is_no_other_time(run, utterance, name):
 def test_only_the_alarm_at_the_named_time_is_cancelled(run, lang, utterance):
     assert _cancel(run, lang, utterance, "07:00") == CANCELLED
     assert _cancel(run, lang, utterance, "16:00") == KEPT
+
+
+def _stay(run, lang, utterance, *times):
+    """The times of the alarms that stay. No question gets an answer."""
+    stored = {run.manager.add_alert(Alert.create(
+        expiration=NOW.replace(day=day, hour=hour), alert_name="gym",
+        alert_type=AlertType.ALARM)): (day, hour) for day, hour in times}
+    with patch.multiple(run.skill, speak_dialog=Mock(), speak=Mock(),
+                        get_response=Mock(return_value=None)):
+        run.skill.handle_cancel_alert(Message(
+            "cancel_alert.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
+    left = [ident for ident in stored if ident in run.manager.pending_alerts]
+    for ident in left:
+        run.manager.rm_alert(ident)
+    return [stored[ident] for ident in left]
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("ca-ES", "cancel·la l'alarma de les 7"),
+    ("cs-CZ", "zruš budík na 7"),
+    ("da-DK", "slet alarmen klokken 7"),
+    ("de-DE", "lösche den Wecker von 7"),
+    ("en-US", "cancel the alarm for 7"),
+    ("es-CO", "cancela la alarma de las 7"),
+    ("es-ES", "cancela la alarma de las 7"),
+    pytest.param("eu-ES", "ezabatu 7etako alarma", marks=pytest.mark.xfail(
+        strict=True, reason="a number inside a word is no hour (#595)")),
+    ("fa-IR", "زنگ ساعت ۷ را لغو کن"),
+    ("fi-FI", "peruuta herätys kello 7"),
+    ("fr-FR", "annule l'alarme de 7"),
+    ("gl-ES", "cancela a alarma das 7"),
+    ("hu-HU", "töröld az ébresztőt 7 órakor"),
+    ("it-IT", "annulla la sveglia delle 7"),
+    ("it-IT", "annulla la sveglia delle sette."),
+    ("kab", "sefsex aneblag n 7"),
+    ("nb-NO", "avbryt alarmen klokken 7"),
+    ("nl-NL", "annuleer de wekker van 7"),
+    ("pl-PL", "anuluj alarm na 7"),
+    ("pl-PL", "anuluj alarm na siódmą"),
+    ("pt-BR", "cancela o alarme das 7"),
+    ("pt-PT", "cancela o alarme das sete"),
+    ("ru-RU", "отмени будильник на 7"),
+    ("sv-FI", "avbryt larmet klockan 7"),
+    ("sv-SE", "avbryt larmet klockan 7"),
+])
+def test_a_bare_hour_is_in_either_half_of_the_day(run, lang, utterance):
+    morning, afternoon, evening = (5, 7), (4, 16), (4, 19)
+    assert _stay(run, lang, utterance, morning) == []
+    assert _stay(run, lang, utterance, evening) == []
+    assert _stay(run, lang, utterance, afternoon) == [afternoon]
+    assert _stay(run, lang, utterance, morning, afternoon) == [afternoon]
+    assert _stay(run, lang, utterance, morning, evening) == [morning, evening]
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "cancel the alarm for the 5th"),
+    ("de-DE", "lösche den Wecker am 5."),
+    ("nl-NL", "annuleer de wekker van de 5e"),
+    ("da-DK", "slet alarmen den 5."),
+])
+def test_a_day_of_the_month_is_no_hour(run, lang, utterance):
+    assert _stay(run, lang, utterance, (5, 7)) == []
+    assert _stay(run, lang, utterance, (6, 7)) == [(6, 7)]
+    assert _stay(run, lang, utterance, (5, 7), (6, 7)) == [(6, 7)]
 
 
 @pytest.mark.parametrize("lang, utterance", [

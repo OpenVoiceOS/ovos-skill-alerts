@@ -1191,7 +1191,7 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     text = message.data.get("utterance", "").lower()
     named = _named_in(text, alerts, lang)
     for alert in named:
-        text = _name_pattern(alert).sub(lambda name: " " * len(name[0]), text)
+        text = _name_pattern(alert).sub(lambda name: "_" * len(name[0]), text)
     wall = _wall_clock(dt.datetime.now(get_default_tz()))
     now, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))
     half = dt.timedelta(hours=12)
@@ -1205,11 +1205,15 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     for first, last in (mention.char_span for mention in now):
         rest = rest[:first] + " " * (last - first) + rest[last:]
     unread = _unread_numbers(text, rest, code)
+    joined = any(voc_match(rest, joiner, lang) for joiner in ("and", "until", "before_after"))
     if not clocks:
-        return [] if any(_stands_as_hour(text, rest, number.char_span, lang, wall)
-                         for number in unread) else None
-    if len(clocks) > 1 or unread \
-            or any(voc_match(rest, joiner, lang) for joiner in ("and", "until", "before_after")):
+        if not re.search(r"\d:\d\d", rest) and not any(
+                _stands_as_hour(text, rest, number.char_span, lang, wall) for number in unread):
+            return None
+        meant = _at_bare_number(named or alerts, unread[0], text) \
+            if len(unread) == 1 and not joined else []
+        return meant if len(meant) == 1 else []
+    if len(clocks) > 1 or unread or joined:
         return []
     start, end = clocks[0].start_datetime, clocks[0].end_datetime
     if end - start > _INSTANT:
@@ -1235,6 +1239,21 @@ def _stands_as_hour(text: str, rest: str, extent: Tuple[int, int], lang: str,
     return any(mention.char_span[0] == 0
                and mention.span.end_datetime - mention.span.start_datetime <= _INSTANT
                for mention in _dated_mentions("7" + text[last:], lang.split("-")[0].lower(), wall))
+
+
+def _at_bare_number(alerts: List[Alert], number: NumberMention, text: str) -> List[Alert]:
+    """The alerts at the full hour ``number``, in either half of the day: it
+    "delle 7". "The 5th" is a day of the month, and "5." is an hour or a day."""
+    if not number.value.isdigit():
+        return []
+    value = int(number.value)
+    first, last = number.char_span
+    is_day = number.kind is Kind.ORDINAL and text[first].isdigit()
+    hours = [] if is_day or value > 24 else \
+        [value % 24] if value > 12 else [value % 24, (value + 12) % 24]
+    return [alert for alert in alerts if alert.expiration
+            and (alert.expiration.minute == 0 and alert.expiration.hour in hours
+                 or alert.expiration.day == value and (is_day or text[last:last + 1] == "."))]
 
 
 def _at_clock(alerts: List[Alert], times: List[dt.datetime]) -> List[Alert]:
