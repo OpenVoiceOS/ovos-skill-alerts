@@ -639,36 +639,6 @@ def _voc_match_index(tokens: Tokens, resource: str, lang: str = None) -> Optiona
     return None
 
 
-def _is_everyday(message: Message, utterance: str, lang: str, new_reminder: bool) -> bool:
-    """Whether the request repeats each day.
-
-    The text of a new reminder can name an alert that repeats: "remind me to turn
-    off the daily alarm tomorrow at 7" is one reminder, on the day that it names.
-    """
-    rest = _without(utterance, "everyday_adjective", lang)
-    if message.data.get("everyday") or voc_match(rest, "everyday", lang=lang):
-        return True
-    if rest == utterance:
-        return False
-    if not new_reminder or voc_match(rest, "until", lang=lang) \
-            or _is_reminder_everyday(utterance, lang):
-        return True
-    days, _ = _split_day(utterance, lang, _wall_clock(dt.datetime.now(get_session_tz(message))))
-    return not days or days[1] - days[0] > dt.timedelta(days=1)
-
-
-def _is_reminder_everyday(utterance: str, lang: str) -> bool:
-    """Whether the adjective stands at the word for a reminder: "daily reminder",
-    "lembrete diário"."""
-    kinds = tuple(word.lower() for word in get_words_list("reminder.voc", lang) if word)
-    return any(
-        word.startswith(kinds)
-        for phrase in get_words_list("everyday_adjective.voc", lang)
-        for found in re.finditer(r"(?:\w+ )?\b" + re.escape(phrase.lower()) + r"\b(?: \w+)?",
-                                 utterance.lower())
-        for word in found.group().split())
-
-
 def parse_repeat_from_message(message: Message,
                               tokens: Optional[list] = None,
                               new_reminder: bool = False
@@ -697,11 +667,14 @@ def parse_repeat_from_message(message: Message,
     # keywords: chronologia reads pt "fim de semana" as the coming weekend,
     # and the name would keep the words.
     utt = message.data.get("utterance", "")
-    if _is_everyday(message, utt, lang, new_reminder):
+    everyday = message.data.get("everyday") or voc_match(utt, "everyday", lang=lang)
+    # "remind me to turn off the daily alarm tomorrow at 7" is one reminder
+    everyday_alert = voc_match(utt, "everyday_alert", lang=lang) and not (
+        new_reminder and _names_day(utt, lang, _wall_clock(dt.datetime.now(get_session_tz(message)))))
+    if everyday or everyday_alert:
         repeat_days = [Weekdays(i) for i in range(0, 7)]
         if not message.data.get("everyday"):
             _strip_voc_phrase(tokens, "everyday", lang)
-        _strip_voc_phrase(tokens, "everyday_adjective", lang)
     elif message.data.get("weekends") or voc_match(utt, "weekends", lang=lang):
         repeat_days = [Weekdays(i) for i in (5, 6)]
         if not message.data.get("weekends"):
