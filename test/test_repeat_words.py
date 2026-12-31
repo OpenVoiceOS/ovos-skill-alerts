@@ -27,14 +27,20 @@ def run(tmp_path_factory):
         run.service.shutdown()
 
 
-def _create(run, lang, utterance, kind="alarm"):
-    """The repeat days and the name of the alert that the request makes."""
+def _alert(run, lang, utterance, kind="alarm"):
+    """The alert that the request makes."""
     with patch.multiple(run.skill, speak_dialog=Mock(), ask_for_prenotification=Mock(),
                         _display_alert=Mock(), _update_homescreen=Mock()):
         getattr(run.skill, f"handle_create_{kind}")(Message(
             f"create_{kind}.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
     alert, = run.manager.pending_alerts.values()
     run.manager.rm_alert(alert.ident)
+    return alert
+
+
+def _create(run, lang, utterance, kind="alarm"):
+    """The repeat days and the name of the alert that the request makes."""
+    alert = _alert(run, lang, utterance, kind)
     return set(alert.repeat_days or []), alert.alert_name
 
 
@@ -85,6 +91,7 @@ def test_a_daily_alarm_rings_each_day(run, lang, utterance):
     ("nb-NO", "sett en alarm hver hverdag klokken 7:00", WEEKDAYS),
     ("sv-SE", "ställ ett alarm varje vardag klockan 7:00", WEEKDAYS),
     ("eu-ES", "jarri alarma astegunetan 7:00etan", WEEKDAYS),
+    ("gl-ES", "pon unha alarma cada día laborable ás 7:00", WEEKDAYS),
     ("da-DK", "sæt en alarm i weekenderne klokken 7:00", WEEKENDS),
     ("eu-ES", "jarri alarma asteburuetan 7:00etan", WEEKENDS),
     ("fi-FI", "aseta herätys viikonloppuisin kello 7:00", WEEKENDS),
@@ -112,6 +119,12 @@ def test_an_alarm_on_weekdays_or_weekends(run, lang, utterance, days):
     ("nl-NL", "zet een wekker genaamd dagelijkse vergadering om 7:00", "alarm",
      "dagelijkse vergadering"),
     ("sv-SE", "påminn mig om det dagliga mötet klockan 7:00", "reminder", "dagliga mötet"),
+    # one day, not each of its kind
+    ("es-ES", "recuérdame que mañana es día laborable a las 7:00", "reminder", "laborable"),
+    ("es-CO", "recuérdame la reunión el próximo día laborable a las 7:00", "reminder", "reunión"),
+    ("gl-ES", "lémbrame a reunión o próximo día laborable ás 7:00", "reminder", "laborable"),
+    ("gl-ES", "lémbrame que mañá é día laborable ás 7:00", "reminder", "laborable"),
+    ("da-DK", "mind mig om weekenderne i sommerhuset klokken 7:00", "reminder", "weekenderne"),
     # a longer word
     ("da-DK", "mind mig om dagligstuen klokken 7:00", "reminder", "dagligstuen"),
     ("sv-SE", "ställ in ett alarm som heter vardagsrum klockan 7:00", "alarm", "vardagsrum"),
@@ -122,11 +135,62 @@ def test_a_word_of_the_name_is_no_repeat(run, lang, utterance, kind, word):
     assert word in name
 
 
+@pytest.mark.parametrize("lang, utterance, adjective", [
+    ("ca-ES", "recorda'm apagar l'alarma diària demà a les 7:00", "diària"),
+    ("cs-CZ", "připomeň mi zítra v 7:00 vypnout každodenní budík", "každodenní"),
+    ("da-DK", "mind mig om at slukke den daglige alarm i morgen klokken 7:00", "daglige"),
+    ("de-DE", "erinnere mich morgen um 7:00 Uhr daran, den täglichen Wecker auszuschalten",
+     "täglichen"),
+    ("en-US", "remind me to turn off the daily alarm tomorrow at 7:00", "daily"),
+    ("es-CO", "recuérdame quitar la alarma diaria mañana a las 7:00", "diaria"),
+    ("es-ES", "recuérdame quitar la alarma diaria mañana a las 7:00", "diaria"),
+    ("eu-ES", "gogorarazi eguneroko alarma kentzea bihar 7:00etan", "eguneroko"),
+    ("fi-FI", "muistuta minua sammuttamaan päivittäinen herätys huomenna kello 7:00",
+     "päivittäinen"),
+    ("fr-FR", "rappelle-moi d'éteindre l'alarme quotidienne demain à 7:00", "quotidienne"),
+    ("gl-ES", "lémbrame apagar a alarma diaria mañá ás 7:00", "diaria"),
+    ("hu-HU", "emlékeztess holnap 7:00-kor, hogy kapcsoljam ki a napi ébresztőt", "napi"),
+    ("it-IT", "ricordami di spegnere la sveglia giornaliera domani alle 7:00", "giornaliera"),
+    ("nb-NO", "minn meg på å slå av den daglige alarmen i morgen klokken 7:00", "daglige"),
+    ("nl-NL", "herinner me eraan de dagelijkse wekker morgen om 7:00 uit te zetten", "dagelijkse"),
+    ("pl-PL", "przypomnij mi wyłączyć codzienny alarm jutro o 7:00", "codzienny"),
+    ("pt-BR", "me lembre de desligar o alarme diário amanhã às 7:00", "diário"),
+    ("pt-PT", "lembra-me de desligar o alarme diário amanhã às 7:00", "diário"),
+    ("ru-RU", "напомни выключить ежедневный будильник завтра в 7:00", "ежедневный"),
+    ("sv-FI", "påminn mig om att stänga av det dagliga larmet i morgon klockan 7:00", "dagliga"),
+    ("sv-SE", "påminn mig om att stänga av det dagliga larmet i morgon klockan 7:00", "dagliga"),
+])
+def test_an_adjective_beside_one_day_is_no_repeat(run, lang, utterance, adjective):
+    alert = _alert(run, lang, utterance, "reminder")
+    assert set(alert.repeat_days or []) == ONCE
+    assert (alert.expiration.date(), alert.expiration.hour) == (dt.date(2026, 3, 5), 7)
+    assert adjective in alert.alert_name
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "wake me up every day from tomorrow at 7:00"),
+    ("es-ES", "pon una alarma cada día a partir de mañana a las 7:00"),
+    ("en-US", "set a daily alarm at 7:00 until friday"),
+    ("es-ES", "pon una alarma diaria a las 7:00 hasta el viernes"),
+    ("en-US", "set a daily alarm at 7:00 in the morning"),
+    ("es-ES", "pon una alarma diaria a las 7:00 de la mañana"),
+    ("es-ES", "pon una alarma diaria a partir de mañana a las 7:00"),
+])
+def test_a_repeat_with_a_start_an_end_or_a_part_of_the_day(run, lang, utterance):
+    assert _create(run, lang, utterance)[0] == set(EVERYDAY)
+
+
+@pytest.mark.xfail(strict=True, reason="a daily alarm from a day on rings once (#614)")
+def test_a_daily_alarm_from_a_day_on(run):
+    assert _create(run, "en-US", "set a daily alarm from tomorrow at 7:00")[0] == set(EVERYDAY)
+
+
 @pytest.mark.xfail(strict=True, reason="a repeat word anywhere in the request counts (#608)")
 @pytest.mark.parametrize("lang, utterance, kind", [
     ("en-US", "set an alarm called daily standup at 7:00", "alarm"),
     ("pt-PT", "lembra-me de escrever no diário às 21:00", "reminder"),
     ("fr-FR", "rappelle-moi d'acheter le quotidien à 7:00", "reminder"),
+    ("es-ES", "recuérdame leer el aviso diario a las 7:00", "reminder"),
 ])
 def test_a_word_of_the_name_that_is_read_as_a_repeat(run, lang, utterance, kind):
     assert _create(run, lang, utterance, kind)[0] == ONCE
@@ -159,3 +223,9 @@ def test_the_daily_alarm_of_two_is_cancelled(run, lang, daily, once, cancel):
     for ident in list(run.manager.pending_alerts):
         run.manager.rm_alert(ident)
     assert left == [ONCE]
+
+
+@pytest.mark.xfail(strict=True, reason="\"cada día\" is read before \"cada día laborable\" (#616)")
+def test_each_working_day_is_not_each_day(run):
+    days, _ = _create(run, "es-ES", "pon una alarma cada día laborable a las 7:00")
+    assert days == set(WEEKDAYS)

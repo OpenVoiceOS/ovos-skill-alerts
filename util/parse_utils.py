@@ -638,6 +638,21 @@ def _voc_match_index(tokens: Tokens, resource: str, lang: str = None) -> Optiona
     return None
 
 
+def _is_everyday(message: Message, utterance: str, lang: str) -> bool:
+    """Whether the request repeats each day.
+
+    An adjective names an alert that already repeats when the request also names
+    one day: "remind me to turn off the daily alarm tomorrow at 7".
+    """
+    rest = _without(utterance, "everyday_adjective", lang)
+    if rest == utterance:
+        return bool(message.data.get("everyday")) or voc_match(utterance, "everyday", lang=lang)
+    if voc_match(rest, "everyday", lang=lang) or voc_match(rest, "until", lang=lang):
+        return True
+    days, _ = _split_day(utterance, lang, _wall_clock(dt.datetime.now(get_session_tz(message))))
+    return not days or not dt.timedelta() < days[1] - days[0] <= dt.timedelta(days=1)
+
+
 def parse_repeat_from_message(message: Message,
                               tokens: Optional[list] = None) -> Union[List[Weekdays], dt.timedelta]:
     """
@@ -663,10 +678,11 @@ def parse_repeat_from_message(message: Message,
     # keywords: chronologia reads pt "fim de semana" as the coming weekend,
     # and the name would keep the words.
     utt = message.data.get("utterance", "")
-    if message.data.get("everyday") or voc_match(utt, "everyday", lang=lang):
+    if _is_everyday(message, utt, lang):
         repeat_days = [Weekdays(i) for i in range(0, 7)]
         if not message.data.get("everyday"):
             _strip_voc_phrase(tokens, "everyday", lang)
+        _strip_voc_phrase(tokens, "everyday_adjective", lang)
     elif message.data.get("weekends") or voc_match(utt, "weekends", lang=lang):
         repeat_days = [Weekdays(i) for i in (5, 6)]
         if not message.data.get("weekends"):
