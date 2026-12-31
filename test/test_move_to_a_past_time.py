@@ -34,6 +34,9 @@ class Run:
     def __init__(self, home, clock):
         self.clock = clock
         self.bus = FakeBus()
+        # the skill asks for a GUI at its start, and waits 3 seconds for an answer
+        self.bus.on("gui.status.request", lambda message: self.bus.emit(
+            message.response({"connected": False})))
         self.service = ScheduledEventService(
             self.bus, store_path=str(home / "schedule.json"), autostart=False)
         self.service.replay()
@@ -74,7 +77,8 @@ class Run:
     def rings_by(self, when):
         self.clock.move_to(when)
         self.service.tick()
-        time.sleep(0.2)
+        # a ring puts its next schedule on the sending thread of the skill
+        self.skill._scheduler_requests_sent()
         return len(self.rang)
 
 
