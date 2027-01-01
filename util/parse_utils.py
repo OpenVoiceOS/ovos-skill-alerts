@@ -181,7 +181,7 @@ def _read_new_time(text: str, lang: str, anchor: dt.datetime, new_entry: bool,
     if not _dated_mentions(text, code, wall):
         return None
     lengths = extract_durations(text, code, anchor=wall)
-    of_the_thing = [found for found in lengths if _is_length_of_the_thing(text, found, code, wall)]
+    of_the_thing = [found for found in lengths if _is_length_of_the_thing(text, found, lang)]
     counted = [found for found in lengths if found not in of_the_thing
                and not _is_part_of_a_time(text, found, code, wall)]
     request = _blank(text, of_the_thing)
@@ -206,23 +206,20 @@ def _blank(text: str, mentions: Iterable[Union[DurationMention, TimeMention]]) -
     return text
 
 
-def _is_length_of_the_thing(text: str, length: DurationMention, code: str, wall: dt.datetime
-                            ) -> bool:
-    """Whether the length starts at another time of the text: "at 6 pm to run for an hour".
+def _is_length_of_the_thing(text: str, length: DurationMention, lang: str) -> bool:
+    """Whether a word such as "for" says it: "at 6 pm to run for about an hour".
 
-    False when the words do not say it: "at 6 pm to do a 20 minute workout".
+    The length counts from now in "for an hour from now" and in "a reminder for an
+    hour", where it is that of the alert. Nothing says what "at 6 pm to do a 20
+    minute workout" means.
     """
     first, last = length.char_span
-    others = _dated_mentions(_blank(text, [length]), code, wall)
-    # "for about an hour" has one word more than "for an hour"
-    before = " ".join(_blank(text, others)[:first].split()[-3:])
-    for other in others:
-        words = text[slice(*other.char_span)]
-        found = extract_timespan(f"{words} {before} {text[first:last]}", code, wall)
-        if found and found.span.end_datetime and found.span.start_datetime \
-                and found.span.end_datetime - found.span.start_datetime == length.duration:
-            return True
-    return False
+    about, length_for, from_now, reminder = (
+        "|".join(re.escape(word) for word in get_words_list(f"{name}.voc", lang)) or "(?!)"
+        for name in ("length_about", "length_for", "from_now", "reminder"))
+    before = re.search(rf"(?i)(\b(?:{reminder})\s+)?\b(?:{length_for})(?:\s+(?:{about}))*\s*$",
+                       text[:first])
+    return bool(before) and not before[1] and not re.match(rf"(?i)\s*(?:{from_now})\b", text[last:])
 
 
 def _is_part_of_a_time(text: str, length: DurationMention, code: str, wall: dt.datetime) -> bool:
@@ -965,7 +962,8 @@ def parse_alert_time_from_message(message: Message,
     :param timezone: timezone of request, defaults to mycroft location
     :param anchor_time: The base datetime the utterance is relative to
     :param new_entry: the time is that of a new or a moved alert, see ``_read_timespan``
-    :param alert_type: the type of a new alert. Only a timer is a length first
+    :param alert_type: the type of a new alert. Only the thing of a reminder
+        or of an event can have a length of its own
     :returns: Parsed datetime for the alert or None if no time is extracted
     """
     lang = get_message_lang(message)
@@ -981,7 +979,7 @@ def parse_alert_time_from_message(message: Message,
 
     alert_time = None
     tokens.extracted_last = None
-    lengths_first = alert_type in (None, AlertType.TIMER)
+    lengths_first = alert_type not in (AlertType.REMINDER, AlertType.EVENT)
     for token in [] if lengths_first else tokens.unmatched():
         # the end of an alert that repeats is the end of the series
         found = _read_new_time(token, lang, anchor_time, new_entry,
@@ -1555,7 +1553,8 @@ def validate_dt_or_delta(response: str, alert: Optional[Alert] = None
     if voc_match(response, "no", lang):
         return "no"
     new_entry = not (alert and alert.has_repeat)
-    found = alert and _read_new_time(response, lang, alert.created, new_entry)
+    found = alert and alert.alert_type in (AlertType.REMINDER, AlertType.EVENT) \
+        and _read_new_time(response, lang, alert.created, new_entry)
     time = found[0] if found else extract_dt_or_duration(response, lang=lang,
                                                          new_entry=new_entry)[0]
     if alert and isinstance(time, dt.datetime):
