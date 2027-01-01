@@ -61,6 +61,8 @@ from rapidfuzz import fuzz
 
 #: A span this narrow names an instant: "at 9 am" is a minute wide.
 _INSTANT = dt.timedelta(minutes=1)
+# Basque, Finnish and Hungarian say "the 7 o'clock alarm after" for "after the alarm"
+_BOUND_BEHIND_NOUN = {"eu", "fi", "hu"}
 # the hours after midnight that belong to the night of the day before
 _NIGHT = dt.timedelta(hours=6)
 
@@ -1295,18 +1297,39 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     span, starts = clocks[0][0].span, clocks[0][1]
     start, end = span.start_datetime, span.end_datetime
     if end - start > _INSTANT and not length:
-        return [alert for alert in alerts
-                if alert.expiration and start <= _wall_clock(alert.expiration) < end]
+        meant = [alert for alert in alerts
+                 if alert.expiration and start <= _wall_clock(alert.expiration) < end]
+        # es "las 7, me levanto a las 8:15" is read as a period
+        return None if meant and _has_other_words(text[slice(*clocks[0][0].char_span)], lang) \
+            else meant
     times = [start] if starts[0].time() == start.time() else [start, *starts]
     meant = _at_clock_or_length(alerts, times, length, lang)
     if len(meant) != 1:
         return []
-    # fi "kello 7 jälkeen" is a bound and "at 7 after all" is none: the name decides
-    behind = text[clocks[0][0].char_span[1]:]
-    is_open = any(re.match(r"\s+" + re.escape(word) + r"(?!\w)", behind, re.IGNORECASE)
-                  for bound in ("until", "before_after")
-                  for word in get_words_list(f"{bound}.voc", lang))
-    return None if is_open else meant
+    # "at 7 after all" looks like fi "kello 7 jälkeen": the name decides
+    first, last = clocks[0][0].char_span
+    return None if _is_open_behind(text[last:], lang) or _has_and_before(text[:first], lang) \
+        else meant
+
+
+def _has_other_words(period: str, lang: str) -> bool:
+    """Whether words that are of no time stand between two numbers of ``period``."""
+    extents = [number.char_span for number in tag_numbers(period, lang.split("-")[0].lower())]
+    for (_, last), (first, _) in zip(extents, extents[1:]):
+        between = period[last:first]
+        for resource in ("answer_time_words", "and", "until"):
+            between = _without(between, resource, lang)
+        if any(char.isalpha() for char in between):
+            return True
+    return False
+
+
+def _has_and_before(front: str, lang: str) -> bool:
+    """Whether an "and" stands in front of a time and behind the verb: "between
+    breakfast and my alarm at 7" looks like "mum and dad's alarm at 7"."""
+    return any(not voc_match(front[found.end():], "answer_cancel", lang)
+               for word in get_words_list("and.voc", lang)
+               for found in re.finditer(r"(?<!\w)" + re.escape(word) + r"(?!\w)", front))
 
 
 def _without_kinds(text: str, lang: str) -> str:
@@ -1318,26 +1341,47 @@ def _without_kinds(text: str, lang: str) -> str:
 
 def _is_joined(text: str, rest: str, times: List[Tuple[int, int]], lang: str,
                sure_only: bool) -> bool:
-    """Whether a bound or an "and" touches one of ``times``, the extents of the times
-    and numbers of ``text``: "before 7 am", "7 and 9 am". "After all" touches none,
-    and the "and" of "7 am and thank you" joins no second time.
+    """Whether a bound or an "and" stands in front of one of ``times``, the extents of
+    the times and numbers of ``text``.
+
+    A bound counts at any distance, "before my alarm at 7", but not in front of the
+    verb: "before I go out, cancel the alarm at 7". An "and" counts only right in front
+    of the time: "between breakfast and 7".
 
     With ``sure_only``, a word that also stands in front of a plain time does not
     count: nl "voor". ``rest`` has a space for each character of a time.
     """
-    def touches(between: str) -> bool:
-        return not _without_kinds(_without(between, "answer_time_words", lang), lang).strip()
-
     plain = set(get_words_list("answer_time_words.voc", lang)) if sure_only else set()
     for joiner in ("and", "until", "before_after"):
         for word in {word.lower() for word in get_words_list(f"{joiner}.voc", lang)} - plain:
             for found in re.finditer(r"(?<!\w)" + re.escape(word) + r"(?!\w)", rest):
-                if any(first >= found.end() and touches(text[found.end():first])
-                       for first, _ in times) and (joiner != "and" or any(
-                           last <= found.start() and touches(text[last:found.start()])
-                           for _, last in times)):
+                behind = [first for first, _ in times if first >= found.end()]
+                if not behind:
+                    continue
+                between = text[found.end():min(behind)]
+                if joiner == "and":
+                    between = _without_kinds(_without(between, "answer_time_words", lang), lang)
+                    if not between.strip():
+                        return True
+                elif not voc_match(between, "answer_cancel", lang):
                     return True
     return False
+
+
+def _is_open_behind(behind: str, lang: str) -> bool:
+    """Whether the words behind a clock time can make a bound of it: "7 uur en daarna",
+    fi "kello 7 jälkeen". "7 and thank you" is none, nor is "7 am alarm before I leave"."""
+    bounds = "|".join(re.escape(word) for bound in ("until", "before_after")
+                      for word in get_words_list(f"{bound}.voc", lang))
+    bound = re.compile(rf"(?<!\w)(?:{bounds})(?!\w)", re.IGNORECASE)
+    if lang.split("-")[0].lower() in _BOUND_BEHIND_NOUN:
+        return bool(bound.search(behind))
+    if bound.match(behind.lstrip(" ,")):
+        return True
+    joiners = "|".join(re.escape(word) for word in get_words_list("and.voc", lang))
+    joined = re.match(rf"(?:{joiners})(?!\w)", _without_kinds(behind, lang).lstrip(" ,"),
+                      re.IGNORECASE)
+    return bool(joined and _without(joined.string[joined.end():], "courtesy", lang).strip(" .!"))
 
 
 def _stands_as_hour(text: str, rest: str, extent: Tuple[int, int], lang: str,
@@ -1364,10 +1408,14 @@ def _belongs_to_clock(number: NumberMention, clock: TimeMention, text: str, lang
     """Whether a number that chronologia does not read can change what ``clock`` means.
 
     It can be a day, "the 5th at 9", another hour, nl "7 of 8 uur", or the minutes: nl
-    "7 uur 30", sv "sju trettio", "seven oh five". With more than two words in between
-    it is none: "the 7 o'clock alarm in bedroom 2". Nor is a number behind "am" or
-    behind minutes, nor the "one" of "the one at 7" and "my first alarm at 7". Behind
-    an hour, a "one" is a minute: nl "zeven uur één".
+    "7 uur 30", sv "sju trettio", "seven oh five". In front of the clock it can be the
+    hour that is meant: it "la sveglia delle 7, il treno è alle 8:15". Only the "one" of
+    "the one at 7" and "my first alarm at 7" is none, and a number in front of the verb:
+    "there are 2 alarms, cancel the one at 7 am".
+
+    Behind the clock, it is none with more than two words in between, "the 7 o'clock
+    alarm in bedroom 2", nor behind "am" or behind minutes. A "one" is a minute there: nl
+    "zeven uur één".
     """
     code = lang.split("-")[0].lower()
     if _is_day_number(number, text):
@@ -1375,11 +1423,11 @@ def _belongs_to_clock(number: NumberMention, clock: TimeMention, text: str, lang
     first, last = clock.char_span
     is_behind = number.char_span[0] >= last
     between = text[last:number.char_span[0]] if is_behind else text[number.char_span[1]:first]
-    if len(between.split()) > 2:
-        return False
     if not is_behind:
+        if voc_match(between, "answer_cancel", lang):
+            return False
         return number.value != "1" or bool(_without_kinds(between, lang).strip())
-    if clock.span.start_datetime.minute:
+    if len(between.split()) > 2 or clock.span.start_datetime.minute:
         return False
     hour = next((mention for mention in tag_numbers(text, code)
                  if first <= mention.char_span[0] < last), None)
