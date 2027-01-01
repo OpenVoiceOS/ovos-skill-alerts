@@ -29,7 +29,7 @@
 import datetime as dt
 import re
 from time import time
-from typing import Optional, List, Union, Tuple, Any, Set
+from typing import Optional, Iterable, List, Union, Tuple, Any, Set
 from uuid import uuid4
 
 from dateutil.relativedelta import relativedelta
@@ -178,62 +178,67 @@ def _read_new_time(text: str, lang: str, anchor: dt.datetime, new_entry: bool,
         them, and the length until the end. None for a text with no time, or with a length alone
     """
     code, wall = lang.split("-")[0].lower(), _wall_clock(anchor)
-    mentions = _dated_mentions(text, code, wall)
-    if not mentions:
+    if not _dated_mentions(text, code, wall):
         return None
-    length, rest = extract_duration(text, lang, anchor)
-    counted = _length_from_now(text, code, wall, mentions) if length else None
+    lengths = extract_durations(text, code, anchor=wall)
+    of_the_thing = [found for found in lengths if _is_length_of_the_thing(text, found, code, wall)]
+    counted = [found for found in lengths if found not in of_the_thing
+               and not _is_part_of_a_time(text, found, code, wall)]
+    request = _blank(text, of_the_thing)
     if counted:
-        if counted.duration != length:
-            # "in half an hour to read for ten minutes"
-            first, last = counted.char_span
-            rest = text[:first] + text[last:]
-        return counted.duration, None, rest, None
-    found = _read_timespan(text, lang, anchor, new_entry)
-    if length and found and found[1]:
-        # nl "morgen om 9:00 voor 2 uur": the length is also a clock, and hides the other one
-        clock = _read_timespan(rest, lang, anchor, new_entry)
-        if clock and not clock[1]:
-            return *clock, None
-    if not found:
-        return None
-    if not length or found[1]:
-        return *found, None
-    span = extract_timespan(text, code, wall).span
-    if span.end_datetime - span.start_datetime != length:
-        return *found, None
-    if has_end and length < dt.timedelta(days=1):
+        length, rest = extract_duration(request, lang, anchor)
+        return length, None, _blank(text, counted) if of_the_thing else rest, None
+    found = _read_timespan(request, lang, anchor, new_entry)
+    if not found or not of_the_thing:
+        return found and (*found, None)
+    length = of_the_thing[0]
+    if has_end and not found[1] and length.duration < dt.timedelta(days=1):
         # with an end after 24 hours or more, the alert would ring each day until then
-        return *found, length
-    first, last = extract_durations(text, code, anchor=wall)[0].char_span
-    return found[0], None, f"{found[2]} {text[first:last]}", None
+        return *found, length.duration
+    return *found[:2], f"{found[2]} {text[slice(*length.char_span)]}", None
 
 
-def _length_from_now(text: str, code: str, wall: dt.datetime, mentions: List[TimeMention]
-                     ) -> Optional[DurationMention]:
-    """The length that its own words count from now: "the call at 5 pm in 20 minutes"."""
-    for found in extract_durations(text, code, anchor=wall):
-        first, last = found.char_span
-        words = [text[slice(*mention.char_span)] for mention in mentions
-                 if mention.char_span[0] < last and first < mention.char_span[1]]
-        if found.duration < dt.timedelta(days=1):
-            # "at 5 pm in 20 minutes" is read as one time, and "in 3 days at 9 am" is one
-            before, after = text[:first].split(), text[last:].split()
-            words += [" ".join([*before[-2:], text[first:last]]),
-                      " ".join([*before[-1:], text[first:last]]),
-                      " ".join([text[first:last], *after[:1]])]
-        if any(_counts_from_now(piece, found.duration, code, wall) for piece in words):
-            return found
-    return None
+def _blank(text: str, mentions: Iterable[Union[DurationMention, TimeMention]]) -> str:
+    """``text`` with spaces in the place of the mentions."""
+    for mention in mentions:
+        first, last = mention.char_span
+        text = text[:first] + " " * (last - first) + text[last:]
+    return text
 
 
-def _counts_from_now(words: str, length: dt.timedelta, code: str, wall: dt.datetime) -> bool:
-    """Whether the words move with the clock: "in 2 hours", not "for 2 hours" or "at 9 am"."""
-    for now in (wall, wall + dt.timedelta(minutes=7)):
-        found = extract_timespan(words, code, now)
-        if not found or found.span.start_datetime != now + length:
-            return False
-    return True
+def _is_length_of_the_thing(text: str, length: DurationMention, code: str, wall: dt.datetime
+                            ) -> bool:
+    """Whether the length starts at another time of the text: "at 6 pm to run for an hour".
+
+    False when the words do not say it: "at 6 pm to do a 20 minute workout".
+    """
+    first, last = length.char_span
+    others = _dated_mentions(_blank(text, [length]), code, wall)
+    # "for about an hour" has one word more than "for an hour"
+    before = " ".join(_blank(text, others)[:first].split()[-3:])
+    for other in others:
+        words = text[slice(*other.char_span)]
+        found = extract_timespan(f"{words} {before} {text[first:last]}", code, wall)
+        if found and found.span.end_datetime and found.span.start_datetime \
+                and found.span.end_datetime - found.span.start_datetime == length.duration:
+            return True
+    return False
+
+
+def _is_part_of_a_time(text: str, length: DurationMention, code: str, wall: dt.datetime) -> bool:
+    """Whether the length and a clock are one time: "in 3 days at 9 am", "an hour before 5 pm"."""
+    first, last = length.char_span
+    times = []
+    for other in _dated_mentions(_blank(text, [length]), code, wall):
+        start = other.span.start_datetime
+        if first < other.char_span[0]:
+            # de "18 Uhr zehn Minuten" is not ten past six
+            times += [start - length.duration, start + length.duration]
+        if length.duration >= dt.timedelta(days=1):
+            times.append(dt.datetime.combine((wall + length.duration).date(), start.time()))
+    return any(mention.char_span[0] < last and first < mention.char_span[1]
+               and mention.span.start_datetime in times
+               for mention in _dated_mentions(text, code, wall))
 
 
 def _read_clock_time(text: str, lang: str, wall: dt.datetime

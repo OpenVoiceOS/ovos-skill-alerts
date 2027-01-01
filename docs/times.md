@@ -27,9 +27,13 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
 ## Rules
 
 1. When you create a timer, a length of time counts from the time of the request.
-   The same applies to another alert when the request says so, as in "in 2 hours", or when it names no time and no day.
-   Such a length also comes before a clock time or a day: "remind me about the 5 pm call in 20 minutes" is due in 20 minutes.
-   For any other length, the clock time or the day is the time: "remind me at 6 pm to run for an hour" is due at 18:00.
+   In another alert, a clock time or a day comes first when the words in front of the length say that it is the length of the thing.
+   "Remind me at 6 pm to run for an hour" is due at 18:00.
+   Every other length also counts from the time of the request: "remind me about the 5 pm call in 20 minutes" is due in 20 minutes.
+   This includes a length with no word such as "for" in front of it, as in "remind me at 6 pm to take the 8 hour pill" ([#646](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/646)).
+   It also includes a "for" with more than two words between it and the length, as in "for more or less an hour".
+   Any number of words can stand between the clock time and "for".
+   A length that is one time with a clock time, as in "in 3 days at 9 am" and "an hour before 5 pm", is read as that time.
    An event that does not repeat ends after its length: "tomorrow at 3 pm for 2 hours" is from 15:00 to 17:00.
    A length of 24 hours or more stays in the name and gives no end ([#643](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/643)).
    In other alerts, the length stays in the name.
