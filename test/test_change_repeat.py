@@ -183,6 +183,59 @@ def test_the_new_days_ring_up_to_the_end(run):
     assert [run.rings_by(_march(day, 7, 0, 1)) for day in (6, 13, 20)] == [1, 2, 2]
 
 
+UNTIL_SUNDAY = {
+    "es-ES": ("pon una alarma mañana a las 7:30 de la mañana hasta el domingo",
+              "cambia mi alarma para repetir cada día", "cambia mi alarma para repetir cada lunes"),
+    "fr-FR": ("mets une alarme demain à 7 heures du matin jusqu'à dimanche",
+              "change mon alarme pour répéter tous les jours",
+              "change mon alarme pour répéter chaque lundi"),
+    "it-IT": ("imposta una sveglia domani alle 7 di mattina fino a domenica",
+              "cambia la mia sveglia per ripetere ogni giorno",
+              "cambia la mia sveglia per ripetere ogni lunedì"),
+}
+
+
+@pytest.mark.parametrize("lang", UNTIL_SUNDAY)
+def test_an_alarm_with_an_end_alone_keeps_it(run, lang):
+    """It rings each day until its end, so this is the end of a series."""
+    create, daily, mondays = UNTIL_SUNDAY[lang]
+    _create(run, create, lang)
+    until = next(iter(run.manager.pending_alerts.values())).until
+    assert until.date() == dt.date(2026, 3, 8)
+    _change(run, mondays, lang, dialog="alert_repeat_after_end")
+    assert _change(run, daily, lang).until == until
+
+
+@pytest.mark.parametrize("lang, create, minute", [
+    ("es-ES", "pon una alarma a las 7:30 de la mañana hasta el domingo", 30),
+    ("fr-FR", "mets une alarme à 7 heures du matin jusqu'à dimanche", 0),
+])
+def test_an_alarm_with_an_end_alone_stops_at_it(run, lang, create, minute):
+    _create(run, create, lang)
+    _change(run, UNTIL_SUNDAY[lang][1], lang)
+    assert [run.rings_by(_march(day, 7, minute, 1)) for day in (5, 6, 7, 8, 9)] == [1, 2, 3, 3, 3]
+
+
+@pytest.mark.parametrize("kind, noun", [
+    (AlertType.ALARM, "alarm"), (AlertType.REMINDER, "reminder"),
+])
+@pytest.mark.parametrize("repeat, dialog, rings", [
+    ("day", "alert_rescheduled_repeat", [1, 2, 2, 2]),
+    ("2 days", "alert_rescheduled_repeat", [1, 1, 1, 1]),
+    ("friday", "alert_rescheduled_repeat", [0, 1, 1, 1]),
+    ("saturday", "alert_repeat_after_end", [1, 2, 2, 2]),
+])
+def test_a_stored_end_alone_is_the_end_of_the_new_repeat(run, kind, noun, repeat, dialog, rings):
+    run.add(_march(5, 7), kind, until=_march(6, 12))
+    speak = Mock()
+    with patch.multiple(run.skill, speak_dialog=speak, _display_alert=Mock()):
+        run.skill.handle_change_repeat(Message(
+            "change_repeat.intent", {"utterance": f"change my {noun} to repeat every {repeat}",
+                                     "lang": "en-US"}, {"lang": "en-US"}))
+    assert speak.call_args[0][0] == dialog
+    assert [run.rings_by(_march(day, 7, 0, 1)) for day in (5, 6, 7, 8)] == rings
+
+
 def test_the_end_of_an_event_is_not_the_end_of_its_repeat(run):
     run.add(_march(5, 15), AlertType.EVENT, until=_march(5, 17))
     with patch.multiple(run.skill, speak_dialog=Mock(), _display_alert=Mock()):

@@ -41,6 +41,7 @@ The name of an alert can be a word of the command, such as "set" ([#499](https:/
 - When you change the repeat of an alert that has an end, the end stays.
   When the first new ring is after the end, the skill changes nothing and says so.
   Cancel the alert and set it again with the new repeat.
+  An event that does not repeat is different: its end is not used for the repeat.
 - A request such as "extend my event to last for 2 hours" fails, and the end of the alert stays the same.
   A new spoken request with a length does not help: "at 3 pm for 2 hours" gives a start 2 hours from the request, and no end.
   With CalDAV sync, change the end of the event on the server.

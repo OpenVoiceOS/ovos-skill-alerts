@@ -577,11 +577,11 @@ class AlertManager:
         by_length = isinstance(new_repeat, dt.timedelta)
         rule = {"repeat_days": None if by_length else [day.value for day in new_repeat],
                 "repeat_frequency": round(new_repeat.total_seconds()) if by_length else None}
-        if not alert.has_repeat:
-            # the end of an event that does not repeat is not the end of the series
-            rule["until"] = None
+        until = alert.until
+        if alert.alert_type == AlertType.EVENT and not alert.has_repeat:
+            # the end of one event. An alarm with an end rings each day until then
+            rule["until"] = until = None
         start = alert.expiration if by_length else _first_ring_on(alert, new_repeat)
-        until = alert.until if alert.has_repeat else None
         if until and start > until:
             return None
         alert._data.update(rule)
