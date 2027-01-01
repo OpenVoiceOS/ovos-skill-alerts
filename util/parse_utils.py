@@ -555,22 +555,19 @@ def first_repeat(time: dt.datetime, repeat_days: Union[Set[Weekdays], List[Weekd
     return time
 
 
-def _start_of_named_days(request: str, lang: str, wall: dt.datetime) -> Optional[dt.datetime]:
-    """The first time of a repeat on named weekdays, read beside its day: "at 8" alone
-    can be in the evening, and "every saturday at 8" is not.
+def _clock_of_named_days(request: str, lang: str, wall: dt.datetime) -> Optional[dt.time]:
+    """The clock time of a repeat on named weekdays, or None for every other repeat.
 
-    None for every other repeat, and when the rule and the date have not the same hour.
+    It is read as at the start of the day: "at 8" is 08:00 and "evenings at 8" is 20:00,
+    whatever the time of the request.
     """
-    code = lang.split("-")[0].lower()
-    found, date = extract_recurrence(request, code, wall), extract_timespan(request, code, wall)
-    if not found or not date or not isinstance(found.recurrence, Recurrence):
+    found = extract_recurrence(request, lang.split("-")[0].lower(),
+                               dt.datetime.combine(wall, dt.time()))
+    rule = found and found.recurrence
+    if not isinstance(rule, Recurrence) or rule.freq != "WEEKLY" or len(rule.byhour or ()) != 1 \
+            or [day for _, day in rule.byday] in ([0, 1, 2, 3, 4], [5, 6]):
         return None
-    rule, start, end = found.recurrence, date.span.start_datetime, date.span.end_datetime
-    days = [day for _, day in rule.byday]
-    if rule.freq != "WEEKLY" or days in ([0, 1, 2, 3, 4], [5, 6]) or not start or not end \
-            or end - start > _INSTANT or rule.byhour != (start.hour,):
-        return None
-    return start
+    return dt.time(rule.byhour[0], *(rule.byminute or ())[:1])
 
 
 def build_alert_from_intent(message: Message) -> Optional[Alert]:
@@ -613,10 +610,11 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
     # a repeating alert whose time is over waits for its next day by itself
     alert_time = parse_alert_time_from_message(message, tokens, timezone, anchor_time,
                                                new_entry=not repeat)
-    start = repeat_days and not tokens.counted_from_now and \
-        _start_of_named_days(message.data["utterance"].lower(), lang, _wall_clock(anchor_time))
-    if start and not (alert_time and alert_time.time() == start.time()):
-        alert_time = dt.datetime.combine(alert_time or start, start.time(), timezone)
+    clock = None
+    if repeat_days and not tokens.counted_from_now:
+        clock = _clock_of_named_days(message.data["utterance"].lower(), lang, _wall_clock(anchor_time))
+    if clock and not (alert_time and alert_time.time() == clock):
+        alert_time = dt.datetime.combine(alert_time or anchor_time, clock, timezone)
         if alert_time < anchor_time:
             alert_time += dt.timedelta(days=1)
     if alert_time and not tokens.counted_from_now:
