@@ -31,8 +31,6 @@ TUESDAYS = [
     ("pt-PT", "cria um alarme todas as terças-feiras às 9 da manhã"),
     ("pt-PT", "cria um alarme todas as terças às 9 da manhã"),
     ("pt-PT", "cria um alarme às terças às 9 da manhã"),
-    # the singular repeats too: https://ciberduvidas.iscte-iul.pt/consultorio/perguntas/as-segundas-feiras/31385
-    ("pt-PT", "cria um alarme à terça às 9 da manhã"),
     ("sv-SE", "ställ ett alarm varje tisdag klockan 9:00 på morgonen"),
 ]
 
@@ -142,6 +140,13 @@ def test_the_end_of_a_rule_is_kept(run):
     ("fr-FR", "alarm", "mets une alarme le mardi à 9:00 du matin", (10, 9, 0)),
     ("fr-FR", "alarm", "mets une alarme le mardi 10 mars à 9:00 du matin", (10, 9, 0)),
     ("it-IT", "alarm", "imposta una sveglia martedì alle 9 di mattina", (10, 9, 0)),
+    # open too: https://ciberduvidas.iscte-iul.pt/consultorio/perguntas/as-segundas-feiras/31385
+    ("pt-PT", "alarm", "cria um alarme à terça às 9 da manhã", (10, 9, 0)),
+    ("pt-BR", "alarm", "crie um alarme ao sábado às 9 da manhã", (7, 9, 0)),
+    ("pt-PT", "reminder", "lembra-me da reunião à segunda fase às 14", (3, 14, 0)),
+    ("pt-PT", "reminder", "lembra-me de ir à segunda opção às 15", (3, 15, 0)),
+    ("pt-PT", "reminder", "lembra-me de ir à quarta aula às 19", (3, 19, 0)),
+    ("pt-PT", "reminder", "lembra-me de ir à quinta do avô às 15", (5, 15, 0)),
     ("nl-NL", "alarm", "zet een wekker op dinsdag om 9:00 in de ochtend", (10, 9, 0)),
     ("pt-PT", "alarm", "cria um alarme na terça às 9 da manhã", (10, 9, 0)),
     ("pt-PT", "alarm", "cria um alarme na terça-feira às 9 da manhã", (10, 9, 0)),
@@ -177,6 +182,85 @@ def test_one_ring(own_run, lang, kind, utterance, day):
     assert run.rings_by(_march(31, 23)) == 1
 
 
+# said on Tuesday 3 March at 13:04, with the day of March, the hour and the minute of the ring
+CLAUSES = [
+    ("en-US", "remind me to buy bread because the bakery is closed on mondays at 6 pm", (3, 18, 0)),
+    ("en-US", "remind me to buy milk since the shop closes early on saturdays at 5 pm", (3, 17, 0)),
+    ("en-US", "remind me to ask whether the gym opens on sundays at 5 pm", (3, 17, 0)),
+    ("en-US", "remind me to call the plumber who works on thursdays at 3 pm", (3, 15, 0)),
+    ("de-DE", "erinnere mich milch zu kaufen weil der laden sonntags zu ist um 17 uhr", (3, 17, 0)),
+    ("de-DE", "erinnere mich zu fragen ob sie sonntags offen haben um 17 uhr", (3, 17, 0)),
+    ("fr-FR", "rappelle-moi d'acheter du pain car la boulangerie est fermée les lundis à 18h",
+     (3, 18, 0)),
+    ("fr-FR", "rappelle-moi d'appeler le médecin qui travaille les mardis à 9h", (4, 9, 0)),
+    ("fr-FR", "rappelle-moi pourquoi je ne travaille pas les vendredis à 8h", (4, 8, 0)),
+    ("fr-FR", "rappelle-moi d'acheter du lait parce qu'elle ferme les dimanches à 17h", (3, 17, 0)),
+    ("es-ES", "recuérdame comprar leche porque la tienda cierra los domingos a las 17", (3, 17, 0)),
+    ("es-CO", "recuérdame preguntar si abren los domingos a las 17", (3, 17, 0)),
+    ("pt-PT", "lembra-me de comprar pão porque a padaria fecha às segundas às 18", (3, 18, 0)),
+    ("pt-BR", "me lembre de ligar ao médico que trabalha às terças às 17", (3, 17, 0)),
+]
+
+
+@pytest.mark.parametrize("lang, utterance, day", CLAUSES)
+def test_a_reason_a_question_and_a_relative_clause(run, lang, utterance, day):
+    alert = _create(run, AFTER, utterance, lang, "reminder")
+    assert not alert.has_repeat
+    assert _rings(alert, 1) == [day]
+
+
+SINGLE_DAYS = [
+    ("en-US", "alarm", "wake me up on saturday and sunday at 8", (7, 8, 0)),
+    ("en-US", "alarm", "wake me up on monday and tuesday at 6", (9, 6, 0)),
+    ("en-US", "alarm", "set an alarm at 9 am on monday and thursday", (5, 9, 0)),
+    ("en-US", "event", "create an event wedding on friday and saturday at 3 pm", (6, 15, 0)),
+    ("de-DE", "alarm", "weck mich am samstag und sonntag um 8", (7, 8, 0)),
+    ("es-ES", "alarm", "despiértame el sábado y domingo a las 8", (7, 8, 0)),
+    ("fr-FR", "alarm", "mets une alarme le samedi et dimanche à 8h", (7, 8, 0)),
+    ("nl-NL", "alarm", "zet een wekker op zaterdag en zondag om 8 uur", (7, 8, 0)),
+    ("pt-PT", "alarm", "põe um alarme no sábado e domingo às 8", (7, 8, 0)),
+    ("pt-PT", "alarm", "põe um alarme à segunda e quinta às 9", (5, 9, 0)),
+]
+
+
+@pytest.mark.parametrize("lang, kind, utterance, _", SINGLE_DAYS)
+def test_a_list_of_single_days_is_no_repeat(run, lang, kind, utterance, _):
+    assert not _create(run, AFTER, utterance, lang, kind).has_repeat
+
+
+@pytest.mark.xfail(strict=True, reason="a list of single days loses its clock time (#652)")
+@pytest.mark.parametrize("lang, kind, utterance, day", SINGLE_DAYS)
+def test_a_list_of_single_days_keeps_its_clock_time(run, lang, kind, utterance, day):
+    assert _rings(_create(run, AFTER, utterance, lang, kind), 1) == [day]
+
+
+@pytest.mark.parametrize("utterance", [
+    "add an event party on saturday and sunday",
+    "remind me on saturday and sunday to feed the cat",
+])
+def test_a_list_of_single_days_keeps_its_date(run, utterance):
+    alert = _create(run, AFTER, utterance, kind="event" if "event" in utterance else "reminder")
+    assert alert.expiration.date() == dt.date(2026, 3, 7)
+
+
+@pytest.mark.parametrize("lang, utterance, repeats", [
+    # a language with no clause.voc
+    ("ru-RU", "поставь будильник по понедельникам в 9:00", True),
+    ("ru-RU", "напомни мне по понедельникам в 9:00 полить цветы", True),
+    ("ru-RU", "напомни что магазин закрыт по понедельникам в 9:00", False),
+    ("fi-FI", "aseta herätys maanantaisin kello 9:00", True),
+    ("fi-FI", "muistuta minua että kauppa on kiinni maanantaisin kello 9:00", False),
+    ("en-US", "remind me to take out the trash on tuesdays at 8 pm", True),
+    ("en-US", "please remind me on mondays at 9 am to water the plants", True),
+    ("ru-RU", "напоминай мне по будням в 8:00 полить цветы", True),
+    ("nl-NL", "zet een wekker op werkdagen om 9 uur", True),
+])
+def test_the_words_in_front_of_the_day(run, lang, utterance, repeats):
+    kind = "reminder" if "remind" in utterance or "напом" in utterance \
+        or "muistuta" in utterance else "alarm"
+    assert _create(run, AFTER, utterance, lang, kind).has_repeat == repeats
+
+
 @pytest.mark.parametrize("lang, utterance", [
     ("it-IT", "ricordami che il negozio chiude tutti i venerdì alle 18:00"),
     ("nl-NL", "herinner me eraan dat de winkel iedere zondag dicht is om 18:00"),
@@ -192,7 +276,7 @@ def test_a_day_in_a_clause_is_no_repeat(run, lang, utterance):
     ("fr-FR", "mets une alarme tous les mardis à 9:00 du matin", "Mardi"),
     ("it-IT", "imposta una sveglia tutti i martedì alle 9 di mattina", "Martedì"),
     ("nl-NL", "zet een wekker iedere dinsdag om 9:00 in de ochtend", "dinsdag"),
-    ("pt-PT", "cria um alarme à terça às 9 da manhã", "Terça-feira"),
+    ("pt-PT", "cria um alarme às terças às 9 da manhã", "Terça-feira"),
     ("sv-SE", "ställ ett alarm varje tisdag klockan 9:00 på morgonen", "tisdag"),
 ])
 def test_the_answer_says_the_repeat(run, lang, utterance, said):
@@ -223,7 +307,9 @@ def test_rules_that_chronologia_does_not_read(run, lang, utterance, days):
     assert _rings(_create(run, AFTER, utterance, lang)) == _at(9, *days)
 
 
-@pytest.mark.xfail(strict=True, reason=CHRONOLOGIA)
-def test_an_ordinal_before_a_noun_is_no_day(run):
-    alert = _create(run, AFTER, "lembra-me de ligar à quinta pessoa às 18:00", "pt-PT", "reminder")
-    assert not alert.has_repeat
+@pytest.mark.parametrize("lang, utterance", [
+    ("pt-PT", "lembra-me de ligar à quinta pessoa às 18:00"),
+    ("pt-BR", "me lembre de ir à segunda fase às 14"),
+])
+def test_an_ordinal_before_a_noun_is_no_day(run, lang, utterance):
+    assert not _create(run, AFTER, utterance, lang, "reminder").has_repeat

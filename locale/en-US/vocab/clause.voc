@@ -1,1 +1,23 @@
+# Words that begin a reason, a condition, a question or a relative clause. Those that are not in
+# noise_words.voc are in https://en.wikipedia.org/wiki/Conjunction_(grammar), https://en.wikipedia.org/wiki/Interrogative_word
 that
+because
+since
+if
+unless
+whether
+whenever
+although
+though
+while
+whereas
+when
+where
+wherever
+what
+which
+who
+whom
+whose
+why
+how

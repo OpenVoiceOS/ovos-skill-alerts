@@ -48,12 +48,14 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    It also rings after the length of time in "in 2 hours and every monday".
    The same applies to your answer when the skill asks for the time.
 7. A request that names its weekdays as a habit repeats each week, and the answer says "every Tuesday".
-   "On tuesdays", fr "chaque mardi" and "tous les mardis", pt "às terças" and es "los martes" repeat.
-   pt "à terça" repeats too: the singular and the plural [have the same sense](https://ciberduvidas.iscte-iul.pt/consultorio/perguntas/as-segundas-feiras/31385).
-   "On tuesday", fr "mardi" and pt "na terça" ring once. So does fr "le mardi", which can have both senses.
-   The day of a thing is not a repeat: "remind me that the shop is closed on sundays at 9 am" rings once.
-   Two single days behind one "on" repeat each week in en, de and nl: "on monday and thursday at 9 am" ([chronologia#2492](https://github.com/TigreGotico/chronologia/issues/2492)).
-   Name all the days in one group, as in "on tuesdays and thursdays".
+   The plural and the "every" forms do this: "on tuesdays", fr "chaque mardi" and "tous les mardis", pt "às terças", es "los martes".
+   A single day rings once: "on tuesday", fr "mardi", pt "na terça".
+   So do fr "le mardi" and pt "à terça", which can have both senses.
+   Two single days give no repeat: "on saturday and sunday at 8" rings once ([#652](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/652)).
+   A day in a reason, a condition, a question or a relative clause is not a repeat: "remind me to buy bread because the bakery is closed on mondays at 6 pm" rings once.
+   `clause.voc` has the words that begin such a clause.
+   In a language without that file, the request repeats only when nothing but the words for an alert stand in front of the day.
+   Name all the days of the repeat in one group, as in "on tuesdays and thursdays".
    In "on tuesdays and on thursdays", the skill does not find the repeat ([chronologia#2646](https://github.com/TigreGotico/chronologia/issues/2646)).
 
 When you create an alert, the skill reads the time in that sentence in the time zone of the session.
