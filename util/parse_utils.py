@@ -1235,6 +1235,11 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     alerts = named or alerts
     wall = _wall_clock(dt.datetime.now(get_default_tz()))
     now, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))
+    if named:
+        # "for 2 kids" is no time, and "for 2 ____" looks like one
+        said = [mention.char_span for mention in _dated_mentions(utterance, code, wall)]
+        now = [mention for mention in now if any(
+            first < mention.char_span[1] and mention.char_span[0] < last for first, last in said)]
     half = dt.timedelta(hours=12)
     clocks = []
     for span in (mention.span for mention in now):
@@ -1251,6 +1256,13 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     joined = _joins(rest, lang, sure_only=len(alerts) == 1)
     length = _said_length(text, lang) \
         if any(alert.alert_type == AlertType.TIMER for alert in alerts) else None
+    if len(alerts) > 1 and all(alert.alert_type == AlertType.TIMER for alert in alerts):
+        # half a length, "1 hour 15", would find the timer of one hour by its name
+        if _is_length_cut(text, code):
+            return []
+        of_length = [alert for alert in alerts if length and _timer_length(alert) == length]
+        if len(of_length) == 1 and not clocks:
+            return of_length
     if not clocks:
         if length or not re.search(r"\d:\d\d", rest) and not any(
                 _stands_as_hour(text, rest, number.char_span, lang, wall) for number in unread):
@@ -1278,10 +1290,10 @@ def _stands_as_hour(text: str, rest: str, extent: Tuple[int, int], lang: str,
 
     It stands at the end of ``rest`` behind a word of a time ("before 7"), or in
     front of a word that makes an hour of a number ("945 am"). ``rest`` has a
-    space for each character of a time.
+    space for each character of a time and a "_" for each one of a name: "for 2 pizzas".
     """
     first, last = extent
-    if not any(char.isalnum() for char in _without(rest[last:], "courtesy", lang)) \
+    if not any(char.isalnum() or char == "_" for char in _without(rest[last:], "courtesy", lang)) \
             and any(re.search(r"(?<!\w)" + re.escape(word) + r"\s*$", rest[:first])
                     for resource in ("answer_time_words", "before_after", "until")
                     for word in get_words_list(f"{resource}.voc", lang)):
@@ -1333,9 +1345,20 @@ def _at_clock_or_length(alerts: List[Alert], times: List[dt.datetime],
 
 
 def _timer_length(alert: Alert) -> Optional[dt.timedelta]:
-    if alert.alert_type != AlertType.TIMER:
+    """The whole length of a timer. A timer that ran out has no expiration."""
+    if alert.alert_type != AlertType.TIMER or not alert.expiration:
         return None
     return alert.expiration.replace(microsecond=0) - alert.created
+
+
+def _is_length_cut(text: str, code: str) -> bool:
+    """Whether a number that is not read stands right behind a length: "1 hour 15"."""
+    found = chronologia.extract_duration(text, code)
+    if not found or not found.spans:
+        return False
+    end = found.spans[-1][1]
+    return any(number.char_span[0] >= end and not text[end:number.char_span[0]].strip()
+               for number in tag_numbers(text, code))
 
 
 def _said_length(text: str, lang: str) -> Optional[dt.timedelta]:

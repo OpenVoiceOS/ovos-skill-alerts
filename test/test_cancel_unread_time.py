@@ -275,6 +275,33 @@ def test_a_number_alone_picks_none_of_several_alarms(run, lang, utterance):
         assert _stay(run, lang, utterance, *times, name=None) == times
 
 
+def _names_that_stay(run, lang, utterance, *alerts):
+    """The names of the alerts (name, kind, time) that stay."""
+    names = {run.manager.add_alert(Alert.create(
+        expiration=dt.datetime(2026, 3, *time, tzinfo=NOW.tzinfo), alert_name=name,
+        alert_type=kind)): name for name, kind, time in alerts}
+    with patch.multiple(run.skill, speak_dialog=Mock(), speak=Mock(),
+                        get_response=Mock(return_value=None)):
+        run.skill.handle_cancel_alert(Message(
+            "cancel_alert.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
+    left = [ident for ident in names if ident in run.manager.pending_alerts]
+    for ident in left:
+        run.manager.rm_alert(ident)
+    return [names[ident] for ident in left]
+
+
+@pytest.mark.parametrize("lang, utterance, name", [
+    ("en-US", "cancel the alarm for the 2 kids", "kids"),
+    ("en-US", "cancel the alarm for 2 kids", "kids"),
+    ("de-DE", "lösche den Wecker für die 2 Kinder", "kinder"),
+    ("es-ES", "cancela la alarma de los 2 niños", "niños"),
+])
+def test_a_number_of_things_is_no_hour(run, lang, utterance, name):
+    alerts = [(name, AlertType.ALARM, (5, 7)), ("gym", AlertType.ALARM, (4, 16))]
+    assert _names_that_stay(run, lang, utterance, *alerts) == ["gym"]
+    assert _names_that_stay(run, lang, utterance, *alerts[:1]) == []
+
+
 @pytest.mark.parametrize("lang, utterance", [
     ("en-US", "cancel the alarm for the 5th"),
     ("nl-NL", "annuleer de wekker van de 5e"),
@@ -662,21 +689,6 @@ def test_a_name_that_is_only_a_time_is_no_name(run, utterance, name):
                             (name, AlertType.ALARM, (4, 16))) == [name]
 
 
-def _names_that_stay(run, lang, utterance, *alerts):
-    """The names of the alerts (name, kind, time) that stay."""
-    names = {run.manager.add_alert(Alert.create(
-        expiration=dt.datetime(2026, 3, *time, tzinfo=NOW.tzinfo), alert_name=name,
-        alert_type=kind)): name for name, kind, time in alerts}
-    with patch.multiple(run.skill, speak_dialog=Mock(), speak=Mock(),
-                        get_response=Mock(return_value=None)):
-        run.skill.handle_cancel_alert(Message(
-            "cancel_alert.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
-    left = [ident for ident in names if ident in run.manager.pending_alerts]
-    for ident in left:
-        run.manager.rm_alert(ident)
-    return [names[ident] for ident in left]
-
-
 def test_a_length_is_found_when_the_clock_moves(run):
     alerts = [("tea", AlertType.TIMER, (4, 12)), ("rice", AlertType.TIMER, (4, 11))]
     names = {run.manager.add_alert(Alert.create(
@@ -739,3 +751,105 @@ def test_an_event_is_named_by_its_start(run, utterance, left):
 @pytest.mark.xfail(strict=True, reason="the only timer goes whatever its length (#610)")
 def test_a_length_leaves_a_timer_of_another_length(run, utterance, only):
     assert _stay(run, "en-US", utterance, only, kind=AlertType.TIMER) == [only]
+
+
+@pytest.mark.parametrize("lang, utterance, name, kind", [
+    ("en-US", "cancel the timer for 2 pizzas", "pizzas", AlertType.TIMER),
+    ("en-US", "cancel the reminder for 2 kids", "kids", AlertType.REMINDER),
+    ("de-DE", "lösche die Erinnerung für 2 Pizzen", "pizzen", AlertType.REMINDER),
+    ("fr-FR", "annule le minuteur pour les 3 œufs", "œufs", AlertType.TIMER),
+    ("pt-PT", "cancela o lembrete das 3 crianças", "crianças", AlertType.REMINDER),
+    ("nl-NL", "annuleer de herinnering voor de 2 kinderen", "kinderen", AlertType.REMINDER),
+    ("es-ES", "cancela el temporizador de los 3 huevos", "huevos", AlertType.TIMER),
+    ("it-IT", "cancella il timer delle 3 uova", "uova", AlertType.TIMER),
+    ("pl-PL", "usuń minutnik na 3 jajka", "jajka", AlertType.TIMER),
+    ("ru-RU", "отмени таймер на 3 яйца", "яйца", AlertType.TIMER),
+])
+def test_a_number_of_things_names_an_alert_of_each_kind(run, lang, utterance, name, kind):
+    alerts = [(name, kind, (4, 16)), ("gym", kind, (4, 17))]
+    assert _names_that_stay(run, lang, utterance, *alerts) == ["gym"]
+    assert _names_that_stay(run, lang, utterance, *alerts[:1]) == []
+
+
+@pytest.mark.parametrize("lang, utterance, hours", [
+    ("en-US", "cancel the 1 hour 15 timer", 1), ("en-US", "cancel the one hour fifteen timer", 1),
+    ("de-DE", "lösche den Timer von 1 Stunde 30", 1),
+    ("es-ES", "cancela el temporizador de 1 hora 30", 1),
+    ("it-IT", "annulla il timer di 1 ora 30", 1),
+    ("pt-PT", "cancela o temporizador de 1 hora 30", 1),
+    ("fr-FR", "annule le minuteur de 1 heure 30", 1),
+    ("fr-FR", "annule le timer de 2 heures 30", 2),
+    ("fr-FR", "annule la minuterie de 1 heure 30", 1),
+    ("nl-NL", "annuleer de timer van 1 uur 30", 1),
+    ("sv-SE", "avbryt timern på 1 timme 30", 1),
+])
+def test_half_a_length_picks_none_of_several_timers(run, lang, utterance, hours):
+    for times in ([(4, 10 + hours), (4, 10, 30)], [(4, 10 + hours), (4, 11, 15), (4, 10, 20)]):
+        assert _stay(run, lang, utterance, *times, kind=AlertType.TIMER, name=None) == times
+
+
+@pytest.mark.xfail(strict=True, reason="a length with an \"and\" is read as a period (#635)")
+def test_minutes_and_seconds_are_one_length(run):
+    utterance = "cancel the 5 minutes and 30 seconds timer"
+    ends = {name: NOW + dt.timedelta(seconds=seconds)
+            for name, seconds in (("tea", 300), ("egg", 330), ("rice", 600))}
+    alerts = [(name, AlertType.TIMER, (4, end.hour, end.minute, end.second))
+              for name, end in ends.items()]
+    assert _names_that_stay(run, "en-US", utterance, *alerts) == ["tea", "rice"]
+
+
+@pytest.mark.xfail(strict=True, reason="a number in front of a name is read as an hour (#640)")
+@pytest.mark.parametrize("lang, utterance, kind", [
+    ("en-US", "cancel the reminder for 2 pizzas", AlertType.REMINDER),
+    ("es-ES", "cancela el temporizador de las 2 pizzas", AlertType.TIMER),
+])
+def test_a_number_of_pizzas_is_no_hour(run, lang, utterance, kind):
+    alerts = [("pizzas", kind, (4, 16)), ("gym", kind, (4, 17))]
+    assert _names_that_stay(run, lang, utterance, *alerts) == ["gym"]
+
+
+@pytest.mark.xfail(strict=True, reason="a word of a name decides the kind (#634)")
+@pytest.mark.parametrize("lang, utterance, name", [
+    ("en-US", "cancel the reminder to turn off the timer", "turn off the timer"),
+    ("de-DE", "lösche die Erinnerung den Timer auszuschalten", "den timer auszuschalten"),
+    ("fr-FR", "annule le rappel éteindre le minuteur", "éteindre le minuteur"),
+])
+def test_a_kind_in_a_name_is_not_the_kind(run, lang, utterance, name):
+    alerts = [(name, AlertType.REMINDER, (4, 16)), ("tea", AlertType.TIMER, (4, 10, 10))]
+    assert _names_that_stay(run, lang, utterance, *alerts) == ["tea"]
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "cancel the reminder for 5 please"), ("en-US", "cancel the reminder for 5 thank you"),
+    ("pl-PL", "anuluj przypomnienie na 5 proszę"), ("ru-RU", "отмени напоминание на 5 пожалуйста"),
+])
+def test_a_courtesy_word_behind_an_hour(run, lang, utterance):
+    assert _stay(run, lang, utterance, (4, 16), kind=AlertType.REMINDER) == [(4, 16)]
+    assert _stay(run, lang, utterance, (4, 17), kind=AlertType.REMINDER) == []
+
+
+def test_a_bare_number_and_a_courtesy_word_are_no_length(run):
+    assert _stay(run, "en-US", "cancel the timer for 10 please", (4, 10, 20),
+                 kind=AlertType.TIMER, name=None) == [(4, 10, 20)]
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "cancel the 10 minute timer"), ("de-DE", "lösche den Timer für 10 Minuten"),
+    ("es-ES", "cancela el temporizador de 10 minutos"), ("ru-RU", "отмени таймер на 10 минут"),
+])
+def test_a_running_timer_keeps_its_length(run, lang, utterance):
+    """The length is the one that the user set, and not the time that is left."""
+    timers = {run.manager.add_alert(Alert.create(
+        expiration=NOW + dt.timedelta(minutes=minutes), alert_type=AlertType.TIMER, lang=lang,
+        alert_name=get_default_alert_name(NOW + dt.timedelta(minutes=minutes), AlertType.TIMER,
+                                          now_time=NOW, lang=lang))): minutes
+              for minutes in (1, 10, 30)}
+    run.clock.move_to(NOW + dt.timedelta(minutes=7, seconds=30))
+    with patch.multiple(run.skill, speak_dialog=Mock(), speak=Mock()):
+        run.skill.handle_cancel_alert(Message(
+            "cancel_alert.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
+    run.clock.move_to(NOW)
+    left = [ident for ident in timers if ident in run.manager.pending_alerts]
+    for ident in left:
+        run.manager.rm_alert(ident)
+    assert 10 not in [timers[ident] for ident in left] and 30 in [timers[ident] for ident in left]
