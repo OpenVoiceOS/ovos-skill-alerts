@@ -6,3 +6,7 @@ lägg till (tvätta bilen|ringa tandläkaren|betala räkningarna|klippa gräset)
 jag vill lägga till (något|några saker|en sak) på [min] lista[n] [{list_name}]
 skriv upp (mjölk|bröd|ägg|kaffe och socker) på (listan|inköpslistan) [{list_name}]
 sätt upp (några saker|något) på [min] lista[n] [{list_name}]
+lägg till (saker|poster|artiklar) (i|till) [min|] lista[n] [{list_name}]
+lägg till (saker|poster|artiklar) (i|till) {list_name} lista[n]
+skriv upp {items} på (min|) lista[n] [{list_name}]
+sätt upp {items} på {list_name}listan
