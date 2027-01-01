@@ -57,9 +57,9 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    `noun_follows.voc` has those that also stand before a noun: "wash up after dinner on tuesdays at 8 pm" repeats.
    In a language without the first file, the request repeats only when nothing but the words for an alert stand in front of the day.
 8. An hour without "am" or "pm" is read beside the weekdays that a repeat names.
-   "Every saturday at 8" and es "los lunes a las 8" ring at 08:00, and "every friday night at 9" rings at 21:00.
-   "On saturdays at 8" can ring at 20:00 ([#654](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/654)).
-   With "every day", "every weekday" and "every weekend", the hour is the next one: "every day at 8", said at 13:04, rings at 20:00.
+   "On saturdays at 8", "every monday and wednesday at 8" and es "los lunes a las 8" ring at 08:00.
+   "On friday nights at 10" rings at 22:00.
+   With "every day", "every weekday" and "every weekend", and with both days of the weekend, the hour is the next one: "every day at 8", said at 13:04, rings at 20:00.
    When the request names the time of another thing first, that time is taken: "remind me of the 5 pm call every monday at 8" rings at 17:00.
 9. Name all the days of the repeat in one group, as in "on tuesdays and thursdays".
    In "on tuesdays and on thursdays", the skill does not find the repeat ([chronologia#2646](https://github.com/TigreGotico/chronologia/issues/2646)).

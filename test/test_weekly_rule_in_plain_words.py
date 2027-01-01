@@ -208,22 +208,19 @@ TASK_IN_THE_MIDDLE = [
     ("ru-RU", "напомни мне каждую пятницу заплатить за уборку в 10"),
     ("sv-SE", "påminn mig varje fredag att betala städaren klockan 10"),
     ("sv-FI", "påminn mig varje fredag att betala städaren klockan 10"),
+    ("da-DK", "mind mig om hver fredag at betale rengøringen klokken 10"),
+    ("en-US", "remind me every friday to pay the cleaner at 10"),
+    ("fi-FI", "muistuta minua perjantaisin maksamaan siivoojalle kello 10"),
+    ("hu-HU", "emlékeztess péntekenként kifizetni a takarítót 10 órakor"),
+    ("pt-PT", "lembra-me às sextas de pagar a limpeza às 10"),
+    ("ru-RU", "напомни мне по пятницам заплатить за уборку в 10"),
+    ("en-US", "remind me on fridays to pay the cleaner at 10"),
 ]
 
 
 @pytest.mark.parametrize("lang, utterance", TASK_IN_THE_MIDDLE + [
-    pytest.param(*row, marks=pytest.mark.xfail(strict=True, reason="no date for the day (#654)"))
-    for row in [
-        ("da-DK", "mind mig om hver fredag at betale rengøringen klokken 10"),
-        ("en-US", "remind me every friday to pay the cleaner at 10"),
-        ("fi-FI", "muistuta minua perjantaisin maksamaan siivoojalle kello 10"),
-        ("hu-HU", "emlékeztess péntekenként kifizetni a takarítót 10 órakor"),
-        ("pt-PT", "lembra-me às sextas de pagar a limpeza às 10"),
-        ("ru-RU", "напомни мне по пятницам заплатить за уборку в 10"),
-        ("en-US", "remind me on fridays to pay the cleaner at 10"),
-    ]
-] + [pytest.param("eu-ES", "gogorarazi ostiralero garbitzailea ordaintzea 10:00etan",
-                  marks=pytest.mark.xfail(strict=True, reason=CHRONOLOGIA))])
+    pytest.param("eu-ES", "gogorarazi ostiralero garbitzailea ordaintzea 10:00etan",
+                 marks=pytest.mark.xfail(strict=True, reason=CHRONOLOGIA))])
 def test_a_task_between_the_day_and_the_clock_time(run, lang, utterance):
     alert = _create(run, AFTER, utterance, lang, "reminder")
     assert list(alert.repeat_days) == [4]
@@ -235,12 +232,91 @@ def test_a_task_between_the_day_and_the_clock_time(run, lang, utterance):
     ("nl-NL", "maak me iedere zaterdag wakker om 9 uur", (7, 9, 0)),
     ("sv-SE", "ställ ett larm varje lördag klockan 8", (7, 8, 0)),
     ("de-DE", "weck mich jeden samstag um 8", (7, 8, 0)),
+    ("en-US", "wake me up on saturdays at 8", (7, 8, 0)),
+    ("es-ES", "despiértame los sábados a las 8", (7, 8, 0)),
+    ("pt-PT", "acorda-me aos sábados às 8", (7, 8, 0)),
+    ("ru-RU", "разбуди меня по субботам в 9:00", (7, 9, 0)),
+    ("fi-FI", "aseta herätys maanantaisin kello 9:00", (9, 9, 0)),
+    ("en-US", "wake me up every monday and wednesday at 8", (4, 8, 0)),
+    ("es-ES", "pon una alarma los lunes y jueves a las 6", (5, 6, 0)),
     # every other repeat starts at the next such hour
+    ("en-US", "set an alarm every saturday and sunday at 8", (7, 20, 0)),
     ("en-US", "set an alarm every weekday at 8", (3, 20, 0)),
     ("en-US", "set an alarm every day at 8", (3, 20, 0)),
 ])
 def test_a_bare_hour_beside_the_words_of_the_repeat(run, lang, utterance, day):
     alert = _create(run, AFTER, utterance, lang)
+    assert alert.has_repeat
+    assert _rings(alert, 1) == [day]
+
+
+# the first ring of a request made on Tuesday the 3rd at 8:00 and at 13:04, and on Friday
+# the 6th at 21:30
+PARTS_OF_THE_DAY = [(lang, utterance, time, days) for time, days, rows in [
+    ((20, 0), (3, 3, 10), [
+        ("en-US", "set an alarm on tuesday evenings at 8"),
+        ("en-US", "remind me on tuesday evenings at 8 to call mum"),
+        ("en-US", "remind me to call mum on tuesday evenings at 8"),
+        ("de-DE", "erinnere mich dienstags abends um 8 an den müll"),
+        ("es-ES", "recuérdame los martes por la noche a las 8 cerrar"),
+        ("fr-FR", "rappelle-moi les mardis soir à 8 heures de fermer"),
+        ("it-IT", "ricordami tutti i martedì sera alle 8 di chiudere"),
+        ("nl-NL", "herinner me iedere dinsdagavond om 8 uur aan de pil"),
+        ("pt-PT", "lembra-me às terças à noite às 8 de fechar"),
+    ]),
+    ((20, 0), (6, 6, 13), [
+        ("en-US", "remind me to take the bins out on friday evenings at 8"),
+        ("de-DE", "erinnere mich freitags abends um 8 an den müll"),
+    ]),
+    ((21, 0), (6, 6, 13), [
+        ("es-ES", "recuérdame los viernes por la noche a las 9 cerrar"),
+        ("fr-FR", "rappelle-moi les vendredis soirs à 9 heures de fermer"),
+        ("it-IT", "ricordami tutti i venerdì sera alle 9 di chiudere"),
+        ("pt-PT", "lembra-me às sextas à noite às 9 de fechar"),
+    ]),
+    ((22, 0), (6, 6, 6), [
+        ("en-US", "remind me on friday nights at 10 to lock up"),
+        ("ca-ES", "posa una alarma cada divendres a la nit a les 10"),
+        ("da-DK", "mind mig hver fredag aften klokken 10 om at låse"),
+        ("gl-ES", "pon unha alarma cada venres pola noite ás 10"),
+        ("nl-NL", "herinner me elke vrijdagavond om 10 uur de deur te sluiten"),
+        ("sv-SE", "påminn mig varje fredag kväll klockan 10 att låsa"),
+    ]),
+    ((21, 0), (5, 5, 12), [("en-US", "remind me on thursday nights at 9 to take my pill")]),
+    ((19, 0), (4, 4, 11), [("en-US", "remind me wednesday evenings at 7 to train")]),
+    ((19, 0), (3, 3, 10), [
+        ("en-US", "remind me on tuesdays and thursdays in the evening at 7")]),
+    ((15, 0), (8, 8, 8), [("en-US", "remind me on sunday afternoons at 3 to call mum")]),
+    ((9, 0), (7, 7, 7), [
+        ("en-US", "wake me up on saturday mornings at 9"),
+        ("de-DE", "weck mich samstags morgens um 9"),
+        ("es-ES", "despiértame los sábados por la mañana a las 9"),
+        ("fr-FR", "réveille-moi les samedis matin à 9 heures"),
+        ("pt-PT", "acorda-me aos sábados de manhã às 9"),
+    ]),
+] for lang, utterance in rows]
+
+
+@pytest.mark.parametrize("now, index", [(BEFORE, 0), (AFTER, 1), (_march(6, 21, 30), 2)])
+@pytest.mark.parametrize("lang, utterance, time, days", PARTS_OF_THE_DAY)
+def test_the_part_of_the_day_of_a_plural(run, lang, utterance, time, days, now, index):
+    alert = _create(run, now, utterance, lang, "reminder")
+    assert alert.has_repeat
+    assert _rings(alert, 1) == [(days[index], *time)]
+
+
+@pytest.mark.parametrize("lang, utterance, day", [
+    pytest.param(*row, marks=pytest.mark.xfail(strict=True, reason=CHRONOLOGIA)) for row in [
+        ("en-US", "remind me on friday nights at 10 pm to lock up", (6, 22, 0)),
+        ("en-US", "wake me up on monday mornings at 7 am", (9, 7, 0)),
+        ("de-DE", "erinnere mich jeden freitagabend um 9 an den müll", (6, 21, 0)),
+        ("sv-SE", "påminn mig varje fredagskväll klockan 10 att låsa", (6, 22, 0)),
+        ("nl-NL", "herinner me elke vrijdagmiddag om 3 uur aan de koffie", (6, 15, 0)),
+        ("es-ES", "recuérdame cada viernes noche a las 10 cerrar", (6, 22, 0)),
+        ("gl-ES", "pon unha alarma cada venres noite ás 10", (6, 22, 0)),
+    ]])
+def test_a_part_of_the_day_that_chronologia_does_not_read(run, lang, utterance, day):
+    alert = _create(run, AFTER, utterance, lang, "reminder")
     assert alert.has_repeat
     assert _rings(alert, 1) == [day]
 
