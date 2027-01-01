@@ -595,6 +595,14 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
     # a repeating alert whose time is over waits for its next day by itself
     alert_time = parse_alert_time_from_message(message, tokens, timezone, anchor_time,
                                                new_entry=not repeat)
+    if repeat_days and not tokens.counted_from_now:
+        # "at 8" alone can be in the evening, and "every saturday at 8" is not. A day
+        # with no clock time starts at midnight
+        whole = _read_timespan(message.data["utterance"].lower(), lang, anchor_time)
+        if whole and whole[0].time() not in (dt.time(), alert_time and alert_time.time()):
+            alert_time = dt.datetime.combine(alert_time or whole[0], whole[0].timetz())
+            if alert_time < anchor_time:
+                alert_time += dt.timedelta(days=1)
     if alert_time and not tokens.counted_from_now:
         alert_time = first_repeat(alert_time, repeat_days, text, lang, message.data["utterance"])
     until = parse_end_condition_from_message(message, tokens, timezone, alert_time or anchor_time)
@@ -726,7 +734,7 @@ def _other_words(front: str, lang: str, wall: dt.datetime, *resources: str) -> s
     for mention in extract_timespans(front, lang.split("-")[0].lower(), wall):
         first, last = mention.char_span
         front = front[:first] + " " * (last - first) + front[last:]
-    for resource in ("create", "courtesy", "wake") + resources:
+    for resource in resources + ("create", "courtesy", "wake"):
         front = _without(front, resource, lang)
     return front if any(char.isalnum() for char in front) else ""
 
@@ -885,7 +893,9 @@ def parse_repeat_from_message(message: Message,
                 if token.strip():
                     tokens.insert(repeat_index, token.strip())
                     repeat_index += 1
-    repeat_days = repeat_days or _read_repeat_days(utt.lower(), lang, tokens)
+    # the days of "a daily alarm on mondays" are the mondays
+    repeat_days = repeat_days or _read_repeat_days(
+        _without(utt.lower(), "everyday_alert", lang), lang, tokens)
     if not repeat_days and _is_daily_alert(
             utt, lang, _wall_clock(dt.datetime.now(get_session_tz(message)))):
         return list(EVERYDAY)

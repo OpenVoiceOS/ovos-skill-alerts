@@ -182,6 +182,74 @@ def test_one_ring(own_run, lang, kind, utterance, day):
     assert run.rings_by(_march(31, 23)) == 1
 
 
+# the task stands between the day and the clock time; each Friday, first on 6 March
+TASK_IN_THE_MIDDLE = [
+    ("ca-ES", "recorda'm cada divendres pagar la neteja a les 10"),
+    ("cs-CZ", "připomeň mi každý pátek zaplatit uklízečce v 10"),
+    ("de-DE", "erinnere mich jeden freitag die putzhilfe zu bezahlen um 10"),
+    ("de-DE", "erinnere mich freitags die putzhilfe zu bezahlen um 10 uhr"),
+    ("en-US", "remind me every friday to pay the cleaner at 10 am"),
+    ("en-US", "remind me on fridays to pay the cleaner at 10 am"),
+    ("es-CO", "recuérdame los viernes pagar a la limpiadora a las 10"),
+    ("es-ES", "recuérdame los viernes pagar a la limpiadora a las 10"),
+    ("es-ES", "recuérdame cada viernes pagar a la limpiadora a las 10"),
+    ("fa-IR", "هر جمعه به من یادآوری کن که پول بدهم ساعت 10"),
+    ("fr-FR", "rappelle-moi les vendredis de payer le ménage à 10h"),
+    ("fr-FR", "rappelle-moi chaque vendredi de payer le ménage à 10h"),
+    ("gl-ES", "lémbrame cada venres pagar a limpeza ás 10"),
+    ("it-IT", "ricordami tutti i venerdì di pagare le pulizie alle 10"),
+    ("it-IT", "ricordami ogni venerdì di pagare le pulizie alle 10"),
+    ("nb-NO", "minn meg på hver fredag å betale rengjøringen klokken 10"),
+    ("nl-NL", "herinner me iedere vrijdag de schoonmaker te betalen om 10 uur"),
+    ("nl-NL", "herinner me elke vrijdag de schoonmaker te betalen om 10 uur"),
+    ("pl-PL", "przypomnij mi w każdy piątek zapłacić za sprzątanie o 10"),
+    ("pt-BR", "me lembre toda sexta de pagar a faxina às 10"),
+    ("pt-PT", "lembra-me cada sexta de pagar a limpeza às 10"),
+    ("ru-RU", "напомни мне каждую пятницу заплатить за уборку в 10"),
+    ("sv-SE", "påminn mig varje fredag att betala städaren klockan 10"),
+    ("sv-FI", "påminn mig varje fredag att betala städaren klockan 10"),
+]
+
+
+@pytest.mark.parametrize("lang, utterance", TASK_IN_THE_MIDDLE + [
+    pytest.param(*row, marks=pytest.mark.xfail(strict=True, reason="no date for the day (#654)"))
+    for row in [
+        ("da-DK", "mind mig om hver fredag at betale rengøringen klokken 10"),
+        ("en-US", "remind me every friday to pay the cleaner at 10"),
+        ("fi-FI", "muistuta minua perjantaisin maksamaan siivoojalle kello 10"),
+        ("hu-HU", "emlékeztess péntekenként kifizetni a takarítót 10 órakor"),
+        ("pt-PT", "lembra-me às sextas de pagar a limpeza às 10"),
+        ("ru-RU", "напомни мне по пятницам заплатить за уборку в 10"),
+        ("en-US", "remind me on fridays to pay the cleaner at 10"),
+    ]
+] + [pytest.param("eu-ES", "gogorarazi ostiralero garbitzailea ordaintzea 10:00etan",
+                  marks=pytest.mark.xfail(strict=True, reason=CHRONOLOGIA))])
+def test_a_task_between_the_day_and_the_clock_time(run, lang, utterance):
+    alert = _create(run, AFTER, utterance, lang, "reminder")
+    assert list(alert.repeat_days) == [4]
+    assert _rings(alert, 1) == [(6, 10, 0)]
+
+
+@pytest.mark.parametrize("lang, utterance, day", [
+    ("en-US", "set an alarm every saturday at 8", (7, 8, 0)),
+    ("nl-NL", "maak me iedere zaterdag wakker om 9 uur", (7, 9, 0)),
+    ("ca-ES", "posa una alarma cada matí a les 8", (4, 8, 0)),
+    ("cs-CZ", "nastav budík každé ráno v 8", (4, 8, 0)),
+    ("da-DK", "sæt en alarm hver morgen klokken 8", (4, 8, 0)),
+    ("de-DE", "stelle jeden morgen um 8 einen wecker", (4, 8, 0)),
+    ("en-US", "set an alarm every morning at 8", (4, 8, 0)),
+    ("es-ES", "pon una alarma cada mañana a las 8", (4, 8, 0)),
+    ("fa-IR", "هر روز صبح ساعت 8 یک هشدار ایجاد کنید", (4, 8, 0)),
+    ("pt-BR", "crie um alarme toda manhã às 8", (4, 8, 0)),
+    ("ru-RU", "поставь будильник каждое утро в 8", (4, 8, 0)),
+    ("en-US", "set an alarm every day at 8", (3, 20, 0)),
+])
+def test_a_bare_hour_beside_the_words_of_the_repeat(run, lang, utterance, day):
+    alert = _create(run, AFTER, utterance, lang)
+    assert alert.has_repeat
+    assert _rings(alert, 1) == [day]
+
+
 # said on Tuesday 3 March at 13:04, with the day of March, the hour and the minute of the ring
 CLAUSES = [
     ("en-US", "remind me to buy bread because the bakery is closed on mondays at 6 pm", (3, 18, 0)),
@@ -199,6 +267,16 @@ CLAUSES = [
     ("es-CO", "recuérdame preguntar si abren los domingos a las 17", (3, 17, 0)),
     ("pt-PT", "lembra-me de comprar pão porque a padaria fecha às segundas às 18", (3, 18, 0)),
     ("pt-BR", "me lembre de ligar ao médico que trabalha às terças às 17", (3, 17, 0)),
+    ("en-US", "remind me to buy milk as the store closes early on sundays at 5 pm", (3, 17, 0)),
+    ("en-US", "remind me to buy milk cause the store closes on sundays at 5 pm", (3, 17, 0)),
+    ("en-US", "remind me to buy milk before the store closes on sundays at 5 pm", (3, 17, 0)),
+    ("de-DE", "erinnere mich milch zu kaufen bevor der laden samstags schließt um 17 uhr", (3, 17, 0)),
+    ("es-ES", "recuérdame comprar leche pues la tienda cierra los domingos a las 17", (3, 17, 0)),
+    ("es-CO", "recuérdame comprar leche antes de que la tienda cierre los domingos a las 17",
+     (3, 17, 0)),
+    ("fr-FR", "rappelle-moi d'acheter du lait avant que le magasin ferme les dimanches à 17h",
+     (3, 17, 0)),
+    ("nl-NL", "herinner me melk te kopen voordat de winkel iedere zondag sluit om 17 uur", (8, 17, 0)),
 ]
 
 

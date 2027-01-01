@@ -11,6 +11,7 @@ import time_machine
 from ovos_bus_client.message import Message
 from ovos_config.locale import get_default_tz
 from test_move_to_a_past_time import Run
+from write_daily_request import LOCALE, OWN, daily_request
 
 from ovos_skill_alerts.util import EVERYDAY, WEEKDAYS, WEEKENDS
 
@@ -314,6 +315,45 @@ def test_a_fixed_interval_comes_before_a_daily_phrase(run):
 ])
 def test_another_daily_alarm_in_the_text(run, lang, utterance, kind):
     assert _create(run, lang, utterance, kind)[0] == ONCE
+
+
+@pytest.mark.parametrize("lang, utterance, days", [
+    ("ru-RU", "поставь ежедневный будильник по будням на 9:00", WEEKDAYS),
+    ("ru-RU", "поставь ежедневный будильник по рабочим дням на 9:00", WEEKDAYS),
+    ("ru-RU", "поставь ежедневный будильник по выходным на 9:00", WEEKENDS),
+    ("ru-RU", "поставь ежедневный будильник по понедельникам на 9:00", {0}),
+    ("fi-FI", "aseta päivittäinen herätys arkipäivisin kello 9:00", WEEKDAYS),
+    ("fi-FI", "aseta päivittäinen herätys maanantaisin kello 9:00", {0}),
+    ("da-DK", "sæt et dagligt vækkeur om mandagen klokken 9:00", {0}),
+])
+def test_a_weekly_rule_behind_a_daily_phrase(run, lang, utterance, days):
+    assert _create(run, lang, utterance, "alarm")[0] == set(days)
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("ca-ES", "posa la meva alarma diària a les 9:00"),
+    ("da-DK", "sæt min daglige alarm til klokken 9:00"),
+    ("es-CO", "pon mi alarma diaria a las 9:00"),
+    ("es-ES", "pon mi alarma diaria a las 9:00"),
+    ("fr-FR", "mets mon alarme quotidienne à 9:00"),
+    ("it-IT", "imposta la mia sveglia giornaliera alle 9:00"),
+    ("nl-NL", "zet mijn dagelijkse wekker om 9:00"),
+    ("pt-BR", "defina meu alarme diário às 9:00"),
+    ("pt-BR", "eu preciso de um alarme diário às 9:00"),
+    ("pt-BR", "eu gostaria de um alarme diário às 9:00"),
+    ("pt-PT", "preciso de um alarme diário às 9:00"),
+    ("ru-RU", "создай новое ежедневное напоминание на 9:00"),
+    ("sv-SE", "ställ in mitt dagliga alarm klockan 9:00"),
+])
+def test_the_openings_of_the_create_intents(run, lang, utterance):
+    kind = "reminder" if "напоминание" in utterance else "alarm"
+    assert _create(run, lang, utterance, kind)[0] == set(EVERYDAY)
+
+
+@pytest.mark.parametrize("lang", OWN)
+def test_the_words_come_from_the_create_intents(lang):
+    path = LOCALE / lang / "vocab/daily_request.voc"
+    assert path.read_text(encoding="utf-8") == daily_request(lang)
 
 
 @pytest.mark.parametrize("lang, utterance, kind", [
