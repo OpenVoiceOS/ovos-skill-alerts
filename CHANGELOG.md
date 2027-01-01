@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.14.13a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.13a2) (2026-12-31)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.13a1...0.14.13a2)
+
+**Merged pull requests:**
+
+- test: Polish minutes in words with a part of the day name one clock time [\#622](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/622) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.14.13a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.13a1) (2026-12-31)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.12a1...0.14.13a1)
+
+**Merged pull requests:**
+
+- fix: an alarm in the hour that the clock change skips or repeats rings at the right time [\#584](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/584) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.12a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.12a1) (2026-12-31)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.11a1...0.14.12a1)
@@ -332,25 +348,13 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.48a1...0.12.49a1)
 
-**Merged pull requests:**
-
-- fix\(locale\): alarm.voc carries each locale's alarm-clock word [\#441](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/441) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.12.48a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.48a1) (2026-10-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.47a1...0.12.48a1)
 
-**Merged pull requests:**
-
-- fix\(media\): read the media type from the mediakind slot [\#439](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/439) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.12.47a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.47a1) (2026-10-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.46a1...0.12.47a1)
-
-**Merged pull requests:**
-
-- fix\(locale\): ru-RU names an alarm clock будильник, not сигнализация [\#440](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/440) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.12.46a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.46a1) (2026-10-15)
 
@@ -1010,15 +1014,15 @@
 
 ## [0.1.23](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.23) (2025-03-16)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.23a1...0.1.23)
-
-## [0.1.23a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.23a1) (2025-03-16)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.23a2...0.1.23a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.23a2...0.1.23)
 
 ## [0.1.23a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.23a2) (2025-03-16)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.22...0.1.23a2)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.23a1...0.1.23a2)
+
+## [0.1.23a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.23a1) (2025-03-16)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.22...0.1.23a1)
 
 ## [0.1.22](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.22) (2025-03-15)
 
@@ -1030,15 +1034,15 @@
 
 ## [0.1.21](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.21) (2025-03-04)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.21a3...0.1.21)
-
-## [0.1.21a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.21a3) (2025-03-04)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.21a4...0.1.21a3)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.21a4...0.1.21)
 
 ## [0.1.21a4](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.21a4) (2025-03-04)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.21a2...0.1.21a4)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.21a3...0.1.21a4)
+
+## [0.1.21a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.21a3) (2025-03-04)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.21a2...0.1.21a3)
 
 ## [0.1.21a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.21a2) (2025-03-04)
 

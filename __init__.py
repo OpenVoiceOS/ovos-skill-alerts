@@ -74,6 +74,7 @@ from ovos_skill_alerts.util.parse_utils import (
     alerts_at_requested_clock,
     alerts_at_unread_clock,
     has_exception,
+    asks_for_all,
     alerts_in_answer,
     has_chosen_name,
     parse_alert_name_and_time_from_message,
@@ -495,7 +496,8 @@ class AlertSkill(ConversationalSkill):
         self._display_alert(rescheduled)
         dialog_data = get_alert_dialog_data(rescheduled, self.lang)
         if rescheduled.has_repeat and next_ring and next_ring != rescheduled_time:
-            # the time asked for is over, so a repeating alert waits for its next day
+            # a repeating alert whose time is over waits for its next day, and a
+            # time that a clock change skips is one hour later
             dialog = "confirm_alert_recurring"
             dialog_data["begin"] = spoken_day_and_clock(
                 next_ring, self.lang, datetime.now(next_ring.tzinfo).date())
@@ -845,6 +847,9 @@ class AlertSkill(ConversationalSkill):
         if by_clock and at_clock is None:
             at_clock = alerts_at_unread_clock(message, alerts)
         if at_clock is not None:
+            # "cancel all my alarms, leave the 7 am one" contradicts itself
+            if len(at_clock) < len(alerts) and asks_for_all(message, alerts):
+                at_clock = []
             alerts = at_clock
             if not alerts:
                 self.speak_dialog("error_nothing_to_cancel", wait=True)
@@ -1660,7 +1665,10 @@ class AlertSkill(ConversationalSkill):
 
         expiration = when("expiration")
         if alert_type == AlertType.TIMER and data.get("duration") is not None:
-            expiration = add_elapsed(datetime.now(tz), timedelta(seconds=float(data["duration"])))
+            duration = timedelta(seconds=float(data["duration"]))
+            if duration <= timedelta(0):
+                raise ValueError("expiration is in the past")
+            expiration = add_elapsed(datetime.now(tz), duration)
         if expiration is None:
             raise ValueError("expiration (or duration, for a timer) is needed")
         repeat_days = {Weekdays(int(d)) for d in data.get("repeat_days") or []} or None
