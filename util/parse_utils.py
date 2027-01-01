@@ -95,7 +95,34 @@ def _day_parts(code: str) -> set:
     return own or {(part.start, part.end) for part in DAY_PARTS.values() if part.lang is None}
 
 
-def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None
+def _is_late_range(text: str, lang: str, span: DateSpan, wall: dt.datetime) -> bool:
+    """Whether ``span`` is a range of clocks that has started at ``wall``, and
+    the text names no day for it: "from 9 am to 3 pm" at 13:04."""
+    # a time with a zone counts as the same time on the wall clock
+    start, end = (time.replace(tzinfo=None) for time in (span.start_datetime, span.end_datetime))
+    code = lang.split("-")[0].lower()
+    return start < wall and _INSTANT < end - start < dt.timedelta(days=1) \
+        and (start.time(), end.time()) not in _day_parts(code) \
+        and not _names_day(text, lang, wall) \
+        and not _opens_with_day_part(text, code, wall)
+
+
+def _opens_with_day_part(text: str, code: str, wall: dt.datetime) -> bool:
+    """Whether a day or a part of the day stands before the clocks: "this
+    afternoon from 1 to 5", and not "from 1 to 5 in the afternoon"."""
+    parts = _day_parts(code)
+    for word in re.finditer(r"\S+", text):
+        found = extract_timespan(text[:word.end()], code, wall)
+        start, end = (found.span.start_datetime, found.span.end_datetime) if found else (None, None)
+        # noon and midnight are parts one minute wide, and they are clocks here
+        if start and end and end - start > _INSTANT and (
+                _is_whole_days(found.span) or (start.time(), end.time()) in parts):
+            return True
+    return False
+
+
+def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None,
+                   new_entry: bool = False
                    ) -> Optional[Tuple[dt.datetime, Optional[dt.datetime], str]]:
     """Read a point in time with chronologia, and the days it covers.
 
@@ -108,6 +135,9 @@ def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None
 
     A span of whole days ("tomorrow", "this week") also gives its last
     second, so a time frame covers every day the phrase names.
+    :param new_entry: the text gives the time of a new or a moved alert, which
+        does not start in the past. A range of clocks that has started is then
+        that of the next day, unless the text names its day
     :returns: the instant and the last second of a span of whole days (or
         None), both in the anchor's zone, and the words around them; or None
     """
@@ -119,6 +149,8 @@ def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None
     start, end = found.span.start_datetime, found.span.end_datetime
     if start is None or end is None:
         return None
+    if new_entry and _is_late_range(text, lang, found.span, wall):
+        start, end = start + dt.timedelta(days=1), end + dt.timedelta(days=1)
     zone = anchor.tzinfo if anchor else get_default_tz()
     last = None
     if start.time() == dt.time() and end - start >= dt.timedelta(days=1):
@@ -233,13 +265,14 @@ def _fits_part_of_day(time: dt.datetime, part: DateSpan) -> bool:
 
 
 def extract_datetime(text: str, lang: str,
-                     anchor: Optional[dt.datetime] = None
+                     anchor: Optional[dt.datetime] = None,
+                     new_entry: bool = False
                      ) -> Optional[Tuple[dt.datetime, str]]:
     """Read a point in time with chronologia, as ``_read_timespan`` does.
 
     :returns: the instant in the anchor's zone and the words around it, or None
     """
-    found = _read_timespan(text, lang, anchor)
+    found = _read_timespan(text, lang, anchor, new_entry)
     if found is None:
         return None
     return found[0], found[2]
@@ -377,7 +410,7 @@ def parse_media_time_from_message(message: Message) -> Optional[dt.datetime]:
                             message.context)
     tokens = tokenize_utterance(media_message)
     _strip_voc_phrase(tokens, "alarm", get_message_lang(message))
-    return parse_alert_time_from_message(media_message, tokens)
+    return parse_alert_time_from_message(media_message, tokens, new_entry=True)
 
 
 def round_nearest_minute(alert_time: dt.datetime,
@@ -531,7 +564,9 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
 
     # Parse data in a specific order since tokens are mutated in parse methods
     data["priority"] = parse_alert_priority_from_message(message, tokens)
-    alert_time = parse_alert_time_from_message(message, tokens, timezone, anchor_time)
+    # a repeating alert whose time is over waits for its next day by itself
+    alert_time = parse_alert_time_from_message(message, tokens, timezone, anchor_time,
+                                               new_entry=not repeat)
     until = parse_end_condition_from_message(message, tokens, timezone, alert_time or anchor_time)
     data["audio_file"] = parse_audio_file_from_message(message, tokens)
 
@@ -800,7 +835,8 @@ def add_elapsed(anchor_time: dt.datetime, duration: dt.timedelta) -> dt.datetime
 def parse_alert_time_from_message(message: Message,
                                   tokens: Tokens = None,
                                   timezone: dt.tzinfo = None,
-                                  anchor_time: dt.datetime = None) -> \
+                                  anchor_time: dt.datetime = None,
+                                  new_entry: bool = False) -> \
         Optional[dt.datetime]:
     """
     Parse a requested alert time from the request utterance
@@ -808,6 +844,7 @@ def parse_alert_time_from_message(message: Message,
     :param tokens: optional tokens parsed from message by `tokenize_utterances`
     :param timezone: timezone of request, defaults to mycroft location
     :param anchor_time: The base datetime the utterance is relative to
+    :param new_entry: the time is that of a new or a moved alert, see ``_read_timespan``
     :returns: Parsed datetime for the alert or None if no time is extracted
     """
     lang = get_message_lang(message)
@@ -831,7 +868,7 @@ def parse_alert_time_from_message(message: Message,
             alert_time = add_elapsed(anchor_time, duration)
             tokens[tokens.index(token)] = remainder
             break
-        extracted = _read_timespan(token, lang, anchor_time)
+        extracted = _read_timespan(token, lang, anchor_time, new_entry)
         if extracted:
             alert_time, tokens.extracted_last, remainder = extracted
             tokens[tokens.index(token)] = remainder
@@ -1006,7 +1043,8 @@ def extract_dt_or_duration(
         text: str, lang: str,
         anchor_time: dt.datetime = None,
         timezone: dt.tzinfo = None,
-        add: bool = True
+        add: bool = True,
+        new_entry: bool = False
 ) -> Union[dt.datetime, dt.timedelta, None]:
     """
     Helper to extract either a duration or datetime
@@ -1015,6 +1053,7 @@ def extract_dt_or_duration(
     :param text: the string to be parsed
     :param anchorDate: a datetime to which a timedelta is added to
     :param add: whether a duration should be added or substracted
+    :param new_entry: the time is that of a new or a moved alert, see ``_read_timespan``
     """
     lang = lang or get_default_lang()
     # timezone = timezone or get_default_tz()
@@ -1025,7 +1064,7 @@ def extract_dt_or_duration(
 
     time_, remainder = extract_duration(text, lang, anchor_time)
     if time_ is None:
-        time_, remainder = extract_datetime(text, lang, anchor_time) or (None, text)
+        time_, remainder = extract_datetime(text, lang, anchor_time, new_entry) or (None, text)
     if isinstance(time_, (dt.timedelta, relativedelta)):
         if anchor_time is not None:
             return anchor_time + time_ if add else anchor_time - time_, remainder
@@ -1065,7 +1104,8 @@ def parse_relative_time_from_message(message: Message,
 
     for token in tokens.unmatched():
         time_, remainder = extract_dt_or_duration(token, lang, None,
-                                                  timezone, not earlier)
+                                                  timezone, not earlier,
+                                                  new_entry=True)
         if not time_:
             continue
         # "tonight at 10" names today: read it from now, not on the alert's day
@@ -1074,7 +1114,7 @@ def parse_relative_time_from_message(message: Message,
             day = anchor_time.replace(hour=0, minute=0, second=0,
                                       microsecond=0)
             on_day, on_day_remainder = extract_datetime(
-                token, lang, day) or (None, remainder)
+                token, lang, day, new_entry=True) or (None, remainder)
             if on_day and on_day.date() == day.date() and \
                     on_day > dt.datetime.now(on_day.tzinfo):
                 time_, remainder = on_day, on_day_remainder
@@ -1327,7 +1367,8 @@ def _names_day(text: str, lang: str, wall: dt.datetime) -> bool:
                   for anchor in (today, today + day))
     return len(now) != len(later) or any(
         _is_whole_days(span) or next_.start_datetime - span.start_datetime != day
-        or span.start_datetime - today >= day for span, next_ in zip(now, later))
+        or span.start_datetime.replace(tzinfo=None) - today >= day
+        for span, next_ in zip(now, later))
 
 
 def _dated_mentions(text: str, code: str, wall: dt.datetime) -> List[TimeMention]:
@@ -1368,16 +1409,18 @@ def _list_number(answer: str, lang: str) -> Optional[int]:
     return int(chosen[0].value)
 
 
-def validate_dt_or_delta(response: str) -> Union[dt.datetime, dt.timedelta, str]:
+def validate_dt_or_delta(response: str, new_entry: bool = True
+                         ) -> Union[dt.datetime, dt.timedelta, str]:
     """
     Validates if the sentence contains a datetime or duration
+    :param new_entry: see ``_read_timespan``; False for an alert that repeats
     """
     message = dig_for_message()  # used inside get_response
     lang = get_message_lang(message) if message else get_default_lang()
     if voc_match(response, "no", lang):
         return "no"
     else:
-        return extract_dt_or_duration(response, lang=lang)[0]
+        return extract_dt_or_duration(response, lang=lang, new_entry=new_entry)[0]
 
 
 def validate_dt(response: str) -> Union[dt.datetime, str]:
