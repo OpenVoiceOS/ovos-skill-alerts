@@ -1,4 +1,5 @@
-# What may stand in front of a phrase of everyday_alert.voc. Each word is one of the other files of this locale, or an article
+# What may stand in front of a phrase of everyday_alert.voc. Each word is in another file of this locale, is an article, or has a source below
+# ponme: "pon" and "me", which stands behind an imperative: https://revistas.uned.es/index.php/RLLCGV/article/download/5913/5640/9494
 pon
 crea
 engade
@@ -8,3 +9,4 @@ o
 a
 quero
 nova
+ponme

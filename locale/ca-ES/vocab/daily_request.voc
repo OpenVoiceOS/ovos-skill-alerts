@@ -1,4 +1,5 @@
-# What may stand in front of a phrase of everyday_alert.voc. Each word is one of the other files of this locale, or an article
+# What may stand in front of a phrase of everyday_alert.voc. Each word is in another file of this locale, is an article, or has a source below
+# posa'm: "posa" and "em", which stands behind an imperative: https://ca.wikipedia.org/wiki/Pronom_feble
 posa
 crea
 afegeix
@@ -11,3 +12,4 @@ l'
 vull
 necessito
 nova
+posa'm

@@ -1,4 +1,5 @@
-# What may stand in front of a phrase of everyday_alert.voc. Each word is one of the other files of this locale, or an article
+# What may stand in front of a phrase of everyday_alert.voc. Each word is in another file of this locale, is an article, or has a source below
+# zet om: the time stands in front of an object with "een", "zet om 9:00 een wekker": https://inburgering.org/nl/grammar/direct-object-placement
 zet
 maak
 voeg
@@ -11,3 +12,4 @@ een
 de
 het
 stel
+zet om
