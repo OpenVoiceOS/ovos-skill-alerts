@@ -745,6 +745,7 @@ def _other_words(front: str, lang: str, wall: dt.datetime, *resources: str) -> s
     """The words in front of a repeat without times, "please" and the words of ``resources``."""
     for mention in extract_timespans(front, lang.split("-")[0].lower(), wall):
         first, last = mention.char_span
+        last += len(re.match(r"\w*", front[last:])[0])      # eu "9:00etan"
         front = front[:first] + " " * (last - first) + front[last:]
     for resource in ("courtesy",) + resources:
         front = _without(front, resource, lang)
@@ -813,16 +814,20 @@ def _is_daily_alert(text: str, lang: str, wall: dt.datetime) -> bool:
 
     In front of the phrase may stand one word that creates or wakes, a time, courtesy and
     the words of ``daily_request.voc``. Another word there, or a second one that creates,
-    can name another alert: "remind me at 9 to turn off the daily alarm". A day and a
-    length from now are the time of one ring.
+    can name another alert: "remind me at 9 to turn off the daily alarm". With no word that
+    creates in front, the words behind the phrase count too: "the daily alarm must go off at 9".
+    A day and a length from now are the time of one ring.
     """
     phrases = "|".join(re.escape(phrase) for phrase in get_words_list("everyday_alert.voc", lang))
     found = phrases and re.search(rf"(?i)\b(?:{phrases})\b", text)
     if not found:
         return False
-    others = re.findall(r"[\w'-]+", _other_words(text[:found.start()], lang, wall, "daily_request"))
-    creates = get_words_list("daily_create.voc", lang) + get_words_list("wake.voc", lang)
-    return " ".join(others).lower() in ["", *creates] \
+    words = [" ".join(re.findall(r"[\w'-]+", _other_words(*part))).lower() for part in (
+        (text[:found.start()], lang, wall, "daily_request"),
+        (text[found.end():], lang, wall, "daily_request", "daily_time"))]
+    creates = get_words_list("daily_create.voc", lang)
+    return (words[0] in creates
+            or " ".join(words).strip() in ["", *creates, *get_words_list("wake.voc", lang)]) \
         and not _names_day(text, lang, wall) \
         and not extract_durations(text, lang.split("-")[0].lower(), anchor=wall)
 
