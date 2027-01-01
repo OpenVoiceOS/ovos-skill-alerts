@@ -3443,6 +3443,8 @@ class TestParseUtils(unittest.TestCase):
         self.assertEqual(parse_alert_name_from_message(daily_alarm,
                                                        noise_words=noise_words), "")
 
+    @pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#482: the Adapt tags split 'alarm' from "
+                       "'for 10', and chronologia reads a bare hour after 'for' only after the noun")
     def test_build_alert_from_intent_alarm_for_a_bare_hour(self):
         from ovos_skill_alerts.util.parse_utils import build_alert_from_intent
 

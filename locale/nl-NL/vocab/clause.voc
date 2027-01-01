@@ -1,5 +1,5 @@
 # Words that begin a reason, a condition, a question or a relative clause. Those that are not in
-# noise_words.voc are in https://nl.wikipedia.org/wiki/Voegwoord, https://nl.wikipedia.org/wiki/Betrekkelijk_voornaamwoord, https://taal-oefenen.nl/ondersteunende-materialen/grammatica/woordbenoemen/voegwoorden/onderschikkend-voegwoord
+# noise_words.voc are in https://nl.wikipedia.org/wiki/Voegwoord, https://nl.wikipedia.org/wiki/Betrekkelijk_voornaamwoord, https://nl.wiktionary.org/wiki/zolang
 dat
 omdat
 want
@@ -33,8 +33,6 @@ sinds
 zolang
 opdat
 ofschoon
-zoals
-naargelang
 alsof
 ingeval
 vermits

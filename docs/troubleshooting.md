@@ -21,6 +21,7 @@ Set a plain alarm.
 | :--- | :--- | :--- |
 | "set a daily alarm for 7 am" | the skill takes "daily" as media ([#499](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/499)) | "set an alarm every day at 7 am" |
 | "set an alarm in 30 minutes" | no intent matches ([#155](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/155)) | "wake me up in 30 minutes" |
+| "every morning at 8" | the alarm can be at 20:00 ([#480](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/480)) | "set an alarm every day at 8 am" |
 
 The name of an alert can be a word of the command, such as "set" ([#499](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/499)).
 

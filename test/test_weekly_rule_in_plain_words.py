@@ -233,6 +233,20 @@ def test_a_task_between_the_day_and_the_clock_time(run, lang, utterance):
 @pytest.mark.parametrize("lang, utterance, day", [
     ("en-US", "set an alarm every saturday at 8", (7, 8, 0)),
     ("nl-NL", "maak me iedere zaterdag wakker om 9 uur", (7, 9, 0)),
+    ("sv-SE", "ställ ett larm varje lördag klockan 8", (7, 8, 0)),
+    ("de-DE", "weck mich jeden samstag um 8", (7, 8, 0)),
+    # every other repeat starts at the next such hour
+    ("en-US", "set an alarm every weekday at 8", (3, 20, 0)),
+    ("en-US", "set an alarm every day at 8", (3, 20, 0)),
+])
+def test_a_bare_hour_beside_the_words_of_the_repeat(run, lang, utterance, day):
+    alert = _create(run, AFTER, utterance, lang)
+    assert alert.has_repeat
+    assert _rings(alert, 1) == [day]
+
+
+@pytest.mark.xfail(strict=True, reason="the part of the day is not read with the hour (#480)")
+@pytest.mark.parametrize("lang, utterance, day", [
     ("ca-ES", "posa una alarma cada matí a les 8", (4, 8, 0)),
     ("cs-CZ", "nastav budík každé ráno v 8", (4, 8, 0)),
     ("da-DK", "sæt en alarm hver morgen klokken 8", (4, 8, 0)),
@@ -242,12 +256,59 @@ def test_a_task_between_the_day_and_the_clock_time(run, lang, utterance):
     ("fa-IR", "هر روز صبح ساعت 8 یک هشدار ایجاد کنید", (4, 8, 0)),
     ("pt-BR", "crie um alarme toda manhã às 8", (4, 8, 0)),
     ("ru-RU", "поставь будильник каждое утро в 8", (4, 8, 0)),
-    ("en-US", "set an alarm every day at 8", (3, 20, 0)),
 ])
-def test_a_bare_hour_beside_the_words_of_the_repeat(run, lang, utterance, day):
-    alert = _create(run, AFTER, utterance, lang)
-    assert alert.has_repeat
+def test_a_bare_hour_of_every_morning(run, lang, utterance, day):
+    assert _rings(_create(run, AFTER, utterance, lang), 1) == [day]
+
+
+@pytest.mark.parametrize("lang, utterance, day", [
+    ("es-ES", "recuérdame cada noche a las 9 tomar la pastilla", (3, 21, 0)),
+    ("es-ES", "recuérdame cada noche a las 8 cerrar la puerta", (3, 20, 0)),
+    ("es-ES", "recuérdame cada noche a las 10 cerrar la puerta", (3, 22, 0)),
+    ("es-ES", "recuérdame cada noche a las 8 y media cerrar la puerta", (3, 20, 30)),
+    ("es-ES", "pon una alarma cada noche a las 9", (3, 21, 0)),
+    ("gl-ES", "pon unha alarma cada noite ás 9", (3, 21, 0)),
+    ("it-IT", "ricordami ogni notte alle 10 di chiudere la porta", (3, 22, 0)),
+    ("nl-NL", "herinner me elke nacht om 10 uur de deur te sluiten", (3, 22, 0)),
+    ("nl-NL", "herinner me elke middag om 3 uur aan de koffie", (3, 15, 0)),
+    ("sv-SE", "påminn mig varje natt klockan 10 att låsa dörren", (3, 22, 0)),
+    ("da-DK", "mind mig hver nat klokken 10 om at låse døren", (3, 22, 0)),
+    ("en-US", "remind me to take my 8 o'clock pill every evening at 8", (3, 20, 0)),
+])
+def test_an_hour_of_every_night(run, lang, utterance, day):
+    alert = _create(run, AFTER, utterance, lang, "reminder")
+    assert len(alert.repeat_days) == 7
     assert _rings(alert, 1) == [day]
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("ca-ES", "posa una alarma cada divendres a la nit a les 9"),
+    ("cs-CZ", "nastav budík každý pátek večer v 9"),
+    ("da-DK", "sæt en alarm hver fredag aften klokken 9"),
+    ("de-DE", "stelle jeden freitag abend um 9 einen wecker"),
+    ("en-US", "set an alarm every friday night at 9"),
+    ("es-CO", "pon una alarma cada viernes por la noche a las 9"),
+    ("es-ES", "pon una alarma cada viernes por la noche a las 9"),
+    ("fa-IR", "هر جمعه شب ساعت 9 یک هشدار ایجاد کنید"),
+    ("fi-FI", "aseta herätys joka perjantai illalla kello 9"),
+    ("fr-FR", "mets une alarme chaque vendredi soir à 9 heures"),
+    ("gl-ES", "pon unha alarma cada venres pola noite ás 9"),
+    ("hu-HU", "állíts be ébresztőt minden pénteken este 9 órakor"),
+    ("it-IT", "imposta una sveglia ogni venerdì sera alle 9"),
+    ("nb-NO", "sett en alarm hver fredag kveld klokken 9"),
+    ("nl-NL", "zet een wekker elke vrijdagavond om 9 uur"),
+    ("pl-PL", "ustaw budzik w każdy piątek wieczorem o 9"),
+    ("pt-PT", "cria um alarme todas as sextas à noite às 9"),
+    ("ru-RU", "поставь будильник каждую пятницу вечером в 9"),
+    ("sv-FI", "ställ ett larm varje fredag kväll klockan 9"),
+    ("sv-SE", "ställ ett larm varje fredag kväll klockan 9"),
+    pytest.param("pt-BR", "crie um alarme toda sexta à noite às 9",
+                 marks=pytest.mark.xfail(strict=True, reason='"à noite" makes each alert daily (#656)')),
+])
+def test_an_hour_of_a_weekday_evening(run, lang, utterance):
+    alert = _create(run, AFTER, utterance, lang)
+    assert list(alert.repeat_days) == [4]
+    assert _rings(alert, 1) == [(6, 21, 0)]
 
 
 # said on Tuesday 3 March at 13:04, with the day of March, the hour and the minute of the ring
@@ -270,6 +331,8 @@ CLAUSES = [
     ("en-US", "remind me to buy milk as the store closes early on sundays at 5 pm", (3, 17, 0)),
     ("en-US", "remind me to buy milk cause the store closes on sundays at 5 pm", (3, 17, 0)),
     ("en-US", "remind me to buy milk before the store closes on sundays at 5 pm", (3, 17, 0)),
+    ("en-US", "remind me to buy milk before it closes on sundays at 5 pm", (3, 17, 0)),
+    ("en-US", "remind me that we swim after school on mondays at 5 pm", (3, 17, 0)),
     ("de-DE", "erinnere mich milch zu kaufen bevor der laden samstags schließt um 17 uhr", (3, 17, 0)),
     ("es-ES", "recuérdame comprar leche pues la tienda cierra los domingos a las 17", (3, 17, 0)),
     ("es-CO", "recuérdame comprar leche antes de que la tienda cierre los domingos a las 17",
@@ -284,6 +347,26 @@ CLAUSES = [
 def test_a_reason_a_question_and_a_relative_clause(run, lang, utterance, day):
     alert = _create(run, AFTER, utterance, lang, "reminder")
     assert not alert.has_repeat
+    assert _rings(alert, 1) == [day]
+
+
+@pytest.mark.parametrize("lang, utterance, day", [
+    ("en-US", "remind me to wash up after dinner on tuesdays at 8 pm", (3, 20, 0)),
+    ("en-US", "remind me to take my pill before bed on tuesdays at 10 pm", (3, 22, 0)),
+    ("en-US", "remind me to look after the plants on sundays at 10 am", (8, 10, 0)),
+    ("en-US", "remind me to walk the dog before work on mondays at 7 am", (9, 7, 0)),
+    ("en-US", "remind me to work until late on thursdays at 6 pm", (5, 18, 0)),
+    ("en-US", "remind me to take my pills as well on mondays at 9 am", (9, 9, 0)),
+    ("en-US", "remind me after work on mondays at 7 pm to call mum", (9, 19, 0)),
+    ("de-DE", "erinnere mich blumen sowie tomaten sonntags um 10 uhr zu gießen", (8, 10, 0)),
+    ("es-ES", "recuérdame tomar la pastilla según la receta los martes a las 20:00", (3, 20, 0)),
+    ("nl-NL", "herinner me zoals altijd iedere dinsdag om 20:00 aan de pil", (3, 20, 0)),
+    ("pt-PT", "lembra-me apenas às segundas às 9 da manhã de ligar à mãe", (9, 9, 0)),
+    ("pt-BR", "me lembre de tomar o remédio conforme a receita às terças às 20:00", (3, 20, 0)),
+])
+def test_a_word_before_a_noun_begins_no_clause(run, lang, utterance, day):
+    alert = _create(run, AFTER, utterance, lang, "reminder")
+    assert len(alert.repeat_days) == 1
     assert _rings(alert, 1) == [day]
 
 
