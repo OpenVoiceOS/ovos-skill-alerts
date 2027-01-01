@@ -439,6 +439,98 @@ def test_a_bound_behind_the_noun(run, lang, utterance):
     assert _stay(run, lang, utterance, *times) == times
 
 
+@pytest.mark.parametrize("lang, utterance", [
+    ("da-DK", "jeg har en alarm klokken 7, slet alle alarmer efter den"),
+    ("da-DK", "jeg står op klokken 7, slet alle alarmer før det"),
+    ("da-DK", "min alarm klokken 7 er fin, slet de andre 2"),
+    ("en-US", "i get up at 7 o'clock, cancel every alarm before that"),
+    ("en-US", "i have an alarm at 7 o'clock, cancel all the alarms after it"),
+    ("en-US", "my 7 o'clock alarm is fine, cancel the other 2"),
+    ("es-ES", "me levanto a las 7, cancela las alarmas antes de eso"),
+    ("es-ES", "mi alarma de las 7 está bien, cancela las otras 2"),
+    ("es-ES", "tengo una alarma a las 7, cancela todas las alarmas después de esa"),
+    ("fi-FI", "herätys kello 7 on hyvä, poista muut 2"),
+    ("fr-FR", "garde mon alarme de 7 heures, annule les 2 autres"),
+    ("it-IT", "la sveglia delle 7:00 va bene, annulla le altre 2"),
+    ("it-IT", "mi alzo alle 7:00, annulla le sveglie prima di quella"),
+    ("nl-NL", "ik heb een wekker om 7 uur, annuleer alle wekkers na die"),
+    ("nl-NL", "ik sta op om 7 uur, annuleer alle wekkers voor die tijd"),
+    ("nl-NL", "mijn wekker van 7 uur is goed, annuleer de andere 2"),
+    ("pt-PT", "levanto-me às 7:00, cancela os alarmes antes disso"),
+    ("pt-PT", "o alarme das 7:00 está bem, cancela os outros 2"),
+    ("pt-PT", "tenho um alarme às 7:00, cancela todos os alarmes depois desse"),
+    ("sv-SE", "jag går upp klockan 7, avbryt alla larm före det"),
+    ("sv-SE", "jag har ett larm klockan 7, avbryt alla larm efter det"),
+    ("sv-SE", "mitt larm klockan 7 är bra, avbryt de andra 2"),
+    ("de-DE", "ich stehe um 7 auf, lösche alle Wecker nach dieser Zeit"),
+    ("en-US", "at 7 o'clock i leave, cancel any alarm after that"),
+    ("en-US", "i get up at 7 o'clock so cancel the alarms after that"),
+    ("en-US", "i'm up at 7 o'clock, cancel all alarms before then"),
+    ("en-US", "my 7 o'clock alarm is enough, cancel the ones after"),
+    ("en-US", "my 7 o'clock alarm stays, delete the 2 others"),
+    ("es-ES", "con la alarma de las 7 basta, borra las alarmas antes de esa"),
+    ("es-ES", "me levanto a las 7, borra todas las alarmas después de esa hora"),
+    ("fr-FR", "mon alarme de 7 heures suffit, supprime les alarmes après"),
+    ("it-IT", "mi sveglio alle 7:00, cancella tutte le sveglie dopo"),
+    ("pt-PT", "acordo às 7:00, apaga todos os alarmes depois disso"),
+])
+@pytest.mark.parametrize("times", [[(5, 7)], [(5, 7), (5, 9)], [(5, 6, 30), (5, 7), (5, 8)]])
+def test_a_time_in_front_of_the_request_names_the_alarm_that_stays(run, lang, utterance, times):
+    assert _stay(run, lang, utterance, *times) == times
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("da-DK", "efter frokost slå alarmen klokken 7 fra"),
+    ("de-DE", "nach dem Mittagessen schalte bitte den Wecker um 7 Uhr aus"),
+    ("en-US", "after lunch please get rid of my 7 o'clock alarm"),
+    ("en-US", "until further notice turn off the 7 o'clock alarm"),
+    ("es-ES", "hasta nuevo aviso apaga la alarma de las 7"),
+    ("fr-FR", "après le repas éteins l'alarme de 7 heures"),
+    ("fr-FR", "jusqu'à nouvel ordre désactive l'alarme de 7 heures"),
+    ("it-IT", "fino a nuovo ordine spegni la sveglia delle sette di mattina"),
+    ("nl-NL", "na de lunch zet de wekker van 7 uur uit"),
+    ("pt-PT", "até nova ordem desliga o alarme das sete da manhã"),
+    ("pt-PT", "depois do almoço tira o alarme das sete da manhã"),
+    ("sv-SE", "efter maten stäng av larmet klockan 7"),
+    ("de-DE", "nach reiflicher Überlegung brauche ich den Wecker um 7 Uhr nicht"),
+    ("de-DE", "vor dem Schlafen stelle den Wecker um 7 Uhr ab"),
+    ("en-US", "after all i don't need the 7 am alarm"),
+    ("en-US", "after all i no longer need the 7 am alarm"),
+    ("en-US", "after all turn off the 7 am alarm"),
+    ("en-US", "before i forget please scrap my 7 am alarm"),
+    ("en-US", "before i forget turn off my 7 am alarm"),
+    ("en-US", "before i go to bed kill the 7 am alarm"),
+    ("en-US", "until further notice drop the 7 am alarm"),
+    ("es-ES", "antes de dormir apaga la alarma de las 7 de la mañana"),
+    ("es-ES", "después de todo desactiva la alarma de las 7"),
+    ("fr-FR", "après tout désactive l'alarme de 7 heures du matin"),
+    ("fr-FR", "avant de dormir éteins l'alarme de 7 heures"),
+    ("it-IT", "dopo tutto disattiva la sveglia delle 7"),
+    ("it-IT", "prima di dormire spegni la sveglia delle sette di mattina"),
+    ("pt-PT", "antes de dormir desliga o alarme das sete da manhã"),
+    ("pt-PT", "depois de tudo tira o alarme das 7 da manhã"),
+])
+def test_each_verb_for_a_cancel_ends_a_bound(run, lang, utterance):
+    assert _stay(run, lang, utterance, (5, 7)) == []
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "cancel everything before i turn off my 7 am alarm"),
+    ("de-DE", "lösche alle Wecker vor dem Schlafen und stelle den Wecker um 7 Uhr ab"),
+    ("fr-FR", "annule tout avant que j'éteins mon alarme de 7 heures"),
+    ("es-ES", "cancela todo antes de que apaga mi alarma de las 7"),
+    ("it-IT", "annulla tutto prima che spegni la sveglia delle sette di mattina"),
+    ("nl-NL", "annuleer alles voor ik mijn wekker van 7 uur stop"),
+    ("pt-PT", "cancela tudo antes de eu apagar o alarme das sete da manhã"),
+    ("sv-SE", "avbryt allt före jag ta bort larmet klockan 7"),
+    ("da-DK", "slet alt før jeg sluk alarmen klokken 7"),
+    ("fi-FI", "poista kaikki ennen kuin sammuta herätys kello 7"),
+])
+def test_a_bound_behind_the_first_verb_counts(run, lang, utterance):
+    times = [(5, 7), (5, 9)]
+    assert _stay(run, lang, utterance, *times) == times
+
+
 @pytest.mark.parametrize("times", [[(5, 7)], [(5, 7), (5, 9)]])
 def test_after_all_behind_the_time_is_no_bound(run, times):
     assert _stay(run, "en-US", "cancel the alarm at 7 am after all", *times) == times[1:]

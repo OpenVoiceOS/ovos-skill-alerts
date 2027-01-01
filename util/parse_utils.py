@@ -1239,15 +1239,17 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     unread = _unread_numbers(text, rest, code)
     extents = [mention.char_span for mention in now] + [number.char_span for number in unread]
     joined = _is_joined(text, rest, extents, lang, sure_only=len(alerts) == 1)
-    if len(alerts) == 1 and not joined and _is_at_hour_and_minutes(alerts[0], text, rest, code):
+    last = max((last for _, last in extents), default=len(text))
+    is_sure = len(alerts) == 1 and not joined \
+        and not _is_of_other_alerts(text, rest, last, unread, lang)
+    if is_sure and _is_at_hour_and_minutes(alerts[0], text, rest, code):
         return alerts
     if not clocks:
         if not re.search(r"\d:\d\d", rest) and not any(
                 _stands_as_hour(text, rest, number.char_span, lang, wall) for number in unread):
             return None
         # an hour, a day or "before 7": with several alerts the number picks none
-        is_meant = len(alerts) == len(unread) == 1 and not joined \
-            and _is_at_number(alerts[0], unread[0], text)
+        is_meant = is_sure and len(unread) == 1 and _is_at_number(alerts[0], unread[0], text)
         return alerts if is_meant else []
     if joined:
         return []
@@ -1258,7 +1260,8 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
         at_first = _at_clock(alerts, [first[0].span.start_datetime, *first[1]])
         at_others = _at_clock(alerts, others + [time + half for time in others])
         return None if len(at_first) == 1 and not at_others else []
-    if any(_belongs_to_clock(number, clocks[0][0], text, lang, wall) for number in unread):
+    if _is_of_other_alerts(text, rest, clocks[0][0].char_span[1], unread, lang) or any(
+            _belongs_to_clock(number, clocks[0][0], text, lang, wall) for number in unread):
         return []
     span, starts = clocks[0][0].span, clocks[0][1]
     start, end = span.start_datetime, span.end_datetime
@@ -1273,7 +1276,7 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
         return []
     # "at 7 after all" looks like fi "kello 7 jälkeen": the name decides
     first, last = clocks[0][0].char_span
-    return None if _is_open_behind(text[last:], lang) or _has_and_before(text[:first], lang) \
+    return None if _is_open_behind(text[last:], lang) or _has_and_before(text, first, lang) \
         else meant
 
 
@@ -1289,12 +1292,45 @@ def _has_other_words(period: str, lang: str) -> bool:
     return False
 
 
-def _has_and_before(front: str, lang: str) -> bool:
-    """Whether an "and" stands in front of a time and behind the verb: "between
+def _cancel_verbs(text: str, lang: str) -> List[Tuple[int, int]]:
+    """The extents of the verbs that ask for a cancel. Of a verb with its parts
+    apart, de "schalte den Wecker aus", the extent of the first part."""
+    text = text.replace("’", "'")
+    extents = []
+    for verb in get_words_list("cancel_request.voc", lang):
+        first, *others = map(re.escape, verb.lower().split())
+        gap = rf"(?:(?!\b{first}\b).)*?"
+        pattern = rf"(?<!\w)({first})(?!\w)" + "".join(
+            rf"{gap}(?<!\w){other}(?!\w)" for other in others)
+        extents += [found.span(1) for found in re.finditer(pattern, text)]
+    return sorted(extents)
+
+
+def _has_verb_between(text: str, first: int, last: int, lang: str) -> bool:
+    """Whether the verb for the cancel stands between two places of ``text``, and none
+    in front: "before I go out, cancel the alarm at 7". In "cancel everything before I
+    turn off my 7 am alarm", the first verb is the one that counts."""
+    verbs = _cancel_verbs(text, lang)
+    return bool(verbs) and first <= verbs[0][0] < last
+
+
+def _is_of_other_alerts(text: str, rest: str, last: int, unread: List[NumberMention],
+                        lang: str) -> bool:
+    """Whether the verb stands behind a clock time that ends at ``last``, with a bound or
+    a number behind it: "I have an alarm at 7, cancel all alarms after it", "my 7 o'clock
+    alarm is fine, cancel the other 2"."""
+    ends = [end for start, end in _cancel_verbs(text, lang) if start >= last]
+    return bool(ends) and bool(
+        _bound_pattern(lang).search(rest, ends[0])
+        or any(number.char_span[0] >= ends[0] for number in unread))
+
+
+def _has_and_before(text: str, last: int, lang: str) -> bool:
+    """Whether an "and" stands in front of a time at ``last`` and behind the verb: "between
     breakfast and my alarm at 7" looks like "mum and dad's alarm at 7"."""
-    return any(not voc_match(front[found.end():], "answer_cancel", lang)
+    return any(not _has_verb_between(text, found.end(), last, lang)
                for word in get_words_list("and.voc", lang)
-               for found in re.finditer(r"(?<!\w)" + re.escape(word) + r"(?!\w)", front))
+               for found in re.finditer(r"(?<!\w)" + re.escape(word) + r"(?!\w)", text[:last]))
 
 
 def _is_joined(text: str, rest: str, times: List[Tuple[int, int]], lang: str,
@@ -1321,17 +1357,21 @@ def _is_joined(text: str, rest: str, times: List[Tuple[int, int]], lang: str,
                     between = _without(_without(between, "answer_time_words", lang), "alarm", lang)
                     if not between.strip():
                         return True
-                elif not voc_match(between, "answer_cancel", lang):
+                elif not _has_verb_between(text, found.end(), min(behind), lang):
                     return True
     return False
+
+
+def _bound_pattern(lang: str) -> re.Pattern:
+    bounds = "|".join(re.escape(word) for bound in ("until", "before_after")
+                      for word in get_words_list(f"{bound}.voc", lang))
+    return re.compile(rf"(?<!\w)(?:{bounds})(?!\w)", re.IGNORECASE)
 
 
 def _is_open_behind(behind: str, lang: str) -> bool:
     """Whether the words behind a clock time can make a bound of it: "7 uur en daarna",
     fi "kello 7 jälkeen". "7 and thank you" is none, nor is "7 am alarm before I leave"."""
-    bounds = "|".join(re.escape(word) for bound in ("until", "before_after")
-                      for word in get_words_list(f"{bound}.voc", lang))
-    bound = re.compile(rf"(?<!\w)(?:{bounds})(?!\w)", re.IGNORECASE)
+    bound = _bound_pattern(lang)
     if lang.split("-")[0].lower() in _BOUND_BEHIND_NOUN:
         return bool(bound.search(behind))
     if bound.match(behind.lstrip(" ,")):
@@ -1382,7 +1422,7 @@ def _belongs_to_clock(number: NumberMention, clock: TimeMention, text: str, lang
     is_behind = number.char_span[0] >= last
     between = text[last:number.char_span[0]] if is_behind else text[number.char_span[1]:first]
     if not is_behind:
-        if voc_match(between, "answer_cancel", lang):
+        if _has_verb_between(text, number.char_span[1], first, lang):
             return False
         return number.value != "1" or bool(_without(between, "alarm", lang).strip())
     if len(between.split()) > 2 or clock.span.start_datetime.minute:
