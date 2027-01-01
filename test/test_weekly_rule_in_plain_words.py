@@ -137,8 +137,11 @@ def test_a_plural_gives_no_repeat_that_loses_its_end(run, lang, utterance):
     assert not _create(run, AFTER, utterance, lang).has_repeat
 
 
+FOUR_TIMES = [_march(3, 0, 30), BEFORE, AFTER, _march(3, 22, 30)]
+
+
 # the 10th is a Tuesday and the 11th a Wednesday
-@pytest.mark.parametrize("now", [BEFORE, AFTER])
+@pytest.mark.parametrize("now", FOUR_TIMES)
 @pytest.mark.parametrize("lang, utterance", [
     ("en-US", "set an alarm every tuesday except march 10 at 9 am"),
     ("en-US", "set an alarm on tuesdays except march 10 at 9 am"),
@@ -152,8 +155,21 @@ def test_a_plural_gives_no_repeat_that_loses_its_end(run, lang, utterance):
     ("fr-FR", "mets une alarme tous les mardis sauf le 10 mars à 9h"),
     ("it-IT", "imposta una sveglia ogni martedì tranne il 10 marzo alle 9"),
     ("pt-PT", "cria um alarme todas as terças exceto 10 de março às 9"),
+    ("en-US", "set an alarm on tuesdays except holidays at 9 am"),
+    ("en-US", "set an alarm on tuesdays but not on holidays at 9 am"),
+    ("en-US", "set an alarm every monday and wednesday except holidays at 7"),
+    ("pt-PT", "cria um alarme todas as terças exceto feriados às 9"),
+    ("pt-PT", "cria um alarme às terças exceto feriados às 9"),
+    # two clock times
+    ("es-ES", "recuérdame los martes a las 8 y a las 20 tomar la pastilla"),
+    ("es-ES", "pon una alarma los martes a las 8 de la mañana y a las 8 de la tarde"),
+    ("fr-FR", "mets une alarme chaque mardi à 7h et à 21h"),
+    ("fr-FR", "mets une alarme chaque mardi et jeudi à 7h et à 21h"),
+    ("it-IT", "metti una sveglia tutti i martedì alle 8:00 e alle 20:00"),
+    ("nl-NL", "herinner me iedere dinsdag om 8 uur en om 20 uur aan de pil"),
+    ("nl-NL", "zet een wekker iedere dinsdag om 8:00 en 20:00"),
 ])
-def test_a_rule_with_an_exception_asks_for_the_time(run, lang, utterance, now):
+def test_a_rule_that_the_alert_cannot_keep_asks_for_the_time(run, lang, utterance, now):
     run.clock.move_to(now)
     with patch.multiple(run.skill, speak_dialog=Mock(),
                         get_response=Mock(return_value=None)):
@@ -161,6 +177,52 @@ def test_a_rule_with_an_exception_asks_for_the_time(run, lang, utterance, now):
             "create_alarm.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
         assert run.skill.get_response.call_args.args[0] == "alarm_ask_time"
     assert not run.manager.pending_alerts
+
+
+@pytest.mark.parametrize("now", FOUR_TIMES)
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "set an alarm on tuesdays apart from holidays at 9 am"),
+    ("en-US", "set an alarm on tuesdays excluding holidays at 9 am"),
+    ("de-DE", "stelle einen wecker dienstags außer feiertags um 9 uhr"),
+    ("es-ES", "pon una alarma los martes excepto festivos a las 9"),
+    ("es-ES", "pon una alarma los martes menos los festivos a las 9"),
+    ("fr-FR", "mets une alarme tous les mardis sauf pendant les vacances à 9h"),
+    ("it-IT", "metti una sveglia tutti i martedì eccetto i festivi alle 9"),
+    ("nl-NL", "zet een wekker iedere dinsdag behalve op feestdagen om 9 uur"),
+    ("pt-PT", "cria um alarme às terças menos nos feriados às 9"),
+    # two clock times
+    ("en-US", "set an alarm on tuesdays at 8 am and 8 pm"),
+    ("de-DE", "erinnere mich dienstags um 8 und um 20 uhr an die pille"),
+    ("fr-FR", "mets une alarme les mardis à 8h et à 20h"),
+    ("pt-PT", "cria um alarme às terças às 8 e às 20"),
+])
+def test_a_plural_gives_no_repeat_that_loses_a_part(run, lang, utterance, now):
+    assert not _create(run, now, utterance, lang, answer="9:00").has_repeat
+
+
+# the 9th is a Monday
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "remind me on mondays at 8 not to eat bread"),
+    ("en-US", "remind me to buy everything but milk on mondays at 8"),
+    ("de-DE", "erinnere mich montags um 8 nicht zu rauchen"),
+    ("es-ES", "recuérdame comer menos pan los lunes a las 8"),
+    ("fr-FR", "rappelle-moi les lundis à 8h de ne pas fumer"),
+    ("it-IT", "ricordami tutti i lunedì alle 8 di non fumare"),
+    ("pt-PT", "lembra-me às segundas às 8 de não fumar"),
+])
+def test_a_task_with_a_negation_is_no_exception(run, lang, utterance):
+    assert _rings(_create(run, AFTER, utterance, lang, "reminder")) == _at(8, 9, 16, 23)
+
+
+@pytest.mark.xfail(strict=True, reason="a repeat drops its second clock time (#659)")
+def test_two_clock_times_give_two_alerts(run):
+    run.clock.move_to(AFTER)
+    with patch.multiple(run.skill, speak_dialog=Mock(), _display_alert=Mock(),
+                        _update_homescreen=Mock()):
+        run.skill.handle_create_alarm(Message(
+            "create_alarm.intent", {"utterance": "set an alarm every tuesday at 8 am and 8 pm",
+                                    "lang": "en-US"}, {"lang": "en-US"}))
+    assert len(run.manager.pending_alerts) == 2
 
 
 @pytest.mark.xfail(strict=True, reason="a repeat drops its exception (#658)")
