@@ -172,7 +172,6 @@ def test_two_alarms_at_the_time():
     ("fr-FR", "annule l'alarme de midi quarante"),
     ("da-DK", "slet alarmen klokken fem over halv fem om eftermiddagen"),
     ("cs-CZ", "zruš budík na čtyři nula pět v noci"),
-    ("pl-PL", "anuluj alarm na dziesiąta dwadzieścia pięć wieczorem"),
     ("pl-PL", "anuluj alarm na za pięć dwunasta rano"),
     # two times, and a time that bounds a range
     ("en-US", "cancel the alarm at 7 am and the one at 9 am"),
@@ -204,8 +203,9 @@ def test_any_other_words_name_no_single_clock_time(lang, utterance, now):
     ("da-DK", "slet vækkeuret klokken halv tolv om morgenen", "11:30"),
     ("sv-SE", "avbryt larmet klockan fem i tolv på morgonen", "11:55"),
     ("ru-RU", "отмени будильник на без четверти двенадцать утра", "11:45"),
+    ("pl-PL", "anuluj alarm na dziesiąta dwadzieścia pięć wieczorem", "22:25"),
 ])
-def test_minutes_around_twelve_with_a_part_of_the_day(lang, utterance, time):
+def test_minutes_with_a_part_of_the_day(lang, utterance, time):
     assert _left(utterance, lang, 10, [time]) == ([], "confirm_cancel_alert")
 
 
