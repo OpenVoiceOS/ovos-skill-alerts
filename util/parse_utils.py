@@ -717,13 +717,30 @@ def _read_weekday(word: str, lang: str) -> Optional[Weekdays]:
     return Weekdays(first.weekday())
 
 
+def _other_words(front: str, lang: str, wall: dt.datetime, *resources: str) -> str:
+    """The words in front of a repeat that do not ask for an alert: not "please set an"
+    and not a time.
+
+    :param resources: more word lists to leave out
+    """
+    for mention in extract_timespans(front, lang.split("-")[0].lower(), wall):
+        first, last = mention.char_span
+        front = front[:first] + " " * (last - first) + front[last:]
+    for resource in ("request_words", "create", "courtesy", "wake") + resources:
+        front = _without(front, resource, lang)
+    return front if any(char.isalnum() for char in front) else ""
+
+
 def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[Weekdays]:
     """The days of a weekly rule, such as "on tuesdays" or fr "tous les mardis".
 
-    Its words leave the tokens, and its clock time stays. No days when the text has
-    another time or rule ("on friday at 6 pm call the sundays club"), when other words
-    stand between a clock time and the day ("at 6 pm call the sundays club"), or when
-    the day is in a clause ("that we close on sundays at 9 am").
+    Its words leave the tokens, and its clock time stays. No days when:
+
+    - the days are single ones: "on saturday and sunday", pt "à terça"
+    - the text has another time or rule: "on friday at 6 pm call the sundays club"
+    - other words stand between a clock time and the day: "at 6 pm call the sundays club"
+    - the day is in a clause: "because we close on sundays at 9 am". A language with no
+      ``clause.voc`` has no other words in front of the day at all
     """
     code, now = lang.split("-")[0].lower(), _wall_clock(dt.datetime.now(get_default_tz()))
     found = extract_recurrence(text, code, now)
@@ -736,12 +753,24 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
         return []
     # the first words that are not in the remainder
     words, rest = text.split(), found.remainder.split()
+    front = []
     while rest and words[0] == rest[0]:
+        front.append(words[0])
         words, rest = words[1:], rest[1:]
     said = " ".join(words[:words.index(rest[0])] if rest and rest[0] in words else words)
-    first = extract_recurrence(said, code, now)
-    if not first or first.recurrence.byday != rule.byday \
-            or voc_match(text.split(said)[0], "clause", lang):
+    whole = extract_recurrence(said, code, now)
+    if not whole or whole.recurrence.byday != rule.byday or voc_match(said, "single_day", lang):
+        return []
+    if len(rule.byday) > 1:
+        # "on mondays" of "on mondays and fridays" is a rule, "on monday" is not
+        words, end = said.split(), 1
+        while not (start := extract_recurrence(" ".join(words[:end]), code, now)):
+            end += 1
+        if len(start.recurrence.byday) > 1 and any(_read_weekday(word, lang) is not None
+                                                   for word in words[:end]):
+            return []
+    others = _other_words(" ".join(front), lang, now, "alarm", "alert", "reminder", "event")
+    if others and (not get_words_list("clause.voc", lang) or voc_match(others, "clause", lang)):
         return []
     clock = [said[slice(*mention.char_span)] for mention in _dated_mentions(said, code, now)
              if not _is_whole_days(mention.span)]

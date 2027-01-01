@@ -1,2 +1,29 @@
+# Words that begin a reason, a condition, a question or a relative clause. Those that are not in
+# noise_words.voc are in https://de.wikipedia.org/wiki/Konjunktion_(Wortart)
 dass
-daß
+sodass
+weil
+da
+zumal
+denn
+ob
+obwohl
+obgleich
+wenn
+falls
+sofern
+als
+während
+nachdem
+sobald
+solange
+damit
+wann
+warum
+was
+welche
+welcher
+welches
+wer
+wie
+wo

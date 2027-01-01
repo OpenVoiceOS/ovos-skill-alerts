@@ -1,1 +1,20 @@
+# Words that begin a reason, a condition, a question or a relative clause. Those that are not in
+# noise_words.voc are in https://it.wikipedia.org/wiki/Congiunzione_(linguistica), https://it.wikipedia.org/wiki/Pronome_relativo
 che
+perché
+poiché
+siccome
+se
+qualora
+purché
+quando
+mentre
+come
+dove
+quanto
+sebbene
+benché
+nonostante
+chi
+cui
+dov'è
