@@ -382,6 +382,19 @@ class Alert:
         self._data["next_expiration_time"] = \
             resolve_imaginary(new_expiration).isoformat()
 
+    def move(self, start: Union[dt.datetime, dt.date]) -> None:
+        """Set the next ring. The end of an event moves with it, and the end of
+        a series stays, but never before the next ring."""
+        end, old_start = self.until, self.expiration or self.awaited_expiration
+        is_series = self.has_repeat or self.alert_type != AlertType.EVENT
+        length = end - old_start if end and old_start and not is_series else None
+        self.expiration = start
+        if end:
+            start = self.awaited_expiration
+            if length is not None:
+                end = (start.astimezone(dt.timezone.utc) + length).astimezone(start.tzinfo)
+            self._data["until"] = max(start, end).isoformat()
+
     @property
     def awaited_expiration(self) -> Optional[dt.datetime]:
         """
@@ -427,6 +440,9 @@ class Alert:
         """
         Sets the all_day property
         """
+        if self._data.get("all_day") and not all_day and not self.has_repeat:
+            # the last second of the day is no end of an event at 9 am
+            self._data["until"] = None
         self._data["all_day"] = all_day
         if all_day:
             self.expiration = self.expiration.date()
@@ -499,26 +515,6 @@ class Alert:
         if self.until is not None:
             return asked.time() == first.time()
         return asked == first
-
-    def reset_repeat(self):
-        """
-        Resets the expiration time to the last expiration (or to the 
-        time of creation if no repeat information is present).
-        Mostly used to reschedule recurring alerts to set a new
-        start point to calculate from
-        """
-        expiration = self.expiration
-        if expiration is None:
-            return
-        if self.repeat_days:
-            while expiration > self.now or (Weekdays(expiration.weekday()) not in self.repeat_days):
-                expiration -= dt.timedelta(days=1)
-            expiration = resolve_imaginary(expiration)
-            self._data["next_expiration_time"] = expiration.isoformat()
-        elif self.repeat_frequency:
-            expiration = expiration - self.repeat_frequency
-            expiration = resolve_imaginary(expiration)
-            self._data["next_expiration_time"] = expiration.isoformat()
 
     def remove_repeat(self) -> None:
         """
