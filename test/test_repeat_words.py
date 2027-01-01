@@ -350,6 +350,23 @@ def test_the_openings_of_the_create_intents(run, lang, utterance):
     assert _create(run, lang, utterance, kind)[0] == set(EVERYDAY)
 
 
+@pytest.mark.xfail(strict=True, reason="a word that is not read for these days (#651)")
+@pytest.mark.parametrize("lang, utterance, days", [
+    ("gl-ES", "pon unha alarma diaria entre semana ás 9:00", WEEKDAYS),
+    ("cs-CZ", "nastav denní budík o víkendech na 9:00", WEEKENDS),
+    ("nb-NO", "sett den daglige alarmen i helgene klokken 9:00", WEEKENDS),
+    ("sv-SE", "ställ ett dagligt larm på helgerna klockan 9:00", WEEKENDS),
+    ("cs-CZ", "nastav denní budík v pondělky na 9:00", {0}),
+    ("eu-ES", "jarri eguneroko alarma astelehenetan 9:00etan", {0}),
+    ("nb-NO", "sett den daglige alarmen på mandager klokken 9:00", {0}),
+    ("nl-NL", "zet een dagelijkse wekker op maandagen om 9:00", {0}),
+    ("pl-PL", "ustaw codzienną pobudkę w poniedziałki na 9:00", {0}),
+    ("sv-SE", "ställ ett dagligt larm på måndagar klockan 9:00", {0}),
+])
+def test_days_that_are_not_read_beside_a_daily_phrase(run, lang, utterance, days):
+    assert _create(run, lang, utterance)[0] == set(days)
+
+
 @pytest.mark.parametrize("lang", OWN)
 def test_the_words_come_from_the_create_intents(lang):
     path = LOCALE / lang / "vocab/daily_request.voc"
