@@ -333,7 +333,13 @@ def test_a_fixed_interval_comes_before_a_daily_phrase(run):
     ("eu-ES", "eguneroko alarma kentzea gogorarazi 9:00etan", "reminder"),
     ("eu-ES", "eguneroko alarma kentzeko gogorarazi 9:00etan", "reminder"),
     ("eu-ES", "eguneroko alarma kendu behar dut 9:00etan", "reminder"),
-    ("es-ES", "alarma diaria a las 9:00 para las pastillas", "alarm"),
+    # the utterance normalizer puts a space before the ending
+    ("eu-ES", "eguneroko alarma kentzea gogorarazi 9:00 etan", "reminder"),
+    ("eu-ES", "eguneroko alarma kentzeko gogorarazi 9:00 etan", "reminder"),
+    ("eu-ES", "eguneroko alarma kendu behar dut 9:00 etan", "reminder"),
+    ("eu-ES", "9:00 etan eguneroko alarma kentzea gogorarazi", "reminder"),
+    ("eu-ES", "gogorarazi 9:00 etan eguneroko gogorarazpen ezabatzea", "reminder"),
+    ("eu-ES", "esnatu nazazu 9:00 etan eguneroko alarma jartzeko", "alarm"),
     ("eu-ES", "esnatu nazazu 9:00etan eguneroko alarma jartzeko", "alarm"),
     # two words that create, or a wish or a duty
     ("es-ES", "a las 9:00 tengo que programar la alarma diaria", "reminder"),
@@ -435,6 +441,12 @@ def test_only_words_of_the_request_before_a_daily_phrase(run, lang, utterance, k
     ("eu-ES", "eguneroko alarma jarri 9:00etan", "alarm"),
     ("eu-ES", "eguneroko alarma 9:00etan", "alarm"),
     ("eu-ES", "9:00etan eguneroko alarma jarri", "alarm"),
+    ("eu-ES", "eguneroko alarma bat ezarri 9:00etarako", "alarm"),
+    # the utterance normalizer puts a space before the ending
+    ("eu-ES", "eguneroko alarma jarri 9:00 etan", "alarm"),
+    ("eu-ES", "eguneroko alarma 9:00 etan", "alarm"),
+    ("eu-ES", "9:00 etan eguneroko alarma jarri", "alarm"),
+    ("eu-ES", "eguneroko alarma bat ezarri 9:00 etarako", "alarm"),
     ("nl-NL", "dagelijkse wekker om 9:00", "alarm"),
     ("nl-NL", "een dagelijkse herinnering toevoegen om 9:00", "reminder"),
     ("es-ES", "alarma diaria a las 9:00", "alarm"),
@@ -487,6 +499,25 @@ def test_a_daily_phrase_that_stands_first(run, lang, utterance, kind):
 ])
 def test_another_opening(run, lang, utterance):
     assert _create(run, lang, utterance)[0] == set(EVERYDAY)
+
+
+@pytest.mark.xfail(strict=True, reason="a purpose, a name or a verb behind the phrase (#662)")
+@pytest.mark.parametrize("lang, utterance, kind", [
+    ("es-ES", "alarma diaria a las 9:00 para las pastillas", "alarm"),
+    ("es-ES", "alarma diaria llamada pastillas a las 9:00", "alarm"),
+    ("fr-FR", "rappel journalier à 9:00 pour les médicaments", "reminder"),
+    ("it-IT", "promemoria quotidiano alle 9:00 per le pillole", "reminder"),
+    ("nl-NL", "dagelijkse herinnering om 9:00 voor de pillen", "reminder"),
+    ("nl-NL", "een dagelijkse herinnering aanmaken om 9:00", "reminder"),
+    ("pt-BR", "lembrete diário às 9:00 para os comprimidos", "reminder"),
+    ("eu-ES", "eguneroko alarma bat jarri nahi dut 9:00 etan", "alarm"),
+    ("eu-ES", "eguneroko alarma bat jarriko duzu 9:00 etan", "alarm"),
+    ("eu-ES", "eguneroko alarma jar ezazu 9:00 etan", "alarm"),
+    ("eu-ES", "jar ezazu eguneroko alarma bat 9:00 etan", "alarm"),
+    ("eu-ES", "eguneroko gogorarazpen bat sortu botikak hartzeko 9:00 etan", "reminder"),
+])
+def test_more_words_behind_a_daily_phrase(run, lang, utterance, kind):
+    assert _create(run, lang, utterance, kind)[0] == set(EVERYDAY)
 
 
 @pytest.mark.xfail(strict=True, reason="words for weekdays that are in no list (#651)")

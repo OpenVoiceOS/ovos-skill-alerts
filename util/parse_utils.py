@@ -743,9 +743,11 @@ def _read_weekday(word: str, lang: str) -> Optional[Weekdays]:
 
 def _other_words(front: str, lang: str, wall: dt.datetime, *resources: str) -> str:
     """The words in front of a repeat without times, "please" and the words of ``resources``."""
+    endings = "|".join(get_words_list("time_ending.voc", lang))
     for mention in extract_timespans(front, lang.split("-")[0].lower(), wall):
         first, last = mention.char_span
-        last += len(re.match(r"\w*", front[last:])[0])      # eu "9:00etan"
+        # eu "9:00etan" and "9:00 etan"
+        last += len(re.match(rf"\w+| (?:{endings})\b|", front[last:])[0])
         front = front[:first] + " " * (last - first) + front[last:]
     for resource in ("courtesy",) + resources:
         front = _without(front, resource, lang)
