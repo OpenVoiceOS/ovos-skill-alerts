@@ -1,21 +1,10 @@
-# Written by test/write_daily_request.py. Do not edit
-a
-adiciona
-agenda
-cria
-criar
-de
-define
-horário
-inicia
-marca
-meu
-minha
-nova
-novo
-o
-preciso
-põe
-quero
+# Words that may stand in front of a phrase of everyday_alert.voc, beside one of daily_create.voc.
+# Each is in another file of this locale or is an article. "My": https://pt.wikipedia.org/wiki/Pronome_possessivo
 um
 uma
+o
+a
+novo
+nova
+meu
+minha

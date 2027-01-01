@@ -742,15 +742,11 @@ def _read_weekday(word: str, lang: str) -> Optional[Weekdays]:
 
 
 def _other_words(front: str, lang: str, wall: dt.datetime, *resources: str) -> str:
-    """The words in front of a repeat that do not ask for an alert: not "please set an"
-    and not a time.
-
-    :param resources: more word lists to leave out
-    """
+    """The words in front of a repeat without times, "please" and the words of ``resources``."""
     for mention in extract_timespans(front, lang.split("-")[0].lower(), wall):
         first, last = mention.char_span
         front = front[:first] + " " * (last - first) + front[last:]
-    for resource in resources + ("create", "courtesy", "wake"):
+    for resource in ("courtesy",) + resources:
         front = _without(front, resource, lang)
     return front if any(char.isalnum() for char in front) else ""
 
@@ -801,7 +797,7 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
         if front[-size:-1] == phrase.split():
             front = front[:-size]
     others = _other_words(" ".join(front), lang, now,
-                          "request_words", "alarm", "alert", "reminder", "event")
+                          "create", "wake", "request_words", "alarm", "alert", "reminder", "event")
     if others and (not get_words_list("clause.voc", lang) or voc_match(others, "clause", lang)):
         return []
     if len(rule.byday) > 1:
@@ -815,15 +811,18 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
 def _is_daily_alert(text: str, lang: str, wall: dt.datetime) -> bool:
     """Whether the request makes a "daily alarm".
 
-    Only words that ask for an alert, courtesy and a time may stand in front of the
-    phrase. Another word there can name another alert: "remind me at 9 to turn off the
-    daily alarm". A day and a length from now are the time of one ring.
+    In front of the phrase may stand one word that creates or wakes, a time, courtesy and
+    the words of ``daily_request.voc``. Another word there, or a second one that creates,
+    can name another alert: "remind me at 9 to turn off the daily alarm". A day and a
+    length from now are the time of one ring.
     """
     phrases = "|".join(re.escape(phrase) for phrase in get_words_list("everyday_alert.voc", lang))
     found = phrases and re.search(rf"(?i)\b(?:{phrases})\b", text)
     if not found:
         return False
-    return not _other_words(text[:found.start()], lang, wall, "daily_request") \
+    others = re.findall(r"[\w'-]+", _other_words(text[:found.start()], lang, wall, "daily_request"))
+    creates = get_words_list("daily_create.voc", lang) + get_words_list("wake.voc", lang)
+    return " ".join(others).lower() in ["", *creates] \
         and not _names_day(text, lang, wall) \
         and not extract_durations(text, lang.split("-")[0].lower(), anchor=wall)
 

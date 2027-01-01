@@ -1,40 +1,13 @@
-# Written by test/write_daily_request.py. Do not edit
-den
-det
-du
+# Words that may stand in front of a phrase of everyday_alert.voc, beside one of daily_create.voc.
+# Each is in another file of this locale or is an article. "My": https://no.wikipedia.org/wiki/Determinativ
 en
 et
-gi
-gjentakende
-ha
-har
-jeg
-kan
-kan du
-klokken
-lag
-lage
-legg
-legg til
-legge
-meg
-mi
-min
-mitt
+den
+det
 ny
 nytt
-planlegg
-sett
-sette
-snill
-start
-starte
-still
-stille
-så
-til
-trenger
-vil
-vil ha
-vær
-å
+min
+mitt
+mi
+klokken
+kan du

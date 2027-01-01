@@ -1,20 +1,11 @@
-# Written by test/write_daily_request.py. Do not edit
-afegeix
-crea
-el
-inicia
-l'
-la
-meu
-meva
-necessito
-nou
-nous
-nova
-noves
-posa
-posa'm
-programa
+# Words that may stand in front of a phrase of everyday_alert.voc, beside one of daily_create.voc.
+# Each is in another file of this locale or is an article. "My": https://ca.wikipedia.org/wiki/Possessiu
 un
 una
-vull
+el
+la
+l'
+nou
+nova
+meu
+meva

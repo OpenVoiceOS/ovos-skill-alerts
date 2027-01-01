@@ -1,31 +1,11 @@
-# Written by test/write_daily_request.py. Do not edit
-añade
-añadir
-con
-crea
-crear
-cuenta
-despierte
-el
-inicia
-iniciar
-la
-me
-mi
-minutos
-necesito
-nueva
-nuevo
-podrías
-pon
-ponme
-programa
-programar
-puedes
-que
-quiero
-suene
-tengo
+# Words that may stand in front of a phrase of everyday_alert.voc, beside one of daily_create.voc.
+# Each is in another file of this locale or is an article. "My": https://es.wikipedia.org/wiki/Posesivo
 un
 una
-unos
+el
+la
+nuevo
+nueva
+mi
+puedes
+podrías

@@ -1,16 +1,7 @@
-# Written by test/write_daily_request.py. Do not edit
-chcę
-dodaj
-harmonogram
-marka
-moje
-mój
-nowe
-nowy
-potrzebuję
+# Words that may stand in front of a phrase of everyday_alert.voc, beside one of daily_create.voc.
+# Each is in another file of this locale or is an article. "My": https://pl.wiktionary.org/wiki/mój
 proszę
-tworzyć
-uruchom
-ustaw
-utwórz
-zaplanuj
+nowy
+nowe
+mój
+moje

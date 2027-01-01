@@ -1,22 +1,8 @@
-# Written by test/write_daily_request.py. Do not edit
-de
-door
-een
-heb
-het
-ik
-maak
+# Words that may stand in front of a phrase of everyday_alert.voc, beside one of daily_create.voc.
+# Each is in another file of this locale or is an article. "My": https://nl.wikipedia.org/wiki/Bezittelijk_voornaamwoord
 me
-mijn
-morgen
+een
+de
+het
 nieuwe
-plan
-programmeer
-rooster
-start
-stel
-voeg
-vroeg
-wil
-zet
-zet om
+mijn

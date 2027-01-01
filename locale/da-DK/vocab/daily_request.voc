@@ -1,37 +1,10 @@
-# Written by test/write_daily_request.py. Do not edit
-at
-bruge
-den
-det
-du
+# Words that may stand in front of a phrase of everyday_alert.voc, beside one of daily_create.voc.
+# Each is in another file of this locale or is an article. "My": https://da.wikipedia.org/wiki/Ejestedord
 en
 et
-gentagen
-giv
-har
-have
-indstil
-jeg
-kan
-kan du
-lav
-lave
-mig
+den
+det
+ny
 min
 mit
-ny
-nyt
-opret
-oprette
-planlæg
-planlægge
-programmer
-skal
-start
-starte
-sæt
-sætte
-tilføj
-tilføje
-vil
-vil have
+kan du

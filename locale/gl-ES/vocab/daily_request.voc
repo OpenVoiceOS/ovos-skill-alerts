@@ -1,20 +1,10 @@
-# Written by test/write_daily_request.py. Do not edit
-a
-crea
-crear
-definir
-engade
-facer
-horario
-inicia
-meu
-miña
-nova
-novo
-o
-pon
-ponme
-preciso
-quero
+# Words that may stand in front of a phrase of everyday_alert.voc, beside one of daily_create.voc.
+# Each is in another file of this locale or is an article. "My": https://gl.wikipedia.org/wiki/Os_posesivos_galegos
 un
 unha
+o
+a
+novo
+nova
+meu
+miña

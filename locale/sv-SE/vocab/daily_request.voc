@@ -1,35 +1,11 @@
-# Written by test/write_daily_request.py. Do not edit
-behöver
-boka
-den
-det
-du
+# Words that may stand in front of a phrase of everyday_alert.voc, beside one of daily_create.voc.
+# Each is in another file of this locale or is an article. "My": https://sv.wikipedia.org/wiki/Pronomen
 en
 ett
-ge
-gör
-göra
-ha
-har
-in
-jag
-kan
-kan du
-lägg
-mig
-min
-mitt
+den
+det
 ny
 nytt
-planera
-schema
-skapa
-starta
-ställ
-ställa
-sätt
-sätta
-till
-vill
-vill ha
-återkommande
+min
+mitt
+kan du

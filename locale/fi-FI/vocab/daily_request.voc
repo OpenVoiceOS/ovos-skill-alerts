@@ -1,14 +1,4 @@
-# Written by test/write_daily_request.py. Do not edit
-aikataulu
-aseta
-haluan
-käynnistä
-laita
-lisää
-luo
-minulla
-minun
-on
-tarvitsen
-tee
+# Words that may stand in front of a phrase of everyday_alert.voc, beside one of daily_create.voc.
+# Each is in another file of this locale or is an article. "My": https://fi.wikipedia.org/wiki/Possessiivisuffiksi
 uusi
+minun
