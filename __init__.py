@@ -32,6 +32,7 @@ import time
 from contextvars import ContextVar
 from copy import deepcopy
 from datetime import datetime, timedelta
+from functools import partial
 from threading import RLock
 from typing import List, Optional
 
@@ -67,6 +68,7 @@ from ovos_skill_alerts.util.parse_utils import (
     add_elapsed,
     tokenize_utterance,
     build_alert_from_intent,
+    first_repeat,
     parse_alert_name_from_message,
     parse_timedelta_from_message,
     parse_relative_time_from_message,
@@ -322,7 +324,8 @@ class AlertSkill(ConversationalSkill):
         alarm = build_alert_from_intent(message)
         if alarm.expiration is None:
             time_ = self.get_response(
-                "alarm_ask_time", validator=validate_dt_or_delta, num_retries=0
+                "alarm_ask_time", num_retries=0,
+                validator=partial(validate_dt_or_delta, alert=alarm)
             )
             if isinstance(time_, datetime):
                 alarm.expiration = time_
@@ -392,7 +395,8 @@ class AlertSkill(ConversationalSkill):
 
         if alert.expiration is None:
             time_ = self.get_response(
-                "reminder_ask_time", validator=validate_dt_or_delta, num_retries=0
+                "reminder_ask_time", num_retries=0,
+                validator=partial(validate_dt_or_delta, alert=alert)
             )
             #if response and response != "no":
             if isinstance(time_, datetime):
@@ -479,6 +483,9 @@ class AlertSkill(ConversationalSkill):
         if not all_day:
             if isinstance(rescheduled_time, (timedelta, relativedelta)):
                 rescheduled_time = alert.expiration + rescheduled_time
+            elif not once:
+                rescheduled_time = first_repeat(rescheduled_time, alert.repeat_days,
+                                                message.data["utterance"], self.lang)
             # a copy tells when the moved alert rings, before the stored one changes
             moved = deepcopy(alert)
             if once:
