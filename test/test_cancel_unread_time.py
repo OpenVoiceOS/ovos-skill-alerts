@@ -332,6 +332,20 @@ def test_a_joining_word_apart_from_the_time_changes_nothing(run, lang, utterance
 
 
 @pytest.mark.parametrize("lang, utterance", [
+    ("nl-NL", "verwijder alle wekkers op die van 7 uur na"),
+    ("fi-FI", "poista herätykset kello 7 jälkeen"),
+])
+def test_a_bound_behind_its_time_cancels_none_of_several_alarms(run, lang, utterance):
+    times = [(5, 7), (5, 9)]
+    assert _stay(run, lang, utterance, *times) == times
+
+
+@pytest.mark.parametrize("times", [[(5, 7)], [(5, 7), (5, 9)]])
+def test_after_all_behind_the_time_is_no_bound(run, times):
+    assert _stay(run, "en-US", "cancel the alarm at 7 am after all", *times) == times[1:]
+
+
+@pytest.mark.parametrize("lang, utterance", [
     ("en-US", "cancel the alarm at 7 am, my train is at 8:15"),
     ("de-DE", "lösche den Wecker um 7 Uhr, mein Zug fährt um 8:15"),
     ("nl-NL", "annuleer de wekker van 7 uur, mijn trein gaat om 8:15"),

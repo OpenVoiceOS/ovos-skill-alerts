@@ -1264,7 +1264,14 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
         return [alert for alert in alerts
                 if alert.expiration and start <= _wall_clock(alert.expiration) < end]
     meant = _at_clock(alerts, [start, *starts])
-    return meant if len(meant) == 1 else []
+    if len(meant) != 1:
+        return []
+    # fi "kello 7 jälkeen" is a bound and "at 7 after all" is none: the name decides
+    behind = text[clocks[0][0].char_span[1]:]
+    is_open = any(re.match(r"\s+" + re.escape(word) + r"(?!\w)", behind, re.IGNORECASE)
+                  for bound in ("until", "before_after")
+                  for word in get_words_list(f"{bound}.voc", lang))
+    return None if is_open else meant
 
 
 def _is_joined(text: str, rest: str, times: List[Tuple[int, int]], lang: str,
