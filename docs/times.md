@@ -26,8 +26,19 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
 
 ## Rules
 
-1. When you create an alert, a length of time counts from the time of the request.
-   This is also true for the length of an event: "at 3 pm for 2 hours" gives a start 2 hours from the request, and no end.
+1. When you create a timer or an alarm, a length of time counts from the time of the request.
+   A reminder or an event can have a thing with a length of its own.
+   This is so when a word such as "for" stands directly in front of the length: "remind me at 6 pm to run for an hour" is due at 18:00.
+   Words such as "about", "exactly" or "at least" can stand between them.
+   Every other length counts from the time of the request: "remind me about the 5 pm call in 20 minutes" is due in 20 minutes.
+   This includes "for 20 minutes from now".
+   It also includes each request with the noun "reminder": "set a reminder about the 5 pm call for 20 minutes" is due in 20 minutes.
+   So "set a reminder at 6 pm to run for an hour" is due in an hour, and "remind me at 6 pm to run for an hour" is due at 18:00 ([#646](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/646)).
+   It also includes a length with no such word, as in "remind me at 6 pm to take the 8 hour pill" ([#646](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/646)).
+   A length that is one time with a clock time, as in "in 3 days at 9 am" and "an hour before 5 pm", is read as that time.
+   An event that does not repeat ends after its length: "tomorrow at 3 pm for 2 hours" is from 15:00 to 17:00.
+   A length of 24 hours or more stays in the name and gives no end ([#643](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/643)).
+   In other alerts, the length stays in the name.
    When you move an alert by a length of time, such as "two hours earlier", it counts from the time of the alert.
 2. A part of the day with no clock time, such as "tomorrow morning", gives the middle of that part.
    For a night that goes past midnight, only the part before midnight counts.
@@ -37,6 +48,7 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
 4. When you move an alert to a time of day, the alert keeps its date.
    The skill counts from today when you name another day or "tonight".
    It also counts from today when the time on that date has passed.
+   An event keeps its length: its end moves with its start.
 5. A range of clock times that has started gives the next day when you create or move an alert.
    At 13:04, "from 9 in the morning to 3 in the afternoon" starts tomorrow at 09:00.
    When you name the day or start with a part of it, as in "today from 9 to 3" and "this afternoon from 1 to 5", the alert does not move to the next day.
@@ -45,7 +57,7 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
 6. An alert that repeats on weekdays rings first on the first of these days.
    "Every tuesday at 9 am", said on a Tuesday at 13:04, rings first on the next Tuesday.
    When you name the first day, as in "tomorrow at 7 am and every weekday", the alert rings on that day too.
-   It also rings after a length of time from now, as in "in 2 hours and every monday".
+   It also rings after the length of time in "in 2 hours and every monday".
    The same applies to your answer when the skill asks for the time.
 7. When you change the repeat of an alert to other days, the alert keeps its clock time and rings on the first of these days.
    An alert that has not started, such as one from 1 June, rings on the first of these days from 1 June.

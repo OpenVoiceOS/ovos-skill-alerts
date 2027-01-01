@@ -252,7 +252,7 @@ def test_a_start_day(run, utterance, days):
     assert _rings(_create(run, AFTER, utterance)) == _at(9, *days)
 
 
-@pytest.mark.xfail(strict=True, reason="a length behind \"for\" is taken as the time (#636)")
+@pytest.mark.xfail(strict=True, reason="a length in an alarm hides the clock (#646)")
 def test_a_length_of_the_repeat(run):
     alert = _create(run, AFTER, "set an alarm every friday at 7 am for 3 weeks")
     assert _rings(alert) == _at(7, 6, 13, 20)

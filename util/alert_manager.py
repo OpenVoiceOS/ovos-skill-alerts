@@ -558,7 +558,7 @@ class AlertManager:
             new_alert._data["alert_name"] = get_default_alert_name(new_expiration,
                                                                    new_alert.alert_type,
                                                                    now_time=new_alert.created)
-        new_alert.expiration = new_expiration
+        new_alert.move(new_expiration)
         self.add_alert(new_alert)
         self.sync_dav_item(new_alert)
 
