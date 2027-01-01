@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.15a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.15a1) (2027-01-01)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.14a1...0.14.15a1)
+
+**Merged pull requests:**
+
+- fix: a repeating alert rings first on one of its days [\#628](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/628) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.14a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.14a1) (2027-01-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.13a2...0.14.14a1)
