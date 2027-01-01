@@ -185,6 +185,34 @@ FOR_NEAR_A_LENGTH_FROM_NOW = [
     ("pt-PT", "reminder", "lembra-me da chamada das 17h por causa do João daqui a 20 minutos", 20),
     ("sv-SE", "reminder", "påminn mig om samtalet klockan 17 i skolan om 20 minuter", 20),
     ("sv-SE", "reminder", "påminn mig om mötet klockan 17 i Lund om 20 minuter", 20),
+    # with the noun, the length can say when the reminder is due
+    ("en-US", "reminder", "set a reminder about the 5 pm call for 20 minutes", 20),
+    ("en-US", "reminder", "set a reminder for the 5 pm call for 20 minutes", 20),
+    ("en-US", "reminder", "set an alert about the 5 pm call for 20 minutes", 20),
+    ("en-US", "reminder", "set me a reminder about my 3 pm train for 45 minutes", 45),
+    ("en-US", "reminder", "set a reminder in my calendar for 20 minutes about the 5 pm call", 20),
+    ("en-US", "reminder", "set a reminder please for 20 minutes about the 5 pm call", 20),
+    ("en-US", "reminder", "set a reminder about the 5 pm call for 20 minutes' time", 20),
+    ("en-US", "reminder", "make a reminder to pick up the friday paper for 20 minutes", 20),
+    ("en-US", "reminder", "remind me about the 5 pm call for 20 minutes' time", 20),
+    ("de-DE", "reminder",
+     "stelle mir bitte für 20 Minuten eine Erinnerung an den Anruf um 17 Uhr", 20),
+    ("es-ES", "reminder", "pon un recordatorio de la llamada de las 17:00 por 20 minutos", 20),
+    ("fr-FR", "reminder",
+     "mets-moi un rappel s'il te plaît pour 20 minutes, l'appel de 17:00", 20),
+    ("it-IT", "reminder", "imposta un promemoria della chiamata delle 17 per 20 minuti", 20),
+    ("nl-NL", "reminder",
+     "maak een herinnering aan het telefoontje van 17:00 voor 20 minuten", 20),
+    ("pt-PT", "reminder", "cria um lembrete da chamada das 17h por 20 minutos", 20),
+]
+
+# the same words, with the length of the thing
+OF_THE_THING_BESIDE_THE_NOUN = [
+    ("en-US", "set a reminder for the meeting at 5 pm for 45 minutes"),
+    ("en-US", "set a reminder at 5 pm to run for an hour"),
+    ("de-DE", "stelle eine Erinnerung um 17:00 Uhr für eine Stunde zu laufen"),
+    ("es-ES", "pon un recordatorio a las 17:00 para correr durante una hora"),
+    ("fr-FR", "mets un rappel à 17:00 pour courir pendant une heure"),
 ]
 
 
@@ -371,6 +399,12 @@ def test_an_undecided_length_counts_from_now(run, lang, utterance, minutes):
 @pytest.mark.parametrize("lang, utterance, _", UNDECIDED)
 def test_an_undecided_length_keeps_the_clock_time(run, lang, utterance, _):
     assert _due(_create(run, AFTER, utterance, lang, "reminder")) == (_march(3, 18), None)
+
+
+@pytest.mark.xfail(strict=True, reason="a length beside the noun \"reminder\" hides the clock (#646)")
+@pytest.mark.parametrize("lang, utterance", OF_THE_THING_BESIDE_THE_NOUN)
+def test_a_reminder_noun_with_the_length_of_the_thing(run, lang, utterance):
+    assert _due(_create(run, AFTER, utterance, lang, "reminder")) == (_march(3, 17), None)
 
 
 @pytest.mark.parametrize("lang, kind, utterance, minutes", FROM_NOW + BEHIND_ANOTHER_TIME + FOR_NEAR_A_LENGTH_FROM_NOW)

@@ -165,13 +165,14 @@ def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None,
 
 
 def _read_new_time(text: str, lang: str, anchor: dt.datetime, new_entry: bool,
-                   has_end: bool = False
+                   is_event: bool, has_end: bool = False
                    ) -> Optional[Tuple[Union[dt.datetime, dt.timedelta], Optional[dt.datetime],
                                        str, Optional[dt.timedelta]]]:
     """Read the time of a new alert: a clock time or a day, or a length that the
     words count from now.
 
     "At 6 pm to run for an hour" is 6 pm, and "in 2 hours to leave at 6 pm" is 2 hours.
+    :param is_event: a length with "for" is that of the event, also beside the word "reminder"
     :param has_end: the alert has a place for the end of "at 9 am for one hour".
         Without it the length stays in the words around the time
     :returns: the time, the last second of a span of whole days, the words around
@@ -181,7 +182,11 @@ def _read_new_time(text: str, lang: str, anchor: dt.datetime, new_entry: bool,
     if not _dated_mentions(text, code, wall):
         return None
     lengths = extract_durations(text, code, anchor=wall)
-    of_the_thing = [found for found in lengths if _is_length_of_the_thing(text, found, lang)]
+    # "a reminder about the 5 pm call for 20 minutes" can be due in 20 minutes
+    counts_from_now = not is_event and any(voc_match(text, noun, lang)
+                                           for noun in ("reminder", "alert"))
+    of_the_thing = [found for found in lengths
+                    if not counts_from_now and _is_length_of_the_thing(text, found, lang)]
     counted = [found for found in lengths if found not in of_the_thing
                and not _is_part_of_a_time(text, found, code, wall)]
     request = _blank(text, of_the_thing)
@@ -209,17 +214,15 @@ def _blank(text: str, mentions: Iterable[Union[DurationMention, TimeMention]]) -
 def _is_length_of_the_thing(text: str, length: DurationMention, lang: str) -> bool:
     """Whether a word such as "for" says it: "at 6 pm to run for about an hour".
 
-    The length counts from now in "for an hour from now" and in "a reminder for an
-    hour", where it is that of the alert. Nothing says what "at 6 pm to do a 20
-    minute workout" means.
+    The length counts from now in "for an hour from now". Nothing says what "at 6 pm
+    to do a 20 minute workout" means.
     """
     first, last = length.char_span
-    about, length_for, from_now, reminder = (
+    about, length_for, from_now = (
         "|".join(re.escape(word) for word in get_words_list(f"{name}.voc", lang)) or "(?!)"
-        for name in ("length_about", "length_for", "from_now", "reminder"))
-    before = re.search(rf"(?i)(\b(?:{reminder})\s+)?\b(?:{length_for})(?:\s+(?:{about}))*\s*$",
-                       text[:first])
-    return bool(before) and not before[1] and not re.match(rf"(?i)\s*(?:{from_now})\b", text[last:])
+        for name in ("length_about", "length_for", "from_now"))
+    return bool(re.search(rf"(?i)\b(?:{length_for})(?:\s+(?:{about}))*\s*$", text[:first])) \
+        and not re.match(rf"(?i)\s*(?:{from_now})\b", text[last:])
 
 
 def _is_part_of_a_time(text: str, length: DurationMention, code: str, wall: dt.datetime) -> bool:
@@ -982,7 +985,7 @@ def parse_alert_time_from_message(message: Message,
     lengths_first = alert_type not in (AlertType.REMINDER, AlertType.EVENT)
     for token in [] if lengths_first else tokens.unmatched():
         # the end of an alert that repeats is the end of the series
-        found = _read_new_time(token, lang, anchor_time, new_entry,
+        found = _read_new_time(token, lang, anchor_time, new_entry, alert_type == AlertType.EVENT,
                                has_end=alert_type == AlertType.EVENT and new_entry)
         if found:
             alert_time, tokens.extracted_last, remainder, tokens.extracted_length = found
@@ -1554,7 +1557,8 @@ def validate_dt_or_delta(response: str, alert: Optional[Alert] = None
         return "no"
     new_entry = not (alert and alert.has_repeat)
     found = alert and alert.alert_type in (AlertType.REMINDER, AlertType.EVENT) \
-        and _read_new_time(response, lang, alert.created, new_entry)
+        and _read_new_time(response, lang, alert.created, new_entry,
+                           alert.alert_type == AlertType.EVENT)
     time = found[0] if found else extract_dt_or_duration(response, lang=lang,
                                                          new_entry=new_entry)[0]
     if alert and isinstance(time, dt.datetime):

@@ -31,7 +31,9 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    This is so when a word such as "for" stands directly in front of the length: "remind me at 6 pm to run for an hour" is due at 18:00.
    Words such as "about", "exactly" or "at least" can stand between them.
    Every other length counts from the time of the request: "remind me about the 5 pm call in 20 minutes" is due in 20 minutes.
-   This includes "for 20 minutes from now" and "a reminder for 20 minutes".
+   This includes "for 20 minutes from now".
+   It also includes each request with the noun "reminder": "set a reminder about the 5 pm call for 20 minutes" is due in 20 minutes.
+   So "set a reminder at 6 pm to run for an hour" is due in an hour, and "remind me at 6 pm to run for an hour" is due at 18:00 ([#646](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/646)).
    It also includes a length with no such word, as in "remind me at 6 pm to take the 8 hour pill" ([#646](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/646)).
    A length that is one time with a clock time, as in "in 3 days at 9 am" and "an hour before 5 pm", is read as that time.
    An event that does not repeat ends after its length: "tomorrow at 3 pm for 2 hours" is from 15:00 to 17:00.
