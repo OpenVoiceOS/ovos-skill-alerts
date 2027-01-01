@@ -555,6 +555,24 @@ def first_repeat(time: dt.datetime, repeat_days: Union[Set[Weekdays], List[Weekd
     return time
 
 
+def _start_of_named_days(request: str, lang: str, wall: dt.datetime) -> Optional[dt.datetime]:
+    """The first time of a repeat on named weekdays, read beside its day: "at 8" alone
+    can be in the evening, and "every saturday at 8" is not.
+
+    None for every other repeat, and when the rule and the date have not the same hour.
+    """
+    code = lang.split("-")[0].lower()
+    found, date = extract_recurrence(request, code, wall), extract_timespan(request, code, wall)
+    if not found or not date or not isinstance(found.recurrence, Recurrence):
+        return None
+    rule, start, end = found.recurrence, date.span.start_datetime, date.span.end_datetime
+    days = [day for _, day in rule.byday]
+    if rule.freq != "WEEKLY" or days in ([0, 1, 2, 3, 4], [5, 6]) or not start or not end \
+            or end - start > _INSTANT or rule.byhour != (start.hour,):
+        return None
+    return start
+
+
 def build_alert_from_intent(message: Message) -> Optional[Alert]:
     """
     Parses alert parameters from an intent message and constructs an Alert object.
@@ -595,16 +613,12 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
     # a repeating alert whose time is over waits for its next day by itself
     alert_time = parse_alert_time_from_message(message, tokens, timezone, anchor_time,
                                                new_entry=not repeat)
-    if repeat_days and not tokens.counted_from_now:
-        # "at 8" alone can be in the evening, and "every saturday at 8" is not
-        whole = extract_timespan(message.data["utterance"].lower(), lang.split("-")[0].lower(),
-                                 _wall_clock(anchor_time))
-        start, end = (whole.span.start_datetime, whole.span.end_datetime) if whole else (None, None)
-        if start and end and end - start <= _INSTANT \
-                and not (alert_time and alert_time.time() == start.time()):
-            alert_time = dt.datetime.combine(alert_time or start, start.time(), timezone)
-            if alert_time < anchor_time:
-                alert_time += dt.timedelta(days=1)
+    start = repeat_days and not tokens.counted_from_now and \
+        _start_of_named_days(message.data["utterance"].lower(), lang, _wall_clock(anchor_time))
+    if start and not (alert_time and alert_time.time() == start.time()):
+        alert_time = dt.datetime.combine(alert_time or start, start.time(), timezone)
+        if alert_time < anchor_time:
+            alert_time += dt.timedelta(days=1)
     if alert_time and not tokens.counted_from_now:
         alert_time = first_repeat(alert_time, repeat_days, text, lang, message.data["utterance"])
     until = parse_end_condition_from_message(message, tokens, timezone, alert_time or anchor_time)
@@ -779,12 +793,17 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
         if len(start.recurrence.byday) > 1 and any(_read_weekday(word, lang) is not None
                                                    for word in words[:end]):
             return []
+    clock = [said[slice(*mention.char_span)] for mention in _dated_mentions(said, code, now)
+             if not _is_whole_days(mention.span)]
+    for phrase in get_words_list("noun_follows.voc", lang) if clock else []:
+        # one word is no clause: "before bed on tuesdays at 9 pm"
+        size = len(phrase.split()) + 1
+        if front[-size:-1] == phrase.split():
+            front = front[:-size]
     others = _other_words(" ".join(front), lang, now,
                           "request_words", "alarm", "alert", "reminder", "event")
     if others and (not get_words_list("clause.voc", lang) or voc_match(others, "clause", lang)):
         return []
-    clock = [said[slice(*mention.char_span)] for mention in _dated_mentions(said, code, now)
-             if not _is_whole_days(mention.span)]
     if len(rule.byday) > 1:
         # without the last day, "sunday at 9 am" is the clock time of saturday too
         clock = [(_split_day(words, lang, now)[1] or [words])[0] for words in clock]
