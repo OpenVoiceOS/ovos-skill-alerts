@@ -52,6 +52,7 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    pt "à terça" repeats too: the singular and the plural [have the same sense](https://ciberduvidas.iscte-iul.pt/consultorio/perguntas/as-segundas-feiras/31385).
    "On tuesday", fr "mardi" and pt "na terça" ring once. So does fr "le mardi", which can have both senses.
    The day of a thing is not a repeat: "remind me that the shop is closed on sundays at 9 am" rings once.
+   Two single days behind one "on" repeat each week in en, de and nl: "on monday and thursday at 9 am" ([chronologia#2492](https://github.com/TigreGotico/chronologia/issues/2492)).
    Name all the days in one group, as in "on tuesdays and thursdays".
    In "on tuesdays and on thursdays", the skill does not find the repeat ([chronologia#2646](https://github.com/TigreGotico/chronologia/issues/2646)).
 

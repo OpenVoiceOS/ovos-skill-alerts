@@ -81,6 +81,24 @@ def test_two_days(run, lang, utterance):
     assert _rings(_create(run, AFTER, utterance, lang)) == _at(9, 5, 9, 12)
 
 
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "set an alarm each saturday and sunday at 9 am"),
+    ("de-DE", "stelle einen Alarm samstags und sonntags um 9:00 Uhr"),
+    ("es-ES", "pon una alarma los sábados y domingos a las 9:00 de la mañana"),
+    ("fr-FR", "mets une alarme chaque samedi et dimanche à 9:00 du matin"),
+    ("nl-NL", "zet een wekker iedere zaterdag en zondag om 9:00 in de ochtend"),
+    ("pt-PT", "cria um alarme cada sábado e domingo às 9 da manhã"),
+])
+def test_the_first_of_two_days_is_not_lost(run, lang, utterance):
+    assert _rings(_create(run, AFTER, utterance, lang)) == _at(9, 7, 8, 14)
+
+
+def test_an_open_half_of_the_day_is_read_on_the_repeat_day(run):
+    alert = _create(run, AFTER, "me lembre de pagar o aluguel toda terça às dez e meia",
+                    "pt-BR", "reminder")
+    assert _rings(alert) == _at(10, 10, 17, 24, minute=30)
+
+
 @pytest.mark.parametrize("lang, utterance, name", [
     ("en-US", "remind me on sundays at 6 pm to call mum", "remind call mum"),
     ("en-US", "remind me to call mum on sundays at 6 pm", "remind call mum"),

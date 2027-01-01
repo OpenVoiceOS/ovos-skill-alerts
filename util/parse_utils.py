@@ -745,6 +745,9 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
         return []
     clock = [said[slice(*mention.char_span)] for mention in _dated_mentions(said, code, now)
              if not _is_whole_days(mention.span)]
+    if len(rule.byday) > 1:
+        # without the last day, "sunday at 9 am" is the clock time of saturday too
+        clock = [(_split_day(words, lang, now)[1] or [words])[0] for words in clock]
     for i, token in enumerate(tokens or []):
         tokens[i] = token.replace(said, " ".join(clock)).strip()
     return [Weekdays(day) for _, day in rule.byday]
