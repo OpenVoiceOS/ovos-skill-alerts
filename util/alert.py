@@ -35,7 +35,7 @@ from zoneinfo import ZoneInfo
 
 import icalendar
 from dateutil.relativedelta import relativedelta
-from dateutil.tz import gettz, resolve_imaginary
+from dateutil.tz import datetime_ambiguous, datetime_exists, gettz, resolve_imaginary
 from json_database.utils import merge_dict
 from ovos_config import Configuration
 from ovos_config.locale import get_default_tz, get_default_lang
@@ -80,6 +80,14 @@ def _tz_name(tzinfo: Optional[dt.tzinfo]) -> Optional[str]:
     sign = "+" if minutes > 0 else "-"
     hours, rem = divmod(abs(minutes), 60)
     return f"UTC{sign}{hours:02d}:{rem:02d}"
+
+
+def _end_after(start: dt.datetime, end: dt.datetime) -> dt.datetime:
+    """The end of an alert when a clock change skips or repeats its hour: an
+    event from the second 01:20 ends at the second 01:40."""
+    if datetime_ambiguous(end) and end.timestamp() < start.timestamp():
+        end = end.replace(fold=1)
+    return resolve_imaginary(end)
 
 
 def alert_time_in_range(
@@ -354,12 +362,25 @@ class Alert:
 
     @expiration.setter
     def expiration(self, new_expiration: Union[dt.datetime, dt.date]):
+        """A time that a clock change skips is the time after the gap, as in RFC
+        5545, section 3.3.5: 02:30 is 03:30. A repeating alert is back at 02:30
+        on the next day. In the second pass of an hour that comes twice, a time
+        that is over is the second one. Both rules are for a time in a zone: a
+        time with a fixed offset, such as UTC, is an instant and stays."""
         if new_expiration.__class__ == dt.date:
             new_expiration = dt.datetime.combine(new_expiration, dt.time.min) \
                 .replace(tzinfo=self.timezone)
-        self._data["next_expiration_time"] = new_expiration.isoformat()
         self._data.pop("passed_expiration_time", None)
         self._data.pop("repeat_time_of_day", None)
+        if not datetime_exists(new_expiration):
+            self._data["repeat_time_of_day"] = \
+                new_expiration.astimezone(self.timezone).time().isoformat()
+        now = dt.datetime.now(new_expiration.tzinfo)
+        if datetime_ambiguous(new_expiration) and now.fold \
+                and new_expiration.timestamp() < now.timestamp():
+            new_expiration = new_expiration.replace(fold=1)
+        self._data["next_expiration_time"] = \
+            resolve_imaginary(new_expiration).isoformat()
 
     @property
     def awaited_expiration(self) -> Optional[dt.datetime]:
@@ -408,8 +429,7 @@ class Alert:
         """
         self._data["all_day"] = all_day
         if all_day:
-            self._data["next_expiration_time"] = \
-                (self.expiration.replace(hour=0, minute=0, second=0)).isoformat()
+            self.expiration = self.expiration.date()
             self.until = (self.until or self.expiration).replace(hour=23, minute=59, second=59)
 
     @property
@@ -525,7 +545,7 @@ class Alert:
         if isinstance(end, dt.timedelta):
             self._data["until"] = (self.expiration + end).isoformat()
         elif isinstance(end, dt.datetime):
-            self._data["until"] = end.isoformat()
+            self._data["until"] = _end_after(self.awaited_expiration, end).isoformat()
         else:
             raise TypeError("until must be a datetime or timedelta object")
 
@@ -779,7 +799,13 @@ class Alert:
         # worker thread that may still be carrying a stale message from
         # whatever it last handled; an explicit empty context keeps a CalDAV
         # alert from inheriting the DAV-configurer's session
-        return Alert.create(message_context={}, **data)
+        alert = Alert.create(message_context={}, **data)
+        # a calendar item is an instant, also when it is over
+        for key, instant in (("next_expiration_time", data.get("expiration")),
+                             ("until", data.get("until"))):
+            if isinstance(instant, dt.datetime):
+                alert._data[key] = resolve_imaginary(instant).isoformat()
+        return alert
 
     def to_ical(self) -> icalendar.Calendar:
         """
@@ -899,7 +925,7 @@ class Alert:
             if not until.tzinfo:
                 raise ValueError("expiration missing tzinfo")
             # Round off any microseconds
-            until = until.replace(microsecond=0)
+            until = resolve_imaginary(until.replace(microsecond=0))
         if isinstance(prenotification, dt.timedelta):
             # Convert timedelta to negative int
             prenotification = int(prenotification.total_seconds())
@@ -931,7 +957,7 @@ class Alert:
             context["ident"] = str(uuid4())
 
         data.update({
-            "next_expiration_time": expiration.isoformat() if expiration else None,
+            "next_expiration_time": None,
             "tz_name": (_tz_name(expiration.tzinfo) if expiration else None) or TZID,
             "prenotification": prenotification,
             "alert_type": alert_type.value,
@@ -949,7 +975,12 @@ class Alert:
             "dav_synchron": False,
         })
         data["lang"] = lang or get_default_lang()
-        return Alert(data)
+        alert = Alert(data)
+        if expiration:
+            alert.expiration = expiration
+            if until:
+                data["until"] = _end_after(alert.awaited_expiration, until).isoformat()
+        return alert
 
 
 def is_alert_type(alert: Alert, alert_type: AlertType) -> bool:

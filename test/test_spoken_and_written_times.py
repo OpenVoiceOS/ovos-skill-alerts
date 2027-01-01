@@ -176,12 +176,13 @@ def test_the_name_of_an_all_day_reminder(lang, order, text):
 def stored(name, alert_type, expiration, lang="en-US"):
     """An alert with a name of its own, as the storage holds it.
 
-    :param expiration: a length counts from the start of the test
+    :param expiration: a length counts from the creation of the alert
     """
+    created = dt.datetime.now(UTC)
     if isinstance(expiration, dt.timedelta):
-        expiration += dt.datetime.now(UTC).replace(microsecond=0)
+        expiration += created
     alert = Alert.create(expiration=expiration, alert_name=name, alert_type=alert_type,
-                         lang=lang, timezone=UTC)
+                         lang=lang, timezone=UTC, context={"created": created.timestamp()})
     return Alert.deserialize(alert.serialize)
 
 

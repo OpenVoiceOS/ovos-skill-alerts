@@ -33,6 +33,7 @@ from typing import Optional, List, Union, Tuple, Any
 from uuid import uuid4
 
 from dateutil.relativedelta import relativedelta
+from dateutil.tz import resolve_imaginary
 from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang, get_default_tz
@@ -432,6 +433,8 @@ def get_default_alert_name(alert_time: Union[dt.date, dt.datetime, dt.timedelta]
     """
     if alert_time is None:
         return spoken_alert_type(alert_type, lang)
+    if isinstance(alert_time, dt.datetime):
+        alert_time = resolve_imaginary(alert_time)      # 02:30 can be skipped
 
     timezone = timezone or alert_time.tzinfo if \
         isinstance(alert_time, dt.datetime) else get_default_tz()
