@@ -1195,6 +1195,14 @@ def has_exception(message: Message, alerts: List[Alert]) -> bool:
     return voc_match(_without_names(text, _named_in(text, alerts, lang)), "except", lang)
 
 
+def asks_for_all(message: Message, alerts: List[Alert]) -> bool:
+    """Whether a request says "all". "Every day" and the name of an alert do not."""
+    lang = get_message_lang(message)
+    text = message.data.get("utterance", "").lower()
+    text = _without_names(text, _named_in(text, alerts, lang))
+    return voc_match(_without(_without(text, "everyday", lang), "all_day", lang), "all", lang)
+
+
 def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[List[Alert]]:
     """
     Keep the alerts that a request surely means, when it names a clock time in
@@ -1252,7 +1260,7 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
             and _is_at_number(alerts[0], unread[0], text)
         return alerts if is_meant else []
     if len(clocks) > 1 or joined or any(
-            _can_be_minutes(number, clocks[0][0], text, code, wall) for number in unread):
+            _belongs_to_clock(number, clocks[0][0], text, lang, wall) for number in unread):
         return []
     span, starts = clocks[0][0].span, clocks[0][1]
     start, end = span.start_datetime, span.end_datetime
@@ -1282,20 +1290,28 @@ def _stands_as_hour(text: str, rest: str, extent: Tuple[int, int], lang: str,
                for mention in _dated_mentions("7" + text[last:], lang.split("-")[0].lower(), wall))
 
 
-def _can_be_minutes(number: NumberMention, clock: TimeMention, text: str, code: str,
-                    wall: dt.datetime) -> bool:
-    """Whether a number that chronologia does not read can be the minutes of ``clock``:
-    nl "7 uur 30", sv "sju trettio", "seven oh five". Or it is a day: "the 5th at 9".
+def _belongs_to_clock(number: NumberMention, clock: TimeMention, text: str, lang: str,
+                      wall: dt.datetime) -> bool:
+    """Whether a number that chronologia does not read can change what ``clock`` means.
 
-    A number with other words in between is none: "at 7 in bedroom 2". Nor is one
-    behind "am" or behind minutes, and "one" in "the 7 o'clock one".
+    It can be a day, "the 5th at 9", another hour, nl "7 of 8 uur", or the minutes: nl
+    "7 uur 30", sv "sju trettio", "seven oh five". With more than two words in between
+    it is none: "the 7 o'clock alarm in bedroom 2". Nor is a number behind "am" or
+    behind minutes, and the "one" of "the one at 7" and "my first alarm at 7".
     """
+    code = lang.split("-")[0].lower()
     if _is_day_number(number, text):
         return True
     first, last = clock.char_span
-    between = text[last:number.char_span[0]].split()
-    if number.char_span[0] < last or len(between) > 1 or clock.span.start_datetime.minute \
-            or not between and number.value == "1":
+    is_behind = number.char_span[0] >= last
+    between = text[last:number.char_span[0]] if is_behind else text[number.char_span[1]:first]
+    if number.value == "1" and not _without(between, "alarm", lang).strip():
+        return False
+    if len(between.split()) > 2:
+        return False
+    if not is_behind:
+        return True
+    if clock.span.start_datetime.minute:
         return False
     hour = next((mention for mention in tag_numbers(text, code)
                  if first <= mention.char_span[0] < last), None)
@@ -1337,7 +1353,7 @@ def _is_at_number(alert: Alert, number: NumberMention, text: str) -> bool:
     value = int(number.value)
     first, last = number.char_span
     is_day = number.kind is Kind.ORDINAL and text[first].isdigit()
-    if (is_day or text[last:last + 1] == ".") and alert.expiration.day == value:
+    if _is_day_number(number, text) and alert.expiration.day == value:
         return True
     hours = {value % 24} if value > 12 else {value % 24, (value + 12) % 24}
     return not is_day and value <= 24 \

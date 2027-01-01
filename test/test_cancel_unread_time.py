@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 import pytest
 import time_machine
 from ovos_bus_client.message import Message
+from chronologia import extract_timespans
 from ovos_config.locale import get_default_tz
 from test_move_to_a_past_time import Run
 
@@ -208,7 +209,6 @@ TWO_SENSES = [
     ("nl-NL", "annuleer alle wekkers voor 7 uur"),
     ("pl-PL", "anuluj alarm na 7"),
     ("pl-PL", "anuluj alarm na 7."),
-    ("pl-PL", "anuluj alarm na siódmą"),
     ("pt-BR", "cancela o alarme das 7"),
     ("pt-PT", "cancela o alarme das sete"),
     ("pt-PT", "cancela o alarme das 7."),
@@ -273,6 +273,106 @@ def test_a_number_alone_picks_none_of_several_alarms(run, lang, utterance):
     for times in ([(7, 7), (4, 16)], [(7, 7), (4, 16), (9, 9)]):
         assert _stay(run, lang, utterance, *times) == times
         assert _stay(run, lang, utterance, *times, name=None) == times
+
+
+@pytest.mark.parametrize("times", [
+    [(5, 7)], [(4, 16)], [(5, 7), (7, 9)], [(4, 16), (7, 9)], [(5, 6), (5, 7), (5, 8)]])
+def test_polish_seventh_hour(run, times):
+    """Some versions of chronologia read "na siódmą" as seven o'clock. It is then a
+    clock time, and else a number that picks none of several alarms."""
+    is_clock = bool(extract_timespans("na siódmą", "pl"))
+    assert _stay(run, "pl-PL", "anuluj alarm na siódmą", *times) == [
+        time for time in times if time != (5, 7) or len(times) > 1 and not is_clock]
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "cancel the 7 am one"),
+    ("en-US", "cancel the one at 7 am"),
+    ("en-US", "cancel the one at 7"),
+    ("en-US", "cancel the seven o'clock one"),
+    ("en-US", "cancel my first alarm at 7 am"),
+    ("en-US", "cancel the 7 am alarm for my 2 kids"),
+    ("en-US", "cancel the 7 am alarm in bedroom 2"),
+    ("en-US", "cancel the 7 o'clock alarm in bedroom 2"),
+    ("de-DE", "lösche den ersten Wecker um 7 Uhr"),
+])
+def test_a_number_that_is_no_part_of_the_time(run, lang, utterance):
+    assert _stay(run, lang, utterance, (5, 7), (5, 9)) == [(5, 9)]
+    assert _stay(run, lang, utterance, (5, 7)) == []
+    assert _stay(run, lang, utterance, (5, 9)) == [(5, 9)]
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "cancel the alarm at one or two"),
+    ("en-US", "cancel the 1 or 2 pm alarm"),
+    ("en-US", "cancel the alarm at 1 or maybe 2"),
+    ("de-DE", "lösche den Wecker um 1 oder 2 Uhr"),
+    ("es-ES", "cancela la alarma de la una o las dos"),
+    ("nl-NL", "annuleer de wekker van 1 of 2 uur"),
+    ("nl-NL", "annuleer de wekker van 1 of misschien 2 uur"),
+    ("da-DK", "slet alarmen klokken 1 eller 2"),
+    ("sv-SE", "avbryt larmet klockan ett eller två"),
+    ("pl-PL", "anuluj budzik o pierwszej lub drugiej"),
+])
+def test_two_hours_cancel_none_of_two_alarms(run, lang, utterance):
+    times = [(4, 13), (4, 14)]
+    assert _stay(run, lang, utterance, *times) == times
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("nl-NL", "annuleer de wekker van 7 uur 30"),
+    ("nl-NL", "annuleer de wekker van zeven uur dertig"),
+    ("da-DK", "slet alarmen klokken syv tredive"),
+    ("sv-SE", "avbryt larmet klockan sju trettio"),
+    ("pl-PL", "anuluj budzik o siódmej trzydzieści"),
+])
+def test_the_hour_and_the_minutes_in_two_numbers(run, lang, utterance):
+    assert _stay(run, lang, utterance, (5, 7, 30)) == []
+    for time in ((5, 7), (5, 7, 45), (4, 19, 15), (5, 8, 30)):
+        assert _stay(run, lang, utterance, time) == [time]
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "cancel all my alarms, leave the 7 am one"),
+    ("en-US", "cancel all my alarms, keep the 7 am one"),
+    ("da-DK", "slet alle mine alarmer, behold den klokken 7"),
+    ("de-DE", "lösche alle meine Wecker, behalte den um 7 Uhr"),
+    ("es-ES", "cancela todas mis alarmas, deja la de las 7:00"),
+    ("fr-FR", "annule toutes mes alarmes, laisse celle de 7 heures"),
+    ("it-IT", "annulla tutte le mie sveglie, lascia quella delle 7:00"),
+    ("nl-NL", "annuleer alle wekkers, laat die van 7 uur"),
+    ("pl-PL", "anuluj wszystkie moje budziki, zostaw ten o 7:00"),
+    ("pt-PT", "cancela todos os meus alarmes, deixa o das 7:00"),
+    ("ru-RU", "отмени все мои будильники, оставь на 7:00"),
+    ("sv-SE", "avbryt alla mina larm, behåll det klockan 7"),
+])
+def test_all_alarms_and_one_time_contradict_each_other(run, lang, utterance):
+    for times in ([(5, 7), (5, 9)], [(4, 16), (5, 7), (5, 9)]):
+        assert _stay(run, lang, utterance, *times) == times
+
+
+def test_all_in_every_day_or_in_a_name_is_not_all_alarms(run):
+    assert _stay(run, "es-ES", "cancela la alarma de todos los días a las 7:00",
+                 (5, 7), (5, 9)) == [(5, 9)]
+    assert _names_that_stay(run, "en-US", "cancel the all hands alarm at 7 am",
+                            ("all hands", AlertType.ALARM, (5, 7)),
+                            ("gym", AlertType.ALARM, (5, 9))) == ["gym"]
+
+
+@pytest.mark.parametrize("utterance", [
+    "cancel my alarms before noon", "cancel my alarms after midnight"])
+def test_noon_and_midnight_are_clock_times(run, utterance):
+    assert _cancel(run, "en-US", utterance, "16:00") == KEPT
+
+
+@pytest.mark.parametrize("utterance, time", [
+    ("cancel the alarms between 7 and 8", (4, 16)),
+    ("cancel all alarms before 7 tomorrow", (5, 8)),
+    ("cancel the alarm after 7 tomorrow", (5, 6)),
+])
+@pytest.mark.xfail(strict=True, reason="the limits of a range are not read (#644)")
+def test_a_range_leaves_an_alarm_outside_it(run, utterance, time):
+    assert _stay(run, "en-US", utterance, time) == [time]
 
 
 def _names_that_stay(run, lang, utterance, *alerts):
