@@ -325,12 +325,12 @@ class AlertSkill(ConversationalSkill):
         if alarm.expiration is None:
             time_ = self.get_response(
                 "alarm_ask_time", num_retries=0,
-                validator=partial(validate_dt_or_delta, new_entry=not alarm.has_repeat)
+                validator=partial(validate_dt_or_delta, alert=alarm)
             )
             if isinstance(time_, datetime):
-                alarm.expiration = first_repeat(time_, alarm.repeat_days)
+                alarm.expiration = time_
             elif isinstance(time_, timedelta):
-                alarm.expiration = first_repeat(add_elapsed(alarm.created, time_), alarm.repeat_days)
+                alarm.expiration = add_elapsed(alarm.created, time_)
             else:
                 self.speak_dialog("error_no_time", {"kind": "alarm"}, wait=True)
                 return
@@ -396,13 +396,13 @@ class AlertSkill(ConversationalSkill):
         if alert.expiration is None:
             time_ = self.get_response(
                 "reminder_ask_time", num_retries=0,
-                validator=partial(validate_dt_or_delta, new_entry=not alert.has_repeat)
+                validator=partial(validate_dt_or_delta, alert=alert)
             )
             #if response and response != "no":
             if isinstance(time_, datetime):
-                alert.expiration = first_repeat(time_, alert.repeat_days)
+                alert.expiration = time_
             elif isinstance(time_, timedelta):
-                alert.expiration = first_repeat(add_elapsed(alert.created, time_), alert.repeat_days)
+                alert.expiration = add_elapsed(alert.created, time_)
             # will be handled as todo entry
             else:
                 alert.alert_type = AlertType.TODO

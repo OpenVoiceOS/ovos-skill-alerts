@@ -35,10 +35,11 @@ def run(module_run):
 
 
 def _create(run, now, utterance, lang="en-US", kind="alarm", answer=None):
+    """:param answer: what the user says when the skill asks for the time"""
     run.clock.move_to(now)
     with patch.multiple(run.skill, speak_dialog=Mock(), ask_for_prenotification=Mock(),
                         _display_alert=Mock(), _update_homescreen=Mock(),
-                        get_response=Mock(return_value=answer)):
+                        get_response=lambda *_, validator, **__: validator(answer)):
         getattr(run.skill, f"handle_create_{kind}")(Message(
             f"create_{kind}.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
     alert, = run.manager.pending_alerts.values()
@@ -131,14 +132,60 @@ def test_reminders_and_events(run, kind, utterance):
     assert _rings(_create(run, AFTER, utterance, kind=kind)) == _at(9, 10, 17, 24)
 
 
-@pytest.mark.parametrize("answer", [_march(4, 9), dt.timedelta(hours=19, minutes=56)])
-@pytest.mark.parametrize("kind, utterance", [
-    ("alarm", "set an alarm every tuesday"),
-    ("reminder", "remind me every tuesday to call bob"),
+@pytest.mark.parametrize("answer, rings", [
+    ("at 9 am", _at(9, 6, 13, 20)),
+    ("tomorrow at 7 am", _at(7, 4, 6, 13)),
+    ("thursday at 7 am", _at(7, 5, 6, 13)),
+    ("in 2 hours", _at(15, 3, 6, 13, minute=4)),
 ])
-def test_a_time_that_comes_as_an_answer(run, kind, utterance, answer):
-    assert _rings(_create(run, AFTER, utterance, kind=kind, answer=answer)) == \
-        _at(9, 10, 17, 24)
+@pytest.mark.parametrize("kind, utterance", [
+    ("alarm", "set an alarm every friday"),
+    ("reminder", "remind me every friday to call bob"),
+])
+def test_a_time_that_comes_as_an_answer(run, kind, utterance, answer, rings):
+    assert _rings(_create(run, AFTER, utterance, kind=kind, answer=answer)) == rings
+
+
+@pytest.mark.parametrize("lang, utterance, answer", [
+    ("de-DE", "stelle einen Alarm jeden Freitag", "morgen um 7:00 Uhr"),
+    ("es-ES", "pon una alarma cada viernes", "mañana a las 7:00"),
+    ("fr-FR", "mets une alarme tous les vendredi", "demain à 7:00"),
+    ("nl-NL", "zet een wekker elke vrijdag", "morgen om 7:00"),
+])
+def test_a_day_in_the_answer(run, lang, utterance, answer):
+    assert _rings(_create(run, AFTER, utterance, lang, answer=answer)) == _at(7, 4, 6, 13)
+
+
+def test_a_day_in_the_answer_in_portuguese(run):
+    alert = _create(run, _march(6, 13), "cria um alarme nos dias úteis", "pt-PT",
+                    answer="amanhã às 7:00")
+    assert _rings(alert) == _at(7, 7, 9, 10)
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "remind me in 2 hours and every monday to call the clinic"),
+    ("de-DE", "erinnere mich in 2 Stunden und jeden Montag an die Klinik"),
+    ("es-ES", "recuérdame en 2 horas y cada lunes llamar a la clínica"),
+    ("fr-FR", "rappelle-moi dans 2 heures et tous les lundi d'appeler la clinique"),
+    ("nl-NL", "herinner me over 2 uur en elke maandag aan de kliniek"),
+])
+def test_a_length_from_now_rings_first(run, lang, utterance):
+    alert = _create(run, AFTER, utterance, lang, "reminder")
+    assert _rings(alert) == _at(15, 3, 9, 16, minute=4)
+
+
+def test_a_length_from_now_rings_first_in_portuguese(run):
+    alert = _create(run, _march(7, 13), "acorda-me daqui a 2 horas e nos dias úteis", "pt-PT")
+    assert _rings(alert) == _at(15, 7, 9, 10)
+
+
+@pytest.mark.parametrize("utterance, days", [
+    ("stelle einen Wecker jeden Montag Morgen um 7 Uhr", (9, 16, 23)),
+    ("stelle einen Wecker jeden Freitag Morgen um 7 Uhr", (6, 13, 20)),
+    ("stelle einen Wecker morgen um 7 Uhr und jeden Montag", (4, 9, 16)),
+])
+def test_morgen_behind_a_weekday_is_the_morning(run, utterance, days):
+    assert _rings(_create(run, AFTER, utterance, "de-DE")) == _at(7, *days)
 
 
 def test_a_first_day_that_the_request_names(run):
@@ -196,9 +243,31 @@ def test_a_rule_that_is_not_weekly(run, utterance, rings):
 
 
 @pytest.mark.xfail(strict=True, reason="a start day is taken as the first ring (#626)")
-def test_a_start_day(run):
-    alert = _create(run, AFTER, "set an alarm every tuesday at 9 am starting tomorrow")
-    assert _rings(alert) == _at(9, 10, 17, 24)
+@pytest.mark.parametrize("utterance, days", [
+    ("set an alarm every tuesday at 9 am starting tomorrow", (10, 17, 24)),
+    ("set an alarm every friday at 9 am from march 18", (20, 27, 34)),
+    ("set an alarm daily at 9 am starting friday", (6, 7, 8)),
+])
+def test_a_start_day(run, utterance, days):
+    assert _rings(_create(run, AFTER, utterance)) == _at(9, *days)
+
+
+@pytest.mark.xfail(strict=True, reason="a length behind \"for\" is taken as the time (#636)")
+def test_a_length_of_the_repeat(run):
+    alert = _create(run, AFTER, "set an alarm every friday at 7 am for 3 weeks")
+    assert _rings(alert) == _at(7, 6, 13, 20)
+
+
+@pytest.mark.xfail(strict=True, reason="a day in the text of a reminder is taken as its day (#637)")
+@pytest.mark.parametrize("lang, utterance, rings", [
+    ("en-US", "remind me every sunday at 6 pm to prepare for monday", _at(18, 8, 15, 22)),
+    ("en-US", "remind me every monday at 9 am about the march report", _at(9, 9, 16, 23)),
+    ("es-ES", "recuérdame cada viernes a las 9:00 de la mañana preparar la reunión de mañana",
+     _at(9, 6, 13, 20)),
+    ("de-DE", "erinnere mich jeden Sonntag um 20 Uhr an morgen", _at(20, 8, 15, 22)),
+])
+def test_a_day_in_the_text_of_a_reminder(run, lang, utterance, rings):
+    assert _rings(_create(run, AFTER, utterance, lang, "reminder")) == rings
 
 
 @pytest.mark.xfail(strict=True, reason="the time takes the end of the repeat (#627)")

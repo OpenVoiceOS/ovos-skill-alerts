@@ -308,6 +308,7 @@ class Tokens(list):
         self.time_stripped = False
         self.extracted_time: Union[dt.datetime, dt.timedelta] = None
         self.extracted_last: Optional[dt.datetime] = None
+        self.counted_from_now = False
 
     @property
     def lang(self):
@@ -529,17 +530,24 @@ def _names_its_own_time(alert: Alert, lang: str) -> bool:
 
 
 def first_repeat(time: dt.datetime, repeat_days: Union[Set[Weekdays], List[Weekdays], None],
-                 text: str = "", lang: str = None) -> dt.datetime:
+                 text: str, lang: str, request: str = None) -> dt.datetime:
     """The first time from ``time`` on that is on a repeat day, at the same clock time.
 
     A day that ``text`` names for ``time`` stays: "tomorrow at 7 and every weekday".
+    :param request: the whole request, when ``text`` is only what is left without
+        the repeat. A day directly behind another one is a part of it there: de
+        "jeden Montag Morgen um 7" is no "morgen um 7"
     """
     if not repeat_days or Weekdays(time.weekday()) in repeat_days:
         return time
-    wall = time.replace(tzinfo=None)
-    if text:
-        named, _ = _split_day(text, lang, _wall_clock(dt.datetime.now(time.tzinfo)))
-        if named and named[0] <= wall < named[1]:
+    now, request = _wall_clock(dt.datetime.now(time.tzinfo)), request or text
+    named, _ = _split_day(text, lang, now)
+    if named and named[0] <= time.replace(tzinfo=None) < named[1]:
+        mentions = _dated_mentions(request, lang.split("-")[0].lower(), now)
+        ends = {mention.char_span[1] for mention in mentions}
+        if any(named[0] <= mention.span.start_datetime.replace(tzinfo=None) < named[1]
+               and len(request[:mention.char_span[0]].rstrip()) not in ends
+               for mention in mentions):
             return time
     while Weekdays(time.weekday()) not in repeat_days:
         time += dt.timedelta(days=1)
@@ -586,8 +594,8 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
     # a repeating alert whose time is over waits for its next day by itself
     alert_time = parse_alert_time_from_message(message, tokens, timezone, anchor_time,
                                                new_entry=not repeat)
-    if alert_time:
-        alert_time = first_repeat(alert_time, repeat_days, text, lang)
+    if alert_time and not tokens.counted_from_now:
+        alert_time = first_repeat(alert_time, repeat_days, text, lang, message.data["utterance"])
     until = parse_end_condition_from_message(message, tokens, timezone, alert_time or anchor_time)
     data["audio_file"] = parse_audio_file_from_message(message, tokens)
 
@@ -896,6 +904,7 @@ def parse_alert_time_from_message(message: Message,
         if extracted and extracted[0]:
             duration, remainder = extracted
             alert_time = add_elapsed(anchor_time, duration)
+            tokens.counted_from_now = True
             tokens[tokens.index(token)] = remainder
             break
         extracted = _read_timespan(token, lang, anchor_time, new_entry)
@@ -1439,18 +1448,21 @@ def _list_number(answer: str, lang: str) -> Optional[int]:
     return int(chosen[0].value)
 
 
-def validate_dt_or_delta(response: str, new_entry: bool = True
+def validate_dt_or_delta(response: str, alert: Optional[Alert] = None
                          ) -> Union[dt.datetime, dt.timedelta, str]:
     """
     Validates if the sentence contains a datetime or duration
-    :param new_entry: see ``_read_timespan``; False for an alert that repeats
+    :param alert: the new alert that the time is for. A clock time gives its first repeat day
     """
     message = dig_for_message()  # used inside get_response
     lang = get_message_lang(message) if message else get_default_lang()
     if voc_match(response, "no", lang):
         return "no"
-    else:
-        return extract_dt_or_duration(response, lang=lang, new_entry=new_entry)[0]
+    time = extract_dt_or_duration(response, lang=lang,
+                                  new_entry=not (alert and alert.has_repeat))[0]
+    if alert and isinstance(time, dt.datetime):
+        time = first_repeat(time, alert.repeat_days, response, lang)
+    return time
 
 
 def validate_dt(response: str) -> Union[dt.datetime, str]:
