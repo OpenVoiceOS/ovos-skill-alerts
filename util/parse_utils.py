@@ -753,24 +753,26 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
     return [Weekdays(day) for _, day in rule.byday]
 
 
-def _is_daily_alert(message: Message, text: str, lang: str) -> bool:
-    """Whether the request makes a "daily alarm", and does not name another one.
+def _is_daily_alert(text: str, lang: str, wall: dt.datetime) -> bool:
+    """Whether the request makes a "daily alarm".
 
-    False for "remind me to turn off the daily alarm", for "an alarm called daily
-    alert", and beside a day or a length from now, which are the time of one ring.
+    Only words that ask for an alert, courtesy and a time may stand in front of the
+    phrase. Another word there can name another alert: "remind me at 9 to turn off the
+    daily alarm". A day and a length from now are the time of one ring.
     """
     phrases = "|".join(re.escape(phrase) for phrase in get_words_list("everyday_alert.voc", lang))
     found = phrases and re.search(rf"(?i)\b(?:{phrases})\b", text)
     if not found:
         return False
-    if get_alert_type(message) == AlertType.REMINDER:
-        is_the_alert = voc_match(found[0], "reminder", lang)
-    else:
-        is_the_alert = not any(voc_match(text[:found.start()], kind, lang)
-                               for kind in ("alarm", "event"))
-    now = _wall_clock(dt.datetime.now(get_session_tz(message)))
-    return is_the_alert and not _names_day(text, lang, now) \
-        and not extract_durations(text, lang.split("-")[0].lower(), anchor=now)
+    code = lang.split("-")[0].lower()
+    front = text[:found.start()]
+    for mention in extract_timespans(front, code, wall):
+        first, last = mention.char_span
+        front = front[:first] + " " * (last - first) + front[last:]
+    for resource in ("daily_request", "create", "courtesy", "wake"):
+        front = _without(front, resource, lang)
+    return not any(char.isalnum() for char in front) and not _names_day(text, lang, wall) \
+        and not extract_durations(text, code, anchor=wall)
 
 
 def parse_repeat_from_message(message: Message,
@@ -860,7 +862,8 @@ def parse_repeat_from_message(message: Message,
                     tokens.insert(repeat_index, token.strip())
                     repeat_index += 1
     repeat_days = repeat_days or _read_repeat_days(utt.lower(), lang, tokens)
-    if not repeat_days and _is_daily_alert(message, utt, lang):
+    if not repeat_days and _is_daily_alert(
+            utt, lang, _wall_clock(dt.datetime.now(get_session_tz(message)))):
         return list(EVERYDAY)
     return repeat_days
 

@@ -258,9 +258,99 @@ def test_a_fixed_interval_comes_before_a_daily_phrase(run):
     ("es-ES", "pon una alarma llamada aviso diario a las 9:00", "alarm"),
     ("fr-FR", "mets une alarme appelée alerte quotidienne à 9:00", "alarm"),
     ("es-ES", "añade un evento llamado aviso diario a las 9:00", "event"),
+    ("es-ES", "recuérdame a las 9:00 borrar el recordatorio diario", "reminder"),
+    ("es-ES", "recuérdame a las 21:00 crear un recordatorio diario", "reminder"),
+    ("es-ES", "recuérdame a las 21:00 revisar los recordatorios diarios", "reminder"),
+    ("es-ES", "recuérdame a las 9:00 cambiar el recordatorio diario de las pastillas", "reminder"),
+    ("es-ES", "crea un recordatorio a las 9:00 para borrar el recordatorio diario", "reminder"),
+    ("es-ES", "pon un recordatorio para revisar el recordatorio diario a las 9:00", "reminder"),
+    ("es-ES", "pon un recordatorio llamado recordatorio diario a las 9:00", "reminder"),
+    ("es-ES", "recuérdame en la reunión de las 9:00 hablar del recordatorio diario", "reminder"),
+    ("es-ES", "añade una reunión sobre la alarma diaria a las 9:00", "event"),
+    ("es-ES", "agenda a las 9:00 revisar las alarmas diarias", "event"),
+    ("es-ES", "apunta en la agenda revisar la alerta diaria a las 9:00", "event"),
+    ("es-ES", "crea una reunión llamada aviso diario a las 9:00", "event"),
+    ("es-ES", "avísame a las 9:00 para apagar la alarma diaria", "alarm"),
+    ("es-ES", "suena a las 9:00 para el aviso diario", "alarm"),
+    ("es-CO", "recuérdame a las 9:00 borrar el recordatorio diario", "reminder"),
+    ("ca-ES", "recorda'm a les 9:00 esborrar el recordatori diari", "reminder"),
+    ("fr-FR", "rappelle-moi à 9:00 de supprimer le rappel journalier", "reminder"),
+    ("fr-FR", "rappelle-moi à 9:00 de vérifier les rappels quotidiens", "reminder"),
+    ("fr-FR", "réveille-moi à 9:00 pour vérifier l'alerte quotidienne", "alarm"),
+    ("fr-FR", "réveille-moi à 9:00 pour couper l'alarme quotidienne", "alarm"),
+    ("fr-FR", "ajoute à mon agenda vérifier l'alarme quotidienne à 9:00", "event"),
+    ("it-IT", "ricordami alle 9:00 di cancellare il promemoria quotidiano", "reminder"),
+    ("it-IT", "ricordami alle 9:00 di controllare i promemoria giornalieri", "reminder"),
+    ("it-IT", "svegliami alle 9:00 per controllare l'avviso quotidiano", "alarm"),
+    ("it-IT", "svegliami alle 9:00 per spegnere la sveglia giornaliera", "alarm"),
+    ("it-IT", "aggiungi una riunione sulla notifica giornaliera alle 9:00", "event"),
+    ("nl-NL", "herinner me om 9:00 de dagelijkse herinnering te wissen", "reminder"),
+    ("nl-NL", "herinner me om 9:00 aan de dagelijkse herinneringen", "reminder"),
+    ("nl-NL", "maak me om 9:00 wakker om de dagelijkse wekker uit te zetten", "alarm"),
+    ("nl-NL", "plan een vergadering over de dagelijkse melding om 9:00", "event"),
+    ("nl-NL", "zet in mijn agenda om 9:00 de dagelijkse melding controleren", "event"),
+    ("pt-PT", "lembra-me às 9:00 de apagar os lembretes diários", "reminder"),
+    ("pt-PT", "marca uma reunião sobre a notificação diária às 9:00", "event"),
+    ("pt-BR", "me lembre às 9:00 de apagar o lembrete diário", "reminder"),
+    ("pt-BR", "me lembre de ver os lembretes diários às 9:00", "reminder"),
+    ("pt-BR", "marque uma reunião sobre o alerta diário às 9:00", "event"),
+    ("pt-BR", "agende às 9:00 revisar o alarme diário", "event"),
+    ("sv-SE", "lägg in ett möte om det dagliga larmet klockan 9:00", "event"),
+    ("da-DK", "mind mig klokken 9:00 om at slette den daglige påmindelse", "reminder"),
+    ("da-DK", "mind mig klokken 9:00 om de daglige påmindelser", "reminder"),
+    ("da-DK", "væk mig klokken 9:00 for at slukke den daglige alarm", "alarm"),
+    ("da-DK", "opret et møde om den daglige alarm klokken 9:00", "event"),
+    ("nb-NO", "minn meg klokken 9:00 på de daglige påminnelser", "reminder"),
+    ("nb-NO", "vekk meg klokken 9:00 for å slå av den daglige alarmen", "alarm"),
+    ("pl-PL", "przypomnij mi o 9:00 usunąć codzienne przypomnienie", "reminder"),
+    ("pl-PL", "dodaj spotkanie o 9:00 w sprawie codziennego alarmu", "event"),
+    ("cs-CZ", "vzbuď mě v 9:00 vypnout denní budík", "alarm"),
+    ("ru-RU", "напомни в 9:00 удалить ежедневное напоминание", "reminder"),
+    ("fi-FI", "muistuta minua kello 9:00 poistamaan päivittäinen muistutus", "reminder"),
+    ("gl-ES", "engade unha reunión sobre a alarma diaria ás 9:00", "event"),
+    ("eu-ES", "gogorarazi 9:00etan eguneroko gogorarazpen ezabatzea", "reminder"),
+    ("es-ES", "despiértame a las 9:00 para la alarma diaria", "alarm"),
+    ("es-ES", "pon una alarma a las 9:00 para la alarma diaria", "alarm"),
 ])
 def test_another_daily_alarm_in_the_text(run, lang, utterance, kind):
     assert _create(run, lang, utterance, kind)[0] == ONCE
+
+
+@pytest.mark.parametrize("lang, utterance, kind", [
+    ("es-ES", "pon una alarma diaria a las 9", "alarm"),
+    ("es-ES", "a las 9 pon por favor un recordatorio diario para regar", "reminder"),
+    ("es-ES", "por favor crea una nueva alarma diaria a las 9:00", "alarm"),
+    ("es-ES", "quiero una alarma diaria a las 9:00", "alarm"),
+    ("es-ES", "crea un aviso diario a las 9:00 para regar", "reminder"),
+    ("fr-FR", "peux-tu mettre une alarme quotidienne à 9:00", "alarm"),
+    ("gl-ES", "pon un recordatorio diario ás 9:00 para as pastillas", "reminder"),
+    ("it-IT", "alle 9:00 imposta una sveglia giornaliera", "alarm"),
+    ("nl-NL", "ik wil een dagelijkse wekker om 9:00", "alarm"),
+    ("pt-BR", "você pode criar um alarme diário às 9:00", "alarm"),
+    ("pt-PT", "cria uma notificação diária às 9:00 para os comprimidos", "reminder"),
+    ("ru-RU", "пожалуйста, поставь ежедневный будильник на 9:00", "alarm"),
+    ("sv-SE", "klockan 9:00 ställ ett dagligt alarm", "alarm"),
+])
+def test_only_words_of_the_request_before_a_daily_phrase(run, lang, utterance, kind):
+    assert _create(run, lang, utterance, kind)[0] == set(EVERYDAY)
+
+
+@pytest.mark.xfail(strict=True, reason="words for weekdays that are in no list (#651)")
+@pytest.mark.parametrize("lang, utterance", [
+    ("cs-CZ", "nastav denní budík v pracovní dny na 11:00"),
+    ("da-DK", "sæt et dagligt vækkeur på arbejdsdage klokken 11:00"),
+    ("es-ES", "pon una alarma diaria entre semana a las 11:00"),
+    ("es-ES", "pon una alarma entre semana a las 11:00"),
+    ("fr-FR", "mets une alarme quotidienne en semaine à 11:00"),
+    ("it-IT", "imposta una sveglia giornaliera nei giorni lavorativi alle 11:00"),
+    ("nb-NO", "sett den daglige alarmen på ukedagene klokken 11:00"),
+    ("nl-NL", "zet een dagelijkse wekker doordeweeks om 11:00"),
+    ("pl-PL", "ustaw codzienny alarm w dni robocze na 11:00"),
+    ("pt-BR", "coloque um alarme diário em dias de trabalho às 11:00"),
+    ("sv-SE", "ställ ett dagligt alarm på arbetsdagar klockan 11:00"),
+])
+def test_other_words_for_weekdays(run, lang, utterance):
+    assert _create(run, lang, utterance)[0] == set(WEEKDAYS)
 
 
 @pytest.mark.parametrize("lang, utterance, minutes", [
