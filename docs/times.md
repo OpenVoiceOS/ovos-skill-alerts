@@ -26,8 +26,19 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
 
 ## Rules
 
-1. When you create an alert, a length of time counts from the time of the request.
-   This is also true for the length of an event: "at 3 pm for 2 hours" gives a start 2 hours from the request, and no end.
+1. When you create a timer or an alarm, a length of time counts from the time of the request.
+   A reminder or an event can have a thing with a length of its own.
+   This is so when a word such as "for" stands directly in front of the length: "remind me at 6 pm to run for an hour" is due at 18:00.
+   Words such as "about", "exactly" or "at least" can stand between them.
+   Every other length counts from the time of the request: "remind me about the 5 pm call in 20 minutes" is due in 20 minutes.
+   This includes "for 20 minutes from now".
+   It also includes each request with the noun "reminder": "set a reminder about the 5 pm call for 20 minutes" is due in 20 minutes.
+   So "set a reminder at 6 pm to run for an hour" is due in an hour, and "remind me at 6 pm to run for an hour" is due at 18:00 ([#646](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/646)).
+   It also includes a length with no such word, as in "remind me at 6 pm to take the 8 hour pill" ([#646](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/646)).
+   A length that is one time with a clock time, as in "in 3 days at 9 am" and "an hour before 5 pm", is read as that time.
+   An event that does not repeat ends after its length: "tomorrow at 3 pm for 2 hours" is from 15:00 to 17:00.
+   A length of 24 hours or more stays in the name and gives no end ([#643](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/643)).
+   In other alerts, the length stays in the name.
    When you move an alert by a length of time, such as "two hours earlier", it counts from the time of the alert.
 2. A part of the day with no clock time, such as "tomorrow morning", gives the middle of that part.
    For a night that goes past midnight, only the part before midnight counts.
@@ -37,6 +48,7 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
 4. When you move an alert to a time of day, the alert keeps its date.
    The skill counts from today when you name another day or "tonight".
    It also counts from today when the time on that date has passed.
+   An event keeps its length: its end moves with its start.
 5. A range of clock times that has started gives the next day when you create or move an alert.
    At 13:04, "from 9 in the morning to 3 in the afternoon" starts tomorrow at 09:00.
    When you name the day or start with a part of it, as in "today from 9 to 3" and "this afternoon from 1 to 5", the alert does not move to the next day.
@@ -47,7 +59,11 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    When you name the first day, as in "tomorrow at 7 am and every weekday", the alert rings on that day too.
    It also rings after the length of time in "in 2 hours and every monday".
    The same applies to your answer when the skill asks for the time.
-7. A request that names its weekdays as a habit repeats each week, and the answer says "every Tuesday".
+7. When you change the repeat of an alert to other days, the alert keeps its clock time and rings on the first of these days.
+   An alert that has not started, such as one from 1 June, rings on the first of these days from 1 June.
+   When you change the repeat to a length of time, such as "every 2 hours", the alert starts at its next ring.
+   A daily alarm at 07:00 then rings at 07:00, 09:00 and 11:00.
+8. A request that names its weekdays as a habit repeats each week, and the answer says "every Tuesday".
    The plural and the "every" forms do this: "on tuesdays", fr "chaque mardi" and "tous les mardis", pt "às terças", es "los martes".
    A single day rings once: "on tuesday", fr "mardi", pt "na terça".
    So do fr "le mardi" and pt "à terça", which can have both senses.
@@ -60,13 +76,13 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    `clause.voc` has the words that begin such a clause.
    `noun_follows.voc` has those that also stand before a noun: "wash up after dinner on tuesdays at 8 pm" repeats.
    In a language without the first file, the request repeats only when nothing but the words for an alert stand in front of the day.
-8. An hour without "am" or "pm" is read beside the weekdays that a repeat names.
+9. An hour without "am" or "pm" is read beside the weekdays that a repeat names.
    "On saturdays at 8", "every monday and wednesday at 8" and es "los lunes a las 8" ring at 08:00.
    "On friday nights at 10" rings at 22:00.
    With "every day", "every weekday" and "every weekend", and with both days of the weekend, the hour is the next one: "every day at 8", said at 13:04, rings at 20:00.
    When the request names the time of another thing first, that time is taken: "remind me of the 5 pm call every monday at 8" rings at 17:00.
-9. Name all the days of the repeat in one group, as in "on tuesdays and thursdays".
-   In "on tuesdays and on thursdays", the skill does not find the repeat ([chronologia#2646](https://github.com/TigreGotico/chronologia/issues/2646)).
+10. Name all the days of the repeat in one group, as in "on tuesdays and thursdays".
+    In "on tuesdays and on thursdays", the skill does not find the repeat ([chronologia#2646](https://github.com/TigreGotico/chronologia/issues/2646)).
 
 When you create an alert, the skill reads the time in that sentence in the time zone of the session.
 Without one, it uses the time zone in `mycroft.conf`.

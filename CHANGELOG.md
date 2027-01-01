@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.14.15a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.15a2) (2027-01-01)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.15a1...0.14.15a2)
+
+**Merged pull requests:**
+
+- fix: a spoken change of the repeat days is stored [\#633](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/633) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.14.15a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.15a1) (2027-01-01)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.14a1...0.14.15a1)
+
+**Merged pull requests:**
+
+- fix: a repeating alert rings first on one of its days [\#628](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/628) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.14.14a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.14a1) (2027-01-01)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.13a2...0.14.14a1)
+
+**Merged pull requests:**
+
+- fix: a new alert from a clock range that has started takes the next day [\#620](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/620) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.14.13a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.13a2) (2026-12-31)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.13a1...0.14.13a2)
+
+**Merged pull requests:**
+
+- test: Polish minutes in words with a part of the day name one clock time [\#622](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/622) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.13a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.13a1) (2026-12-31)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.12a1...0.14.13a1)
@@ -340,10 +372,6 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.48a1...0.12.49a1)
 
-**Merged pull requests:**
-
-- fix\(locale\): alarm.voc carries each locale's alarm-clock word [\#441](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/441) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.12.48a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.48a1) (2026-10-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.47a1...0.12.48a1)
@@ -351,10 +379,6 @@
 ## [0.12.47a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.47a1) (2026-10-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.46a1...0.12.47a1)
-
-**Merged pull requests:**
-
-- fix\(locale\): ru-RU names an alarm clock будильник, not сигнализация [\#440](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/440) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.12.46a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.46a1) (2026-10-15)
 
@@ -890,15 +914,15 @@
 
 ## [0.3.0a4](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a4) (2026-08-12)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a2...0.3.0a4)
-
-## [0.3.0a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a2) (2026-08-11)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a3...0.3.0a2)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a3...0.3.0a4)
 
 ## [0.3.0a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a3) (2026-08-11)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a1...0.3.0a3)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a2...0.3.0a3)
+
+## [0.3.0a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a2) (2026-08-11)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a1...0.3.0a2)
 
 ## [0.3.0a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a1) (2026-08-11)
 
