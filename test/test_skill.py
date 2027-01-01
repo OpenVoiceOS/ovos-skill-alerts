@@ -2676,7 +2676,7 @@ class TestAlertManager(unittest.TestCase):
         # repeat_frequency
         manager.reschedule_repeat(frequency_alert, dt.timedelta(hours=2))
         self.assertEqual(frequency_alert.repeat_frequency, dt.timedelta(hours=2))
-        self.assertEqual(frequency_alert.expiration, now + dt.timedelta(hours=2))
+        self.assertEqual(frequency_alert.expiration, now + dt.timedelta(hours=1))
 
         # without repeat
         manager.reschedule_repeat(without_repeat, dt.timedelta(hours=2))

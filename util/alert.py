@@ -500,26 +500,6 @@ class Alert:
             return asked.time() == first.time()
         return asked == first
 
-    def reset_repeat(self):
-        """
-        Resets the expiration time to the last expiration (or to the 
-        time of creation if no repeat information is present).
-        Mostly used to reschedule recurring alerts to set a new
-        start point to calculate from
-        """
-        expiration = self.expiration
-        if expiration is None:
-            return
-        if self.repeat_days:
-            while expiration > self.now or (Weekdays(expiration.weekday()) not in self.repeat_days):
-                expiration -= dt.timedelta(days=1)
-            expiration = resolve_imaginary(expiration)
-            self._data["next_expiration_time"] = expiration.isoformat()
-        elif self.repeat_frequency:
-            expiration = expiration - self.repeat_frequency
-            expiration = resolve_imaginary(expiration)
-            self._data["next_expiration_time"] = expiration.isoformat()
-
     def remove_repeat(self) -> None:
         """
         Purges repeat information

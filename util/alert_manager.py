@@ -45,7 +45,8 @@ from ovos_utils.log import LOG
 from ovos_skill_alerts.util import AlertState, AlertType, DAVType, LOCAL_USER, Weekdays
 from ovos_skill_alerts.util.alert import Alert, alert_time_in_range, is_alert_type, properties_changed
 from ovos_skill_alerts.util.dav_utils import get_dav_items, DAVCredentials
-from ovos_skill_alerts.util.parse_utils import add_elapsed, get_default_alert_name, has_default_name
+from ovos_skill_alerts.util.parse_utils import add_elapsed, first_repeat, get_default_alert_name, \
+    has_default_name
 
 SYNC_LOCK = NamedLock("alert_dav_sync")
 
@@ -93,6 +94,28 @@ def get_alerts_by_type(alerts: List[Alert]) -> dict:
         sorted_dict[key].append(alert)
 
     return sorted_dict
+
+
+def _first_ring_on(alert: Alert, days: List[Weekdays]) -> dt.datetime:
+    """The first ring of an alert that changes to repeat on `days`, at its clock time.
+
+    It can be before the next ring, but not before the first one: "daily from
+    1 June" stays silent in May.
+    """
+    ring = alert.expiration
+    time_of_day = alert.data.get("repeat_time_of_day")
+    if time_of_day:
+        # the clock change can move one ring from 2:30 to 3:30
+        ring = dt.datetime.combine(ring.date(), dt.time.fromisoformat(time_of_day), ring.tzinfo)
+    last = ring - (alert.repeat_frequency or dt.timedelta(days=1))
+    while alert.repeat_days and Weekdays(last.weekday()) not in alert.repeat_days:
+        last -= dt.timedelta(days=1)
+    now = dt.datetime.now(ring.tzinfo)
+    if alert.has_repeat and last <= now:
+        ring = dt.datetime.combine(now.date(), ring.time(), ring.tzinfo)
+        if ring <= now:
+            ring += dt.timedelta(days=1)
+    return first_repeat(ring, days)
 
 
 class AlertManager:
@@ -544,18 +567,27 @@ class AlertManager:
 
         return new_alert
         
-    def reschedule_repeat(self, alert: Alert,
-                          new_repeat: Union[dt.timedelta, List[Weekdays]]):
-
-        alert.reset_repeat()
+    def reschedule_repeat(self, alert: Alert, new_repeat: Union[dt.timedelta, List[Weekdays]]
+                          ) -> Optional[dt.datetime]:
+        """
+        Gives an alert a new repeat.
+        :returns: the next ring, or None when the alert ends before it. The
+            alert then stays as it is
+        """
         by_length = isinstance(new_repeat, dt.timedelta)
-        alert._data["repeat_days"] = None if by_length else [day.value for day in new_repeat]
-        alert._data["repeat_frequency"] = \
-            round(new_repeat.total_seconds()) if by_length else None
-
-        self.reschedule_alert(alert)
+        rule = {"repeat_days": None if by_length else [day.value for day in new_repeat],
+                "repeat_frequency": round(new_repeat.total_seconds()) if by_length else None}
+        if not alert.has_repeat:
+            # the end of an event that does not repeat is not the end of the series
+            rule["until"] = None
+        start = alert.expiration if by_length else _first_ring_on(alert, new_repeat)
+        until = alert.until if alert.has_repeat else None
+        if until and start > until:
+            return None
+        alert._data.update(rule)
+        self.reschedule_alert(alert, start)
         return alert.expiration
-        
+
     def add_alert(self, alert: Alert) -> str:
         """
         Add an alert to the scheduler and return the alert ID

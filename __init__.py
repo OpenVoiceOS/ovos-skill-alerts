@@ -585,11 +585,10 @@ class AlertSkill(ConversationalSkill):
         elif is_repeat:
             repeat = parse_repeat_from_message(message)
             if repeat:
-                if self.alert_manager.reschedule_repeat(alert, repeat):
-                    dialog_data = get_alert_dialog_data(alert, self.lang)
-                    self.speak_dialog("alert_rescheduled_repeat", dialog_data)
-                else:
-                    pass
+                if self.alert_manager.reschedule_repeat(alert, repeat) is None:
+                    return self.speak_dialog("alert_repeat_after_end")
+                dialog_data = get_alert_dialog_data(alert, self.lang)
+                self.speak_dialog("alert_rescheduled_repeat", dialog_data)
             else:
                 self.speak_dialog("error_no_repeat", {"kind": spoken_type})
         else:
