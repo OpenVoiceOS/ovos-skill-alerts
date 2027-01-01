@@ -45,7 +45,7 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
 6. An alert that repeats on weekdays rings first on the first of these days.
    "Every tuesday at 9 am", said on a Tuesday at 13:04, rings first on the next Tuesday.
    When you name the first day, as in "tomorrow at 7 am and every weekday", the alert rings on that day too.
-   It also rings after a length of time from now, as in "in 2 hours and every monday".
+   It also rings after the length of time in "in 2 hours and every monday".
    The same applies to your answer when the skill asks for the time.
 7. A request that names its weekdays as a habit repeats each week, and the answer says "every Tuesday".
    "On tuesdays", fr "chaque mardi" and "tous les mardis", pt "às terças" and es "los martes" repeat.
