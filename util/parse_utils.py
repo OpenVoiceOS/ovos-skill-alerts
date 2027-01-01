@@ -1258,8 +1258,8 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     for first, last in (mention.char_span for mention in now):
         rest = rest[:first] + " " * (last - first) + rest[last:]
     unread = _unread_numbers(text, rest, code)
-    # "for 7" can mean the only alert, and "before 7" never means one at 7
-    joined = _joins(rest, lang, sure_only=len(alerts) == 1)
+    extents = [mention.char_span for mention in now] + [number.char_span for number in unread]
+    joined = _is_joined(text, rest, extents, lang, sure_only=len(alerts) == 1)
     if len(alerts) == 1 and not joined and _is_at_hour_and_minutes(alerts[0], text, rest, code):
         return alerts
     length = _said_length(text, lang) \
@@ -1280,8 +1280,17 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
         is_meant = len(alerts) == len(unread) == 1 and not joined \
             and _is_at_number(alerts[0], unread[0], text)
         return alerts if is_meant else []
-    if len(clocks) > 1 or not length and (joined or any(
-            _belongs_to_clock(number, clocks[0][0], text, lang, wall) for number in unread)):
+    if joined and not length:
+        return []
+    if len(clocks) > 1:
+        # "the alarm at 7 am, my train is at 8:15". The second time can be in
+        # either half of the day: de "um 1 oder 2 Uhr"
+        first, others = clocks[0], [mention.span.start_datetime for mention, _ in clocks[1:]]
+        at_first = _at_clock(alerts, [first[0].span.start_datetime, *first[1]])
+        at_others = _at_clock(alerts, others + [time + half for time in others])
+        return None if len(at_first) == 1 and not at_others else []
+    if not length and any(
+            _belongs_to_clock(number, clocks[0][0], text, lang, wall) for number in unread):
         return []
     span, starts = clocks[0][0].span, clocks[0][1]
     start, end = span.start_datetime, span.end_datetime
@@ -1291,6 +1300,37 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
     times = [start] if starts[0].time() == start.time() else [start, *starts]
     meant = _at_clock_or_length(alerts, times, length, lang)
     return meant if len(meant) == 1 else []
+
+
+def _without_kinds(text: str, lang: str) -> str:
+    """``text`` with no word for a kind of alert."""
+    for kind in ("alarm", "timer", "reminder", "event"):
+        text = _without(text, kind, lang)
+    return text
+
+
+def _is_joined(text: str, rest: str, times: List[Tuple[int, int]], lang: str,
+               sure_only: bool) -> bool:
+    """Whether a bound or an "and" touches one of ``times``, the extents of the times
+    and numbers of ``text``: "before 7 am", "7 and 9 am". "After all" touches none,
+    and the "and" of "7 am and thank you" joins no second time.
+
+    With ``sure_only``, a word that also stands in front of a plain time does not
+    count: nl "voor". ``rest`` has a space for each character of a time.
+    """
+    def touches(between: str) -> bool:
+        return not _without_kinds(_without(between, "answer_time_words", lang), lang).strip()
+
+    plain = set(get_words_list("answer_time_words.voc", lang)) if sure_only else set()
+    for joiner in ("and", "until", "before_after"):
+        for word in {word.lower() for word in get_words_list(f"{joiner}.voc", lang)} - plain:
+            for found in re.finditer(r"(?<!\w)" + re.escape(word) + r"(?!\w)", rest):
+                if any(first >= found.end() and touches(text[found.end():first])
+                       for first, _ in times) and (joiner != "and" or any(
+                           last <= found.start() and touches(text[last:found.start()])
+                           for _, last in times)):
+                    return True
+    return False
 
 
 def _stands_as_hour(text: str, rest: str, extent: Tuple[int, int], lang: str,
@@ -1319,7 +1359,8 @@ def _belongs_to_clock(number: NumberMention, clock: TimeMention, text: str, lang
     It can be a day, "the 5th at 9", another hour, nl "7 of 8 uur", or the minutes: nl
     "7 uur 30", sv "sju trettio", "seven oh five". With more than two words in between
     it is none: "the 7 o'clock alarm in bedroom 2". Nor is a number behind "am" or
-    behind minutes, and the "one" of "the one at 7" and "my first alarm at 7".
+    behind minutes, nor the "one" of "the one at 7" and "my first alarm at 7". Behind
+    an hour, a "one" is a minute: nl "zeven uur één".
     """
     code = lang.split("-")[0].lower()
     if _is_day_number(number, text):
@@ -1327,16 +1368,10 @@ def _belongs_to_clock(number: NumberMention, clock: TimeMention, text: str, lang
     first, last = clock.char_span
     is_behind = number.char_span[0] >= last
     between = text[last:number.char_span[0]] if is_behind else text[number.char_span[1]:first]
-    if number.value == "1":
-        beside = between
-        for kind in ("alarm", "timer", "reminder", "event"):
-            beside = _without(beside, kind, lang)
-        if not beside.strip():
-            return False
     if len(between.split()) > 2:
         return False
     if not is_behind:
-        return True
+        return number.value != "1" or bool(_without_kinds(between, lang).strip())
     if clock.span.start_datetime.minute:
         return False
     hour = next((mention for mention in tag_numbers(text, code)
@@ -1432,23 +1467,18 @@ def _is_length_cut(text: str, code: str) -> bool:
 def _said_length(text: str, lang: str) -> Optional[dt.timedelta]:
     """The length that ``text`` names with its unit. None when a part of it is not
     read: "30" in fr "1 heure 30". nl "om twee uur" is a clock time."""
-    length, rest = extract_duration(text, lang)
-    if length is None or voc_match(text, "clock_not_length", lang) \
-            or _joins(rest, lang, sure_only=True) \
-            or any(number.value.strip("0") and Reason.ARTICLE not in number.reasons
-                   for number in tag_numbers(rest, lang.split("-")[0].lower())):
+    code = lang.split("-")[0].lower()
+    found = chronologia.extract_duration(text, code)
+    if found is None or voc_match(text, "clock_not_length", lang):
         return None
-    return length
-
-
-def _joins(text: str, lang: str, sure_only: bool) -> bool:
-    """Whether ``text`` holds a bound or an "and". With ``sure_only``, a word that
-    also stands in front of a plain time does not count: nl "voor"."""
-    joiners = {word.lower() for joiner in ("and", "until", "before_after")
-               for word in get_words_list(f"{joiner}.voc", lang)}
-    if sure_only:
-        joiners -= set(get_words_list("answer_time_words.voc", lang))
-    return any(re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", text) for word in joiners)
+    extents = list(found.spans)
+    rest = text
+    for first, last in extents:
+        rest = rest[:first] + " " * (last - first) + rest[last:]
+    unread = [number for number in tag_numbers(rest, code)
+              if number.value.strip("0") and Reason.ARTICLE not in number.reasons]
+    return None if unread or _is_joined(text, rest, extents, lang, sure_only=True) \
+        else found.duration
 
 
 def alerts_in_answer(answer: str, alerts: List[Alert], lang: str) -> List[Alert]:

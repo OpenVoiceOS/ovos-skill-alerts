@@ -84,7 +84,9 @@ When an alert repeats, a move asks "This is a repeating {type}. Do you want to r
 Say "no" to move only the next one.
 
 To cancel one alarm, say its time: "cancel the alarm at half past six in the evening". With the half of the day, the skill cancels only an alarm at that time, and nothing when none stands there. "Half past six" alone selects the alarm at that time in the morning or in the evening. When there is more than one, the skill reads the times and asks which one. Answer with a time ("half past six in the evening"), a part of the day ("the evening one"), a number of the list ("the second one") or "both". "Cancel" before the answer is fine: "cancel the evening one". Any other answer cancels nothing, and so does an answer with one more word: "keep the evening one", "what's the weather tomorrow". The name of an alarm is not an answer. When a word can be both an hour and "both", as "las dos" for alarms at two o'clock, name the part of the day.
-With more than one clock time, or with a word such as "after", the skill cancels nothing: "cancel the alarms after 7 pm", "cancel the alarm at 7 or at 9".
+With a word such as "after" in front of the time, the skill cancels nothing: "cancel the alarms after 7 pm".
+Name one clock time in each request. "Cancel the alarm at 7 or at 9" cancels nothing when an alarm stands at each time. "Cancel the alarms at 7 am and 9 am" is read as a period, and can cancel an alarm between the two times.
+Do not name a day of the month together with a clock time, "for the 9th at 7 am": the skill cancels nothing and says that it found no alert. Say "tomorrow at 7 am" or "on monday at 7 am".
 Do not use a range of hours, "between 7 and 8", or "before 7 tomorrow": the skill does not read these limits, and can cancel an alarm outside them.
 The same rules apply to a reminder, to the start of an event and to the end of a timer. A timer also has a length: "cancel the 10 minute timer". Say its unit, because "the timer for 10" is one that ends at ten o'clock.
 The skill cannot leave an alert out: "cancel all alarms except the one at 7 am" cancels nothing.
