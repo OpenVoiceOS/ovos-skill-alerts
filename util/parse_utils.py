@@ -556,16 +556,18 @@ def first_repeat(time: dt.datetime, repeat_days: Union[Set[Weekdays], List[Weekd
 
 
 def _clock_of_named_days(request: str, lang: str, wall: dt.datetime) -> Optional[dt.time]:
-    """The clock time of a repeat on named weekdays, or None for every other repeat.
+    """The clock time of a repeat on named weekdays, or None for every other repeat and
+    for one with an exception.
 
     It is read as at the start of the day: "at 8" is 08:00 and "evenings at 8" is 20:00,
     whatever the time of the request.
     """
-    found = extract_recurrence(request, lang.split("-")[0].lower(),
-                               dt.datetime.combine(wall, dt.time()))
+    code, midnight = lang.split("-")[0].lower(), dt.datetime.combine(wall, dt.time())
+    found = extract_recurrence(request, code, midnight)
     rule = found and found.recurrence
     if not isinstance(rule, Recurrence) or rule.freq != "WEEKLY" or len(rule.byhour or ()) != 1 \
-            or [day for _, day in rule.byday] in ([0, 1, 2, 3, 4], [5, 6]):
+            or [day for _, day in rule.byday] in ([0, 1, 2, 3, 4], [5, 6]) \
+            or _excepts_a_date(found.remainder, code, midnight):
         return None
     return dt.time(rule.byhour[0], *(rule.byminute or ())[:1])
 
@@ -757,6 +759,8 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
 
     - the days are single ones: "on saturday and sunday", pt "à terça"
     - the text has another time or rule: "on friday at 6 pm call the sundays club"
+    - the rule has an end, a month or an exception, which the alert would lose:
+      "on tuesdays until june", "on tuesdays except may 12"
     - other words stand between a clock time and the day: "at 6 pm call the sundays club"
     - the day is in a clause: "because we close on sundays at 9 am". A language with no
       ``clause.voc`` has no other words in front of the day at all
@@ -766,8 +770,9 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
     if not found or not isinstance(found.recurrence, Recurrence):
         return []
     rule = found.recurrence
-    if rule.freq != "WEEKLY" or rule.interval != 1 \
+    if rule.freq != "WEEKLY" or rule.interval != 1 or rule.is_bounded or rule.bymonth \
             or _dated_mentions(found.remainder, code, now) \
+            or _excepts_a_date(found.remainder, code, now) \
             or extract_recurrence(found.remainder, code, now):
         return []
     # the first words that are not in the remainder
@@ -1534,6 +1539,14 @@ def _dated_mentions(text: str, code: str, wall: dt.datetime) -> List[TimeMention
     """The mentions that the calendar of Python holds: not "44 BC"."""
     return [mention for mention in extract_timespans(text, code, wall)
             if mention.span.start_datetime and mention.span.end_datetime]
+
+
+def _excepts_a_date(rest: str, code: str, wall: dt.datetime) -> bool:
+    """Whether what a rule leaves of the request excepts a date: in "except may 12" the date
+    is read only without the word in front."""
+    words = rest.split()
+    return not _dated_mentions(rest, code, wall) and any(
+        _dated_mentions(" ".join(words[i:]), code, wall) for i in range(1, len(words)))
 
 
 def _is_whole_days(span: DateSpan) -> bool:

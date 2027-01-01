@@ -112,21 +112,76 @@ def test_a_reminder_keeps_its_text(run, lang, utterance, name):
     assert alert.alert_name == name
 
 
-@pytest.mark.parametrize("utterance", [
-    "set an alarm every tuesday at 9 am until june",
-    "set an alarm on tuesdays at 9 am until june",
-    "set an alarm on tuesdays at 9 am until march 20",
-])
-def test_a_rule_with_an_end(run, utterance):
-    alert = _create(run, AFTER, utterance)
+def test_a_rule_with_an_end(run):
+    alert = _create(run, AFTER, "set an alarm every tuesday at 9 am until june")
     assert set(alert.repeat_days) == {Weekdays.TUE}
     assert _rings(alert, 2) == _at(9, 10, 17)
 
 
 @pytest.mark.xfail(strict=True, reason="a repeat drops the end that the words give (#627)")
 def test_the_end_of_a_rule_is_kept(run):
-    alert = _create(run, AFTER, "set an alarm on tuesdays at 9 am until march 20")
+    alert = _create(run, AFTER, "set an alarm every tuesday at 9 am until march 20")
     assert alert.until.date() == dt.date(2026, 3, 20)
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "set an alarm on tuesdays at 9 am until june"),
+    ("en-US", "set an alarm on tuesdays at 9 am until march 20"),
+    ("en-US", "set an alarm on mondays until june at 8"),
+    ("en-US", "set an alarm on tuesdays in june at 9 am"),
+    ("es-ES", "pon una alarma todos los lunes hasta junio a las 8"),
+    ("fr-FR", "mets une alarme tous les lundis jusqu'en juin à 8h"),
+    ("pt-PT", "cria um alarme todas as segundas até junho às 8"),
+])
+def test_a_plural_gives_no_repeat_that_loses_its_end(run, lang, utterance):
+    assert not _create(run, AFTER, utterance, lang).has_repeat
+
+
+# the 10th is a Tuesday and the 11th a Wednesday
+@pytest.mark.parametrize("now", [BEFORE, AFTER])
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "set an alarm every tuesday except march 10 at 9 am"),
+    ("en-US", "set an alarm on tuesdays except march 10 at 9 am"),
+    ("en-US", "set an alarm every tuesday but not on march 10 at 9 am"),
+    ("en-US", "set an alarm every monday and wednesday except march 11 at 7 am"),
+    ("en-US", "set an alarm every weekday except friday at 7"),
+    ("de-DE", "stelle einen wecker jeden dienstag außer am 10. märz um 9"),
+    ("de-DE", "stelle einen wecker dienstags außer am 10. märz um 9"),
+    ("es-ES", "pon una alarma todos los martes excepto el 10 de marzo a las 9"),
+    ("es-ES", "pon una alarma los martes salvo el 10 de marzo a las 9"),
+    ("fr-FR", "mets une alarme tous les mardis sauf le 10 mars à 9h"),
+    ("it-IT", "imposta una sveglia ogni martedì tranne il 10 marzo alle 9"),
+    ("pt-PT", "cria um alarme todas as terças exceto 10 de março às 9"),
+])
+def test_a_rule_with_an_exception_asks_for_the_time(run, lang, utterance, now):
+    run.clock.move_to(now)
+    with patch.multiple(run.skill, speak_dialog=Mock(),
+                        get_response=Mock(return_value=None)):
+        run.skill.handle_create_alarm(Message(
+            "create_alarm.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
+        assert run.skill.get_response.call_args.args[0] == "alarm_ask_time"
+    assert not run.manager.pending_alerts
+
+
+@pytest.mark.xfail(strict=True, reason="a repeat drops its exception (#658)")
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "set an alarm every tuesday at 9 am except march 10"),
+    ("en-US", "set an alarm every tuesday except march 10 at 9 am"),
+    ("nl-NL", "zet een wekker elke dinsdag behalve 10 maart om 9 uur"),
+    ("sv-SE", "ställ ett larm varje tisdag utom den 10 mars klockan 9"),
+])
+def test_an_excepted_day_has_no_ring(run, lang, utterance):
+    assert _rings(_create(run, AFTER, utterance, lang, answer="9 am"), 2) == _at(9, 17, 24)
+
+
+@pytest.mark.xfail(strict=True, reason="a repeat drops its interval (#625)")
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "set an alarm every second tuesday at 8"),
+    ("de-DE", "stelle einen wecker jeden zweiten dienstag um 8"),
+])
+def test_an_interval_of_two_weeks(run, lang, utterance):
+    (first, _, _), (second, _, _) = _rings(_create(run, AFTER, utterance, lang), 2)
+    assert second - first == 14
 
 
 @pytest.mark.parametrize("lang, kind, utterance, day", [

@@ -52,6 +52,9 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    A single day rings once: "on tuesday", fr "mardi", pt "na terça".
    So do fr "le mardi" and pt "à terça", which can have both senses.
    Two single days give no repeat: "on saturday and sunday at 8" rings once ([#652](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/652)).
+   A plural with an end, a month or an exception gives no repeat: "on tuesdays until june", "on tuesdays in june", "on tuesdays except may 12".
+   "Every tuesday until june" repeats with no end ([#627](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/627)).
+   "Every tuesday except may 12 at 9 am" asks for the time, and the alert does not keep the exception ([#658](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/658)).
    A day in a reason, a condition, a question or a relative clause is not a repeat: "remind me to buy bread because the bakery is closed on mondays at 6 pm" rings once.
    `clause.voc` has the words that begin such a clause.
    `noun_follows.voc` has those that also stand before a noun: "wash up after dinner on tuesdays at 8 pm" repeats.
