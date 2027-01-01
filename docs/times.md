@@ -47,6 +47,10 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    When you name the first day, as in "tomorrow at 7 am and every weekday", the alert rings on that day too.
    It also rings after a length of time from now, as in "in 2 hours and every monday".
    The same applies to your answer when the skill asks for the time.
+7. When you change the repeat of an alert to other days, the alert keeps its clock time and rings on the first of these days.
+   An alert that has not started, such as one from 1 June, rings on the first of these days from 1 June.
+   When you change the repeat to a length of time, such as "every 2 hours", the alert starts at its next ring.
+   A daily alarm at 07:00 then rings at 07:00, 09:00 and 11:00.
 
 When you create an alert, the skill reads the time in that sentence in the time zone of the session.
 Without one, it uses the time zone in `mycroft.conf`.

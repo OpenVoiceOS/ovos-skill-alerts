@@ -530,7 +530,7 @@ def _names_its_own_time(alert: Alert, lang: str) -> bool:
 
 
 def first_repeat(time: dt.datetime, repeat_days: Union[Set[Weekdays], List[Weekdays], None],
-                 text: str, lang: str, request: str = None) -> dt.datetime:
+                 text: str = "", lang: str = None, request: str = None) -> dt.datetime:
     """The first time from ``time`` on that is on a repeat day, at the same clock time.
 
     A day that ``text`` names for ``time`` stays: "tomorrow at 7 and every weekday".
@@ -541,7 +541,7 @@ def first_repeat(time: dt.datetime, repeat_days: Union[Set[Weekdays], List[Weekd
     if not repeat_days or Weekdays(time.weekday()) in repeat_days:
         return time
     now, request = _wall_clock(dt.datetime.now(time.tzinfo)), request or text
-    named, _ = _split_day(text, lang, now)
+    named = _split_day(text, lang, now)[0] if text else None
     if named and named[0] <= time.replace(tzinfo=None) < named[1]:
         mentions = _dated_mentions(request, lang.split("-")[0].lower(), now)
         ends = {mention.char_span[1] for mention in mentions}
@@ -755,7 +755,7 @@ def parse_repeat_from_message(message: Message,
             _strip_voc_phrase(tokens, "weekdays", lang)
     elif message.data.get("repeat") or voc_match(utt, "repeat", lang=lang):
         tokens = tokens or tokenize_utterance(message)
-        if message.data.get("repeat"):
+        if message.data.get("repeat") in tokens:
             repeat_index = tokens.index(message.data["repeat"]) + 1
         else:
             repeat_index = _voc_match_index(tokens, "repeat", lang)
