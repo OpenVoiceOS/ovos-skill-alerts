@@ -1,15 +1,22 @@
-# What may stand in front of a phrase of everyday_alert.voc. Each word is in another file of this locale, is an article, or has a source below
-# zet om: the time stands in front of an object with "een", "zet om 9:00 een wekker": https://inburgering.org/nl/grammar/direct-object-placement
-zet
-maak
-voeg
-programmeer
-plan
-ik
-wil
-me
-een
+# Written by test/write_daily_request.py. Do not edit
 de
+door
+een
+heb
 het
+ik
+maak
+me
+mijn
+morgen
+nieuwe
+plan
+programmeer
+rooster
+start
 stel
+voeg
+vroeg
+wil
+zet
 zet om

@@ -1,15 +1,20 @@
-# What may stand in front of a phrase of everyday_alert.voc. Each word is in another file of this locale, is an article, or has a source below
-# posa'm: "posa" and "em", which stands behind an imperative: https://ca.wikipedia.org/wiki/Pronom_feble
-posa
-crea
+# Written by test/write_daily_request.py. Do not edit
 afegeix
+crea
+el
+inicia
+l'
+la
+meu
+meva
+necessito
+nou
+nous
+nova
+noves
+posa
+posa'm
 programa
 un
 una
-el
-la
-l'
 vull
-necessito
-nova
-posa'm
