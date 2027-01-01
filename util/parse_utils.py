@@ -29,7 +29,7 @@
 import datetime as dt
 import re
 from time import time
-from typing import Optional, List, Union, Tuple, Any, Set
+from typing import Optional, Iterable, List, Union, Tuple, Any, Set
 from uuid import uuid4
 
 from dateutil.relativedelta import relativedelta
@@ -38,8 +38,8 @@ from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang, get_default_tz
 import chronologia
-from chronologia import DAY_PARTS, DateSpan, Recurrence, TimeMention, extract_recurrence, \
-    extract_durations, extract_timespan, extract_timespans
+from chronologia import DAY_PARTS, DateSpan, DurationMention, Recurrence, TimeMention, \
+    extract_durations, extract_recurrence, extract_timespan, extract_timespans
 from chronologia.spoken import UnsupportedForm
 from chronologia.written import written_date
 from numtag import Kind, Reason, tag_numbers
@@ -162,6 +162,83 @@ def _read_timespan(text: str, lang: str, anchor: Optional[dt.datetime] = None,
         middle = start + (end - start) / 2
         start = wall if middle < wall < end else middle
     return start.replace(tzinfo=zone), last, found.remainder
+
+
+def _read_new_time(text: str, lang: str, anchor: dt.datetime, new_entry: bool,
+                   is_event: bool, has_end: bool = False
+                   ) -> Optional[Tuple[Union[dt.datetime, dt.timedelta], Optional[dt.datetime],
+                                       str, Optional[dt.timedelta]]]:
+    """Read the time of a new alert: a clock time or a day, or a length that the
+    words count from now.
+
+    "At 6 pm to run for an hour" is 6 pm, and "in 2 hours to leave at 6 pm" is 2 hours.
+    :param is_event: a length with "for" is that of the event, also beside the word "reminder"
+    :param has_end: the alert has a place for the end of "at 9 am for one hour".
+        Without it the length stays in the words around the time
+    :returns: the time, the last second of a span of whole days, the words around
+        them, and the length until the end. None for a text with no time, or with a length alone
+    """
+    code, wall = lang.split("-")[0].lower(), _wall_clock(anchor)
+    if not _dated_mentions(text, code, wall):
+        return None
+    lengths = extract_durations(text, code, anchor=wall)
+    # "a reminder about the 5 pm call for 20 minutes" can be due in 20 minutes
+    counts_from_now = not is_event and any(voc_match(text, noun, lang)
+                                           for noun in ("reminder", "alert"))
+    of_the_thing = [found for found in lengths
+                    if not counts_from_now and _is_length_of_the_thing(text, found, lang)]
+    counted = [found for found in lengths if found not in of_the_thing
+               and not _is_part_of_a_time(text, found, code, wall)]
+    request = _blank(text, of_the_thing)
+    if counted:
+        length, rest = extract_duration(request, lang, anchor)
+        return length, None, _blank(text, counted) if of_the_thing else rest, None
+    found = _read_timespan(request, lang, anchor, new_entry)
+    if not found or not of_the_thing:
+        return found and (*found, None)
+    length = of_the_thing[0]
+    if has_end and not found[1] and length.duration < dt.timedelta(days=1):
+        # with an end after 24 hours or more, the alert would ring each day until then
+        return *found, length.duration
+    return *found[:2], f"{found[2]} {text[slice(*length.char_span)]}", None
+
+
+def _blank(text: str, mentions: Iterable[Union[DurationMention, TimeMention]]) -> str:
+    """``text`` with spaces in the place of the mentions."""
+    for mention in mentions:
+        first, last = mention.char_span
+        text = text[:first] + " " * (last - first) + text[last:]
+    return text
+
+
+def _is_length_of_the_thing(text: str, length: DurationMention, lang: str) -> bool:
+    """Whether a word such as "for" says it: "at 6 pm to run for about an hour".
+
+    The length counts from now in "for an hour from now". Nothing says what "at 6 pm
+    to do a 20 minute workout" means.
+    """
+    first, last = length.char_span
+    about, length_for, from_now = (
+        "|".join(re.escape(word) for word in get_words_list(f"{name}.voc", lang)) or "(?!)"
+        for name in ("length_about", "length_for", "from_now"))
+    return bool(re.search(rf"(?i)\b(?:{length_for})(?:\s+(?:{about}))*\s*$", text[:first])) \
+        and not re.match(rf"(?i)\s*(?:{from_now})\b", text[last:])
+
+
+def _is_part_of_a_time(text: str, length: DurationMention, code: str, wall: dt.datetime) -> bool:
+    """Whether the length and a clock are one time: "in 3 days at 9 am", "an hour before 5 pm"."""
+    first, last = length.char_span
+    times = []
+    for other in _dated_mentions(_blank(text, [length]), code, wall):
+        start = other.span.start_datetime
+        if first < other.char_span[0]:
+            # de "18 Uhr zehn Minuten" is not ten past six
+            times += [start - length.duration, start + length.duration]
+        if length.duration >= dt.timedelta(days=1):
+            times.append(dt.datetime.combine((wall + length.duration).date(), start.time()))
+    return any(mention.char_span[0] < last and first < mention.char_span[1]
+               and mention.span.start_datetime in times
+               for mention in _dated_mentions(text, code, wall))
 
 
 def _read_clock_time(text: str, lang: str, wall: dt.datetime
@@ -310,6 +387,7 @@ class Tokens(list):
         self.extracted_time: Union[dt.datetime, dt.timedelta] = None
         self.extracted_last: Optional[dt.datetime] = None
         self.counted_from_now = False
+        self.extracted_length: Optional[dt.timedelta] = None
 
     @property
     def lang(self):
@@ -531,7 +609,7 @@ def _names_its_own_time(alert: Alert, lang: str) -> bool:
 
 
 def first_repeat(time: dt.datetime, repeat_days: Union[Set[Weekdays], List[Weekdays], None],
-                 text: str, lang: str, request: str = None) -> dt.datetime:
+                 text: str = "", lang: str = None, request: str = None) -> dt.datetime:
     """The first time from ``time`` on that is on a repeat day, at the same clock time.
 
     A day that ``text`` names for ``time`` stays: "tomorrow at 7 and every weekday".
@@ -542,7 +620,7 @@ def first_repeat(time: dt.datetime, repeat_days: Union[Set[Weekdays], List[Weekd
     if not repeat_days or Weekdays(time.weekday()) in repeat_days:
         return time
     now, request = _wall_clock(dt.datetime.now(time.tzinfo)), request or text
-    named, _ = _split_day(text, lang, now)
+    named = _split_day(text, lang, now)[0] if text else None
     if named and named[0] <= time.replace(tzinfo=None) < named[1]:
         mentions = _dated_mentions(request, lang.split("-")[0].lower(), now)
         ends = {mention.char_span[1] for mention in mentions}
@@ -611,7 +689,7 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
     text = " ".join(tokens)
     # a repeating alert whose time is over waits for its next day by itself
     alert_time = parse_alert_time_from_message(message, tokens, timezone, anchor_time,
-                                               new_entry=not repeat)
+                                               new_entry=not repeat, alert_type=alert_type)
     clock = None
     if repeat_days and not tokens.counted_from_now:
         clock = _clock_of_named_days(message.data["utterance"].lower(), lang, _wall_clock(anchor_time))
@@ -624,6 +702,8 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
     until = parse_end_condition_from_message(message, tokens, timezone, alert_time or anchor_time)
     data["audio_file"] = parse_audio_file_from_message(message, tokens)
 
+    if tokens.extracted_length and not until:
+        until = add_elapsed(alert_time, tokens.extracted_length)
     if isinstance(until, (dt.timedelta, relativedelta,)):
         until = (alert_time or anchor_time) + until
 
@@ -876,7 +956,7 @@ def parse_repeat_from_message(message: Message,
             _strip_voc_phrase(tokens, "weekdays", lang)
     elif message.data.get("repeat") or voc_match(utt, "repeat", lang=lang):
         tokens = tokens or tokenize_utterance(message)
-        if message.data.get("repeat"):
+        if message.data.get("repeat") in tokens:
             repeat_index = tokens.index(message.data["repeat"]) + 1
         else:
             repeat_index = _voc_match_index(tokens, "repeat", lang)
@@ -1001,7 +1081,8 @@ def parse_alert_time_from_message(message: Message,
                                   tokens: Tokens = None,
                                   timezone: dt.tzinfo = None,
                                   anchor_time: dt.datetime = None,
-                                  new_entry: bool = False) -> \
+                                  new_entry: bool = False,
+                                  alert_type: Optional[AlertType] = None) -> \
         Optional[dt.datetime]:
     """
     Parse a requested alert time from the request utterance
@@ -1010,6 +1091,8 @@ def parse_alert_time_from_message(message: Message,
     :param timezone: timezone of request, defaults to mycroft location
     :param anchor_time: The base datetime the utterance is relative to
     :param new_entry: the time is that of a new or a moved alert, see ``_read_timespan``
+    :param alert_type: the type of a new alert. Only the thing of a reminder
+        or of an event can have a length of its own
     :returns: Parsed datetime for the alert or None if no time is extracted
     """
     lang = get_message_lang(message)
@@ -1025,7 +1108,20 @@ def parse_alert_time_from_message(message: Message,
 
     alert_time = None
     tokens.extracted_last = None
-    for token in tokens.unmatched():
+    lengths_first = alert_type not in (AlertType.REMINDER, AlertType.EVENT)
+    for token in [] if lengths_first else tokens.unmatched():
+        # the end of an alert that repeats is the end of the series
+        found = _read_new_time(token, lang, anchor_time, new_entry, alert_type == AlertType.EVENT,
+                               has_end=alert_type == AlertType.EVENT and new_entry)
+        if found:
+            alert_time, tokens.extracted_last, remainder, tokens.extracted_length = found
+            if isinstance(alert_time, dt.timedelta):
+                tokens.counted_from_now = True
+                alert_time = add_elapsed(anchor_time, alert_time)
+            tokens[tokens.index(token)] = remainder
+            break
+    # "every monday to run for an hour" names no clock time, and its length is none
+    for token in tokens.unmatched() if lengths_first or not alert_time and new_entry else []:
         LOG.debug(f"Trying to parse time from token: {token}")
         extracted = extract_duration(token, lang, anchor_time)
         if extracted and extracted[0]:
@@ -1585,8 +1681,12 @@ def validate_dt_or_delta(response: str, alert: Optional[Alert] = None
     lang = get_message_lang(message) if message else get_default_lang()
     if voc_match(response, "no", lang):
         return "no"
-    time = extract_dt_or_duration(response, lang=lang,
-                                  new_entry=not (alert and alert.has_repeat))[0]
+    new_entry = not (alert and alert.has_repeat)
+    found = alert and alert.alert_type in (AlertType.REMINDER, AlertType.EVENT) \
+        and _read_new_time(response, lang, alert.created, new_entry,
+                           alert.alert_type == AlertType.EVENT)
+    time = found[0] if found else extract_dt_or_duration(response, lang=lang,
+                                                         new_entry=new_entry)[0]
     if alert and isinstance(time, dt.datetime):
         time = first_repeat(time, alert.repeat_days, response, lang)
     return time
