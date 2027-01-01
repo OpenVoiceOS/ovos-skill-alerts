@@ -328,9 +328,9 @@ class AlertSkill(ConversationalSkill):
                 validator=partial(validate_dt_or_delta, alert=alarm)
             )
             if isinstance(time_, datetime):
-                alarm.expiration = time_
+                alarm.move(time_)
             elif isinstance(time_, timedelta):
-                alarm.expiration = add_elapsed(alarm.created, time_)
+                alarm.move(add_elapsed(alarm.created, time_))
             else:
                 self.speak_dialog("error_no_time", {"kind": "alarm"}, wait=True)
                 return
@@ -400,9 +400,9 @@ class AlertSkill(ConversationalSkill):
             )
             #if response and response != "no":
             if isinstance(time_, datetime):
-                alert.expiration = time_
+                alert.move(time_)
             elif isinstance(time_, timedelta):
-                alert.expiration = add_elapsed(alert.created, time_)
+                alert.move(add_elapsed(alert.created, time_))
             # will be handled as todo entry
             else:
                 alert.alert_type = AlertType.TODO
@@ -490,7 +490,8 @@ class AlertSkill(ConversationalSkill):
             moved = deepcopy(alert)
             if once:
                 moved.remove_repeat()
-            moved.expiration = rescheduled_time
+            moved.is_all_day = False
+            moved.move(rescheduled_time)
             next_ring = moved.expiration
             if next_ring is None:
                 return self.speak_dialog("alert_expiration_past", wait=True)

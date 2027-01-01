@@ -38,8 +38,8 @@ from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang, get_default_tz
 import chronologia
-from chronologia import DAY_PARTS, DateSpan, TimeMention, extract_durations, extract_timespan, \
-    extract_timespans
+from chronologia import DAY_PARTS, DateSpan, DurationMention, TimeMention, extract_durations, \
+    extract_timespan, extract_timespans
 from chronologia.spoken import UnsupportedForm
 from chronologia.written import written_date
 from numtag import Kind, Reason, tag_numbers
@@ -182,16 +182,13 @@ def _read_new_time(text: str, lang: str, anchor: dt.datetime, new_entry: bool,
     if not mentions:
         return None
     length, rest = extract_duration(text, lang, anchor)
-    if length and _counts_from_now(text, code, wall):
-        lengths = extract_durations(text, code, anchor=wall)
-        if len(lengths) > 1:
+    counted = _length_from_now(text, code, wall, mentions) if length else None
+    if counted:
+        if counted.duration != length:
             # "in half an hour to read for ten minutes"
-            first, last = mentions[0].char_span
-            named = next((found for found in lengths
-                          if first <= found.char_span[0] < last), lengths[0])
-            length = named.duration
-            rest = text[:named.char_span[0]] + text[named.char_span[1]:]
-        return length, None, rest, None
+            first, last = counted.char_span
+            rest = text[:first] + text[last:]
+        return counted.duration, None, rest, None
     found = _read_timespan(text, lang, anchor, new_entry)
     if length and found and found[1]:
         # nl "morgen om 9:00 voor 2 uur": the length is also a clock, and hides the other one
@@ -200,23 +197,43 @@ def _read_new_time(text: str, lang: str, anchor: dt.datetime, new_entry: bool,
             return *clock, None
     if not found:
         return None
-    span = extract_timespan(text, code, wall).span
-    if not length or found[1] or span.end_datetime - span.start_datetime != length:
+    if not length or found[1]:
         return *found, None
-    if has_end:
+    span = extract_timespan(text, code, wall).span
+    if span.end_datetime - span.start_datetime != length:
+        return *found, None
+    if has_end and length < dt.timedelta(days=1):
+        # with an end after 24 hours or more, the alert would ring each day until then
         return *found, length
     first, last = extract_durations(text, code, anchor=wall)[0].char_span
     return found[0], None, f"{found[2]} {text[first:last]}", None
 
 
-def _counts_from_now(text: str, code: str, wall: dt.datetime) -> bool:
-    """Whether the time of a text moves with the clock: "in 2 hours", and not "at 9 am"."""
-    later = dt.timedelta(minutes=7)
-    found = [extract_timespan(text, code, anchor) for anchor in (wall, wall + later)]
-    if None in found:
-        return False
-    first, second = (reading.span.start_datetime for reading in found)
-    return bool(first and second) and second - first == later
+def _length_from_now(text: str, code: str, wall: dt.datetime, mentions: List[TimeMention]
+                     ) -> Optional[DurationMention]:
+    """The length that its own words count from now: "the call at 5 pm in 20 minutes"."""
+    for found in extract_durations(text, code, anchor=wall):
+        first, last = found.char_span
+        words = [text[slice(*mention.char_span)] for mention in mentions
+                 if mention.char_span[0] < last and first < mention.char_span[1]]
+        if found.duration < dt.timedelta(days=1):
+            # "at 5 pm in 20 minutes" is read as one time, and "in 3 days at 9 am" is one
+            before, after = text[:first].split(), text[last:].split()
+            words += [" ".join([*before[-2:], text[first:last]]),
+                      " ".join([*before[-1:], text[first:last]]),
+                      " ".join([text[first:last], *after[:1]])]
+        if any(_counts_from_now(piece, found.duration, code, wall) for piece in words):
+            return found
+    return None
+
+
+def _counts_from_now(words: str, length: dt.timedelta, code: str, wall: dt.datetime) -> bool:
+    """Whether the words move with the clock: "in 2 hours", not "for 2 hours" or "at 9 am"."""
+    for now in (wall, wall + dt.timedelta(minutes=7)):
+        found = extract_timespan(words, code, now)
+        if not found or found.span.start_datetime != now + length:
+            return False
+    return True
 
 
 def _read_clock_time(text: str, lang: str, wall: dt.datetime

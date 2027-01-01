@@ -162,8 +162,54 @@ FROM_NOW = [
     ("pt-PT", "alarm", "cria um alarme daqui a 30 minutos", 30),
 ]
 
+# a clock time or a day in front of the length names the thing, not the time of the alert
+BEHIND_ANOTHER_TIME = [
+    ("en-US", "reminder", "remind me about the 5 pm call in 20 minutes", 20),
+    ("en-US", "reminder", "remind me to leave for the 3 pm train in 45 minutes", 45),
+    ("en-US", "reminder", "remind me that dinner is at 8 in 10 minutes", 10),
+    ("en-US", "reminder", "remind me about the meeting at 3 in 90 minutes", 90),
+    ("en-US", "alarm", "set an alarm called 9 am meeting in 30 minutes", 30),
+    ("en-US", "reminder", "remind me about the friday party in an hour", 60),
+    ("en-US", "reminder", "remind me to check the monday report in 10 minutes", 10),
+    ("en-US", "event", "add an event called monday review in 2 hours", 120),
+    ("en-US", "reminder", "remind me about the friday party in 2 days", 2 * 24 * 60),
+    ("de-DE", "reminder", "erinnere mich an den Anruf um 17 Uhr in 20 Minuten", 20),
+    ("de-DE", "reminder", "erinnere mich an den Zug um 15 Uhr in 45 Minuten", 45),
+    ("de-DE", "reminder", "erinnere mich an die Party am Freitag in einer Stunde", 60),
+    ("de-DE", "reminder", "erinnere mich an den Bericht vom Montag in 10 Minuten", 10),
+    ("de-DE", "alarm", "stelle einen Alarm namens 9 Uhr Treffen in 30 Minuten", 30),
+    ("es-ES", "reminder", "recuérdame la llamada de las 17:00 en 20 minutos", 20),
+    ("es-ES", "reminder", "recuérdame la llamada de las 5 de la tarde dentro de 20 minutos", 20),
+    ("es-ES", "reminder", "recuérdame el tren de las 15:00 en 45 minutos", 45),
+    ("es-ES", "reminder", "recuérdame la fiesta del viernes en una hora", 60),
+    ("es-ES", "reminder", "recuérdame revisar el informe del lunes en 10 minutos", 10),
+    ("fr-FR", "reminder", "rappelle-moi l'appel de 17h dans 20 minutes", 20),
+    ("fr-FR", "reminder", "rappelle-moi le train de 15h dans 45 minutes", 45),
+    ("fr-FR", "reminder", "rappelle-moi la fête de vendredi dans une heure", 60),
+    ("fr-FR", "reminder", "rappelle-moi de lire le rapport de lundi dans 10 minutes", 10),
+    ("nl-NL", "reminder", "herinner me aan het telefoontje van 17:00 over 20 minuten", 20),
+    pytest.param("nl-NL", "reminder", "herinner me aan het telefoontje van 17 uur over 20 minuten", 20,
+                 marks=pytest.mark.xfail(strict=True, reason="TigreGotico/chronologia#2641")),
+    ("nl-NL", "reminder", "herinner me aan de trein van 15:00 over 45 minuten", 45),
+    ("nl-NL", "reminder", "herinner me aan het feest van vrijdag over een uur", 60),
+    ("nl-NL", "reminder", "herinner me aan het rapport van maandag over 10 minuten", 10),
+    ("pt-PT", "reminder", "lembra-me da chamada das 5 da tarde em 20 minutos", 20),
+    ("pt-PT", "reminder", "lembra-me da chamada das 17h daqui a 20 minutos", 20),
+    ("pt-PT", "reminder", "lembra-me do comboio das 15h daqui a 45 minutos", 45),
+    ("pt-PT", "reminder", "lembra-me da festa de sexta daqui a uma hora", 60),
+    ("pt-PT", "reminder", "lembra-me de ver o relatório de segunda-feira daqui a 10 minutos", 10),
+    ("it-IT", "reminder", "ricordami della chiamata delle 17 tra 20 minuti", 20),
+    ("it-IT", "reminder", "ricordami del treno delle 15 tra 45 minuti", 45),
+    ("it-IT", "reminder", "ricordami della festa di venerdì tra un'ora", 60),
+    ("it-IT", "reminder", "ricordami del rapporto di lunedì tra 10 minuti", 10),
+    ("sv-SE", "reminder", "påminn mig om samtalet klockan 17 om 20 minuter", 20),
+    ("sv-SE", "reminder", "påminn mig om tåget klockan 15 om 45 minuter", 45),
+    ("sv-SE", "reminder", "påminn mig om festen på fredag om en timme", 60),
+    ("sv-SE", "reminder", "påminn mig om rapporten på måndag om 10 minuter", 10),
+]
 
-@pytest.mark.parametrize("lang, kind, utterance, minutes", FROM_NOW)
+
+@pytest.mark.parametrize("lang, kind, utterance, minutes", FROM_NOW + BEHIND_ANOTHER_TIME)
 def test_a_length_that_counts_from_now(run, lang, kind, utterance, minutes):
     alert = _create(run, AFTER, utterance, lang, kind)
     assert _due(alert) == (AFTER + dt.timedelta(minutes=minutes), None)
@@ -188,6 +234,39 @@ def test_a_length_that_counts_from_now(run, lang, kind, utterance, minutes):
 def test_a_timer_is_a_length(run, lang, utterance, minutes):
     alert = _create(run, AFTER, utterance, lang, "timer")
     assert alert.expiration == AFTER + dt.timedelta(minutes=minutes)
+
+
+@pytest.mark.parametrize("utterance, due", [
+    ("remind me in 3 days at 9 am to pay", _march(6, 9)),
+    ("remind me in two weeks at 9 am to pay", _march(17, 9)),
+    ("remind me an hour before 5 pm to leave", _march(3, 16)),
+    ("remind me one hour after 5 pm to leave", _march(3, 18)),
+])
+def test_a_length_and_a_clock_that_are_one_time(run, utterance, due):
+    assert _create(run, AFTER, utterance, kind="reminder").expiration == due
+
+
+def test_the_seconds_of_the_clock(run):
+    now = AFTER.replace(second=27, microsecond=345678)
+    alert = _create(run, now, "remind me about the 5 pm call in 20 minutes", kind="reminder")
+    assert abs(alert.expiration - now - dt.timedelta(minutes=20)) < dt.timedelta(seconds=1)
+
+
+@pytest.mark.parametrize("lang, utterance, length", [
+    ("en-US", "add an event on friday at 9 am for 3 days", "3 days"),
+    ("en-US", "add an event on friday at 9 am for 36 hours", "36 hours"),
+    ("en-US", "add an event on friday at 9 am for 24 hours", "24 hours"),
+    ("de-DE", "erstelle einen Termin am Freitag um 9:00 Uhr für 3 Tage", "3 tage"),
+    ("es-ES", "añade un evento el viernes a las 9:00 de la mañana durante 3 días", "3 días"),
+    ("fr-FR", "ajoute un événement vendredi à 9:00 du matin pendant 3 jours", "3 jours"),
+    ("nl-NL", "maak een afspraak vrijdag om 9:00 in de ochtend gedurende 3 dagen", "3 dagen"),
+    ("pt-PT", "adiciona um evento na sexta-feira às 9:00 da manhã durante 3 dias", "3 dias"),
+])
+def test_an_event_of_some_days_has_no_end(run, lang, utterance, length):
+    """With an end, the skill would ring on each day until then."""
+    alert = _create(run, AFTER, utterance, lang, "event")
+    assert (alert.expiration, alert.until) == (_march(6, 9), None)
+    assert length in alert.alert_name.lower()
 
 
 def test_an_event_from_now(run):
@@ -216,3 +295,21 @@ def test_a_first_day_before_the_repeat(run):
 ])
 def test_a_weekday_with_a_part_of_the_day_in_one_word(run, lang, utterance):
     assert _due(_create(run, AFTER, utterance, lang)) == (_march(9, 7), MON)
+
+
+@pytest.mark.parametrize("lang, utterance, answer", [
+    ("en-US", "remind me every monday to run for an hour", "at 6 pm"),
+    pytest.param("nl-NL", "herinner me elke maandag een uur te lopen", "om 18:00",
+                 marks=pytest.mark.xfail(strict=True, reason="\"een uur\" is read as one o'clock "
+                                                             "(TigreGotico/chronologia#2639)")),
+])
+def test_a_repeat_and_a_length_ask_for_the_time(run, lang, utterance, answer):
+    assert _due(_create(run, AFTER, utterance, lang, "reminder", answer)) == (_march(9, 18), MON)
+
+
+@pytest.mark.parametrize("answer, hour", [("6 pm", 18), ("in 2 hours", 15)])
+def test_the_end_follows_the_answer(run, answer, hour):
+    """At 13:04 the start at noon is over, so the skill asks for the time."""
+    alert = _create(run, AFTER, "add an event today at 12 for 3 hours", kind="event", answer=answer)
+    assert alert.expiration.hour == hour
+    assert alert.until - alert.expiration == dt.timedelta(hours=3)
