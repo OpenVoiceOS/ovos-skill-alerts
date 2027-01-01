@@ -37,6 +37,16 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
 4. When you move an alert to a time of day, the alert keeps its date.
    The skill counts from today when you name another day or "tonight".
    It also counts from today when the time on that date has passed.
+5. A range of clock times that has started gives the next day when you create or move an alert.
+   At 13:04, "from 9 in the morning to 3 in the afternoon" starts tomorrow at 09:00.
+   When you name the day or start with a part of it, as in "today from 9 to 3" and "this afternoon from 1 to 5", the alert does not move to the next day.
+   For a new alarm, reminder or event, the skill then asks for a time.
+   In a question, a range that has started is that of today.
+6. An alert that repeats on weekdays rings first on the first of these days.
+   "Every tuesday at 9 am", said on a Tuesday at 13:04, rings first on the next Tuesday.
+   When you name the first day, as in "tomorrow at 7 am and every weekday", the alert rings on that day too.
+   It also rings after a length of time from now, as in "in 2 hours and every monday".
+   The same applies to your answer when the skill asks for the time.
 
 When you create an alert, the skill reads the time in that sentence in the time zone of the session.
 Without one, it uses the time zone in `mycroft.conf`.
