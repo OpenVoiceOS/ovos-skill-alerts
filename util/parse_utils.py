@@ -726,7 +726,7 @@ def _other_words(front: str, lang: str, wall: dt.datetime, *resources: str) -> s
     for mention in extract_timespans(front, lang.split("-")[0].lower(), wall):
         first, last = mention.char_span
         front = front[:first] + " " * (last - first) + front[last:]
-    for resource in ("request_words", "create", "courtesy", "wake") + resources:
+    for resource in ("create", "courtesy", "wake") + resources:
         front = _without(front, resource, lang)
     return front if any(char.isalnum() for char in front) else ""
 
@@ -769,7 +769,8 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
         if len(start.recurrence.byday) > 1 and any(_read_weekday(word, lang) is not None
                                                    for word in words[:end]):
             return []
-    others = _other_words(" ".join(front), lang, now, "alarm", "alert", "reminder", "event")
+    others = _other_words(" ".join(front), lang, now,
+                          "request_words", "alarm", "alert", "reminder", "event")
     if others and (not get_words_list("clause.voc", lang) or voc_match(others, "clause", lang)):
         return []
     clock = [said[slice(*mention.char_span)] for mention in _dated_mentions(said, code, now)
