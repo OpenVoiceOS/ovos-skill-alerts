@@ -38,7 +38,8 @@ from ovos_bus_client.message import Message, dig_for_message
 from ovos_bus_client.util import get_message_lang
 from ovos_config.locale import get_default_lang, get_default_tz
 import chronologia
-from chronologia import DAY_PARTS, DateSpan, TimeMention, extract_timespan, extract_timespans
+from chronologia import DAY_PARTS, DateSpan, Recurrence, TimeMention, extract_recurrence, \
+    extract_timespan, extract_timespans
 from chronologia.spoken import UnsupportedForm
 from chronologia.written import written_date
 from numtag import Kind, Reason, tag_numbers
@@ -716,6 +717,39 @@ def _read_weekday(word: str, lang: str) -> Optional[Weekdays]:
     return Weekdays(first.weekday())
 
 
+def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[Weekdays]:
+    """The days of a weekly rule, such as "on tuesdays" or fr "tous les mardis".
+
+    Its words leave the tokens, and its clock time stays. No days when the text has
+    another time or rule ("on friday at 6 pm call the sundays club"), when other words
+    stand between a clock time and the day ("at 6 pm call the sundays club"), or when
+    the day is in a clause ("that we close on sundays at 9 am").
+    """
+    code, now = lang.split("-")[0].lower(), _wall_clock(dt.datetime.now(get_default_tz()))
+    found = extract_recurrence(text, code, now)
+    if not found or not isinstance(found.recurrence, Recurrence):
+        return []
+    rule = found.recurrence
+    if rule.freq != "WEEKLY" or rule.interval != 1 \
+            or _dated_mentions(found.remainder, code, now) \
+            or extract_recurrence(found.remainder, code, now):
+        return []
+    # the first words that are not in the remainder
+    words, rest = text.split(), found.remainder.split()
+    while rest and words[0] == rest[0]:
+        words, rest = words[1:], rest[1:]
+    said = " ".join(words[:words.index(rest[0])] if rest and rest[0] in words else words)
+    first = extract_recurrence(said, code, now)
+    if not first or first.recurrence.byday != rule.byday \
+            or voc_match(text.split(said)[0], "clause", lang):
+        return []
+    clock = [said[slice(*mention.char_span)] for mention in _dated_mentions(said, code, now)
+             if not _is_whole_days(mention.span)]
+    for i, token in enumerate(tokens or []):
+        tokens[i] = token.replace(said, " ".join(clock)).strip()
+    return [Weekdays(day) for _, day in rule.byday]
+
+
 def parse_repeat_from_message(message: Message,
                               tokens: Optional[list] = None) -> Union[List[Weekdays], dt.timedelta]:
     """
@@ -802,7 +836,7 @@ def parse_repeat_from_message(message: Message,
                 if token.strip():
                     tokens.insert(repeat_index, token.strip())
                     repeat_index += 1
-    return repeat_days
+    return repeat_days or _read_repeat_days(utt.lower(), lang, tokens)
 
 
 def parse_end_condition_from_message(message: Message,

@@ -223,13 +223,12 @@ def test_a_snoozed_ring_leaves_the_series_on_its_day(run):
     assert snoozed.expiration == _march(3, 9, 10, 1) and not snoozed.has_repeat
 
 
-@pytest.mark.xfail(strict=True, reason="a named weekday is no repeat in these words (#624)")
 @pytest.mark.parametrize("lang, utterance", [
     ("en-US", "set an alarm at 9 am on tuesdays"),
     ("fr-FR", "mets une alarme chaque mardi à 9:00 du matin"),
     ("pt-PT", "cria um alarme cada terça-feira às 9:00 da manhã"),
 ])
-def test_a_weekday_that_is_not_read_as_a_repeat(run, lang, utterance):
+def test_a_weekday_in_other_words_is_a_repeat(run, lang, utterance):
     assert _create(run, AFTER, utterance, lang).repeat_days == {Weekdays.TUE}
 
 

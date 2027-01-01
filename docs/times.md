@@ -47,6 +47,13 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    When you name the first day, as in "tomorrow at 7 am and every weekday", the alert rings on that day too.
    It also rings after a length of time from now, as in "in 2 hours and every monday".
    The same applies to your answer when the skill asks for the time.
+7. A request that names its weekdays as a habit repeats each week, and the answer says "every Tuesday".
+   "On tuesdays", fr "chaque mardi" and "tous les mardis", pt "às terças" and es "los martes" repeat.
+   pt "à terça" repeats too: the singular and the plural [have the same sense](https://ciberduvidas.iscte-iul.pt/consultorio/perguntas/as-segundas-feiras/31385).
+   "On tuesday", fr "mardi" and pt "na terça" ring once. So does fr "le mardi", which can have both senses.
+   The day of a thing is not a repeat: "remind me that the shop is closed on sundays at 9 am" rings once.
+   Name all the days in one group, as in "on tuesdays and thursdays".
+   In "on tuesdays and on thursdays", the skill does not find the repeat ([chronologia#2646](https://github.com/TigreGotico/chronologia/issues/2646)).
 
 When you create an alert, the skill reads the time in that sentence in the time zone of the session.
 Without one, it uses the time zone in `mycroft.conf`.
