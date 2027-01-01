@@ -275,6 +275,33 @@ def test_a_number_alone_picks_none_of_several_alarms(run, lang, utterance):
         assert _stay(run, lang, utterance, *times, name=None) == times
 
 
+def _names_that_stay(run, lang, utterance, *alerts):
+    """The names of the alerts (name, kind, time) that stay."""
+    names = {run.manager.add_alert(Alert.create(
+        expiration=dt.datetime(2026, 3, *time, tzinfo=NOW.tzinfo), alert_name=name,
+        alert_type=kind)): name for name, kind, time in alerts}
+    with patch.multiple(run.skill, speak_dialog=Mock(), speak=Mock(),
+                        get_response=Mock(return_value=None)):
+        run.skill.handle_cancel_alert(Message(
+            "cancel_alert.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
+    left = [ident for ident in names if ident in run.manager.pending_alerts]
+    for ident in left:
+        run.manager.rm_alert(ident)
+    return [names[ident] for ident in left]
+
+
+@pytest.mark.parametrize("lang, utterance, name", [
+    ("en-US", "cancel the alarm for the 2 kids", "kids"),
+    ("en-US", "cancel the alarm for 2 kids", "kids"),
+    ("de-DE", "lösche den Wecker für die 2 Kinder", "kinder"),
+    ("es-ES", "cancela la alarma de los 2 niños", "niños"),
+])
+def test_a_number_of_things_is_no_hour(run, lang, utterance, name):
+    alerts = [(name, AlertType.ALARM, (5, 7)), ("gym", AlertType.ALARM, (4, 16))]
+    assert _names_that_stay(run, lang, utterance, *alerts) == ["gym"]
+    assert _names_that_stay(run, lang, utterance, *alerts[:1]) == []
+
+
 @pytest.mark.parametrize("lang, utterance", [
     ("en-US", "cancel the alarm for the 5th"),
     ("nl-NL", "annuleer de wekker van de 5e"),
