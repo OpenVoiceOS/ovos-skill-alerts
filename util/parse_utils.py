@@ -195,11 +195,11 @@ def _anchors(wall: dt.datetime) -> Tuple[dt.datetime, dt.datetime]:
 
 
 def _unread_numbers(text: str, rest: str, code: str) -> List[NumberMention]:
-    """The numbers of ``text`` that no time holds. ``rest`` has a space for each
-    character of a time."""
+    """The numbers of ``text`` that no time holds, also not in part: "a quarter" in "a
+    quarter past 7". ``rest`` has a space for each character of a time."""
     return [number for number in tag_numbers(text, code)
-            if rest[number.char_span[0]] != " " and number.value.strip("0")
-            and Reason.ARTICLE not in number.reasons]
+            if rest[slice(*number.char_span)] == text[slice(*number.char_span)]
+            and number.value.strip("0") and Reason.ARTICLE not in number.reasons]
 
 
 def _part_of_day(text: str, code: str, wall: dt.datetime) -> Optional[TimeMention]:
@@ -1215,14 +1215,6 @@ def has_exception(message: Message, alerts: List[Alert]) -> bool:
     lang = get_message_lang(message)
     text = message.data.get("utterance", "").lower().replace("’", "'")
     return voc_match(_without_names(text, _named_in(text, alerts, lang)), "except", lang)
-
-
-def asks_for_all(message: Message, alerts: List[Alert]) -> bool:
-    """Whether a request says "all". "Every day" and the name of an alert do not."""
-    lang = get_message_lang(message)
-    text = message.data.get("utterance", "").lower()
-    text = _without_names(text, _named_in(text, alerts, lang))
-    return voc_match(_without(_without(text, "everyday", lang), "all_day", lang), "all", lang)
 
 
 def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[List[Alert]]:

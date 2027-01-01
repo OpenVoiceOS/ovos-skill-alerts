@@ -74,7 +74,6 @@ from ovos_skill_alerts.util.parse_utils import (
     alerts_at_requested_clock,
     alerts_at_unread_clock,
     has_exception,
-    asks_for_all,
     alerts_in_answer,
     has_chosen_name,
     parse_alert_name_and_time_from_message,
@@ -847,9 +846,6 @@ class AlertSkill(ConversationalSkill):
         if by_clock and at_clock is None:
             at_clock = alerts_at_unread_clock(message, alerts)
         if at_clock is not None:
-            # "cancel all my alarms, leave the 7 am one" contradicts itself
-            if len(at_clock) < len(alerts) and asks_for_all(message, alerts):
-                at_clock = []
             alerts = at_clock
             if not alerts:
                 self.speak_dialog("error_nothing_to_cancel", wait=True)

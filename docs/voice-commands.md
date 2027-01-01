@@ -88,7 +88,7 @@ With more than one clock time, or with a word such as "after", the skill cancels
 Do not use a range of hours, "between 7 and 8", or "before 7 tomorrow": the skill does not read these limits, and can cancel an alarm outside them.
 The same rules apply to a reminder, to the start of an event and to the end of a timer. A timer also has a length: "cancel the 10 minute timer". Say its unit, because "the timer for 10" is one that ends at ten o'clock.
 The skill cannot leave an alert out: "cancel all alarms except the one at 7 am" cancels nothing.
-"All" and a clock time together cancel nothing when one alert is at another time: "cancel all my alarms, leave the 7 am one". Without "all", the skill cancels the alarm at that time: do not say "cancel my alarms, leave the 7 am one".
+Do not use "leave" or "keep" for this: "cancel all my alarms, leave the 7 am one" cancels the alarm at 7 am.
 To cancel the alerts of a period, name the day: "cancel the alarms on saturday".
 Read [Known limits](troubleshooting.md) before you use "cancel all".
 
