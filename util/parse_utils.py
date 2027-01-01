@@ -595,6 +595,14 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
     # a repeating alert whose time is over waits for its next day by itself
     alert_time = parse_alert_time_from_message(message, tokens, timezone, anchor_time,
                                                new_entry=not repeat)
+    if repeat_days and not tokens.counted_from_now:
+        # "at 8" alone can be in the evening, and "every saturday at 8" is not. A day
+        # with no clock time starts at midnight
+        whole = _read_timespan(message.data["utterance"].lower(), lang, anchor_time)
+        if whole and whole[0].time() not in (dt.time(), alert_time and alert_time.time()):
+            alert_time = dt.datetime.combine(alert_time or whole[0], whole[0].timetz())
+            if alert_time < anchor_time:
+                alert_time += dt.timedelta(days=1)
     if alert_time and not tokens.counted_from_now:
         alert_time = first_repeat(alert_time, repeat_days, text, lang, message.data["utterance"])
     until = parse_end_condition_from_message(message, tokens, timezone, alert_time or anchor_time)

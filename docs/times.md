@@ -55,6 +55,8 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    A day in a reason, a condition, a question or a relative clause is not a repeat: "remind me to buy bread because the bakery is closed on mondays at 6 pm" rings once.
    `clause.voc` has the words that begin such a clause.
    In a language without that file, the request repeats only when nothing but the words for an alert stand in front of the day.
+   An hour without "am" or "pm" is read beside the day: "every saturday at 8" and es "los lunes a las 8" ring at 08:00.
+   "On saturdays at 8" can ring at 20:00 ([#654](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/654)).
    Name all the days of the repeat in one group, as in "on tuesdays and thursdays".
    In "on tuesdays and on thursdays", the skill does not find the repeat ([chronologia#2646](https://github.com/TigreGotico/chronologia/issues/2646)).
 
