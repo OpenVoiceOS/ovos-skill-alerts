@@ -340,6 +340,14 @@ def test_a_fixed_interval_comes_before_a_daily_phrase(run):
     ("eu-ES", "9:00 etan eguneroko alarma kentzea gogorarazi", "reminder"),
     ("eu-ES", "gogorarazi 9:00 etan eguneroko gogorarazpen ezabatzea", "reminder"),
     ("eu-ES", "esnatu nazazu 9:00 etan eguneroko alarma jartzeko", "alarm"),
+    # a reminder to remove or to change the daily alarm: the purpose stands before the noun
+    ("eu-ES", "sortu eguneroko alarma kentzeko gogorarazpen bat 9:00 etan", "reminder"),
+    ("eu-ES", "sortu eguneroko alarma kentzeko gogorarazpen bat 9:00etan", "reminder"),
+    ("eu-ES", "jarri eguneroko alarma kentzeko gogorarazpena 9:00 etan", "reminder"),
+    ("eu-ES", "sortu 9:00 etan eguneroko alarma kentzeko gogorarazpen bat", "reminder"),
+    ("eu-ES", "gehitu 9:00 etarako eguneroko alarma aldatzeko gogorarazpen bat", "reminder"),
+    ("eu-ES", "gehitu 9:00 etan eguneroko alarma kentzea gogorarazi", "reminder"),
+    ("eu-ES", "ezarri eguneroko alarma itzaltzeko gogorarazpen bat bederatzietan", "reminder"),
     ("eu-ES", "esnatu nazazu 9:00etan eguneroko alarma jartzeko", "alarm"),
     # two words that create, or a wish or a duty
     ("es-ES", "a las 9:00 tengo que programar la alarma diaria", "reminder"),
@@ -515,6 +523,7 @@ def test_another_opening(run, lang, utterance):
     ("eu-ES", "eguneroko alarma jar ezazu 9:00 etan", "alarm"),
     ("eu-ES", "jar ezazu eguneroko alarma bat 9:00 etan", "alarm"),
     ("eu-ES", "eguneroko gogorarazpen bat sortu botikak hartzeko 9:00 etan", "reminder"),
+    ("eu-ES", "sortu eguneroko alarma bat botikak hartzeko 9:00 etan", "alarm"),
 ])
 def test_more_words_behind_a_daily_phrase(run, lang, utterance, kind):
     assert _create(run, lang, utterance, kind)[0] == set(EVERYDAY)
@@ -605,6 +614,19 @@ def test_a_daily_alarm_keeps_its_part_of_the_day(run, lang, utterance, hour):
     stored = dt.datetime.fromisoformat(alert.data["next_expiration_time"])
     assert set(alert.repeat_days or []) == set(EVERYDAY)
     assert (stored.hour, stored.minute) == (hour, 0)
+
+
+@pytest.mark.xfail(strict=True, reason="\"gaueko\" does not set the half of the day (TigreGotico/chronologia#2073)")
+def test_a_basque_evening_before_nine_in_the_morning(run):
+    now = dt.datetime.now(get_default_tz())
+    run.clock.move_to(now.replace(hour=8))
+    try:
+        alert = _alert(run, "eu-ES", "jarri eguneroko alarma gaueko 9:00etan")
+    finally:
+        run.clock.move_to(now)
+    stored = dt.datetime.fromisoformat(alert.data["next_expiration_time"])
+    assert set(alert.repeat_days or []) == set(EVERYDAY)
+    assert (stored.hour, stored.minute) == (21, 0)
 
 
 @pytest.mark.xfail(strict=True, reason="a repeat word anywhere in the request counts (#608)")

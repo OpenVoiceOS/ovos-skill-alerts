@@ -901,6 +901,7 @@ def _is_daily_alert(text: str, lang: str, wall: dt.datetime) -> bool:
     the words of ``daily_request.voc``. Another word there, or a second one that creates,
     can name another alert: "remind me at 9 to turn off the daily alarm". With no word that
     creates in front, the words behind the phrase count too: "the daily alarm must go off at 9".
+    They always count in a language with ``purpose_first.voc``.
     A day and a length from now are the time of one ring.
     """
     phrases = "|".join(re.escape(phrase) for phrase in get_words_list("everyday_alert.voc", lang))
@@ -911,7 +912,7 @@ def _is_daily_alert(text: str, lang: str, wall: dt.datetime) -> bool:
         (text[:found.start()], lang, wall, "daily_request"),
         (text[found.end():], lang, wall, "daily_request", "daily_time"))]
     creates = get_words_list("daily_create.voc", lang)
-    return (words[0] in creates
+    return (words[0] in creates and not get_words_list("purpose_first.voc", lang)
             or " ".join(words).strip() in ["", *creates, *get_words_list("wake.voc", lang)]) \
         and not _names_day(text, lang, wall) \
         and not extract_durations(text, lang.split("-")[0].lower(), anchor=wall)
