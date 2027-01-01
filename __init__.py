@@ -32,6 +32,7 @@ import time
 from contextvars import ContextVar
 from copy import deepcopy
 from datetime import datetime, timedelta
+from functools import partial
 from threading import RLock
 from typing import List, Optional
 
@@ -324,7 +325,8 @@ class AlertSkill(ConversationalSkill):
         alarm = build_alert_from_intent(message)
         if alarm.expiration is None:
             time_ = self.get_response(
-                "alarm_ask_time", validator=validate_dt_or_delta, num_retries=0
+                "alarm_ask_time", num_retries=0,
+                validator=partial(validate_dt_or_delta, new_entry=not alarm.has_repeat)
             )
             if isinstance(time_, datetime):
                 alarm.expiration = time_
@@ -394,7 +396,8 @@ class AlertSkill(ConversationalSkill):
 
         if alert.expiration is None:
             time_ = self.get_response(
-                "reminder_ask_time", validator=validate_dt_or_delta, num_retries=0
+                "reminder_ask_time", num_retries=0,
+                validator=partial(validate_dt_or_delta, new_entry=not alert.has_repeat)
             )
             #if response and response != "no":
             if isinstance(time_, datetime):

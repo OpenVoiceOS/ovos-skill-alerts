@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.14a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.14a1) (2027-01-01)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.13a2...0.14.14a1)
+
+**Merged pull requests:**
+
+- fix: a new alert from a clock range that has started takes the next day [\#620](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/620) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.13a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.13a2) (2026-12-31)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.13a1...0.14.13a2)
