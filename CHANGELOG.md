@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.21a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.21a1) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.20a1...0.14.21a1)
+
+**Merged pull requests:**
+
+- fix: a repeat with two clock times asks for the time [\#681](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/681) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.20a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.20a1) (2027-01-02)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.19a1...0.14.20a1)
