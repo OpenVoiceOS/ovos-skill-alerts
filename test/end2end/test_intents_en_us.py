@@ -890,6 +890,10 @@ class TestAdapt10_Reschedulealert(_IntentRoutingMixin, TestCase):
                                  "EVENT", "baseball", _local_day(2, 18),
                                  _local_day(2, 20))
 
+    def test_change_the_7_am_alarm_to_8_am(self):
+        self._assert_rescheduled("change my 7 am alarm to 8 am", "ALARM", "gym",
+                                 _local_day(2, 7), _local_day(2, 8))
+
     def test_reschedule_the_next_event_two_hours_earl(self):
         # Full-pipeline correction: no reschedule_alert.intent line accepted a
         # bare duration + "earlier/later" (all of them require "(to|until|

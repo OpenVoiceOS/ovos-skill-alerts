@@ -72,6 +72,7 @@ from ovos_skill_alerts.util.parse_utils import (
     parse_alert_name_from_message,
     parse_timedelta_from_message,
     parse_relative_time_from_message,
+    split_move_request,
     parse_timeframe_from_message,
     alerts_at_requested_clock,
     has_exception,
@@ -458,7 +459,17 @@ class AlertSkill(ConversationalSkill):
         :param message: Message associated with request
         """
         alert_type, spoken_type = get_alert_type_from_intent(message)
-        alert = self._resolve_requested_alert(message, alert_type)
+        named, new_time, in_doubt = split_move_request(message, self._get_alerts_list(alert_type))
+        if named is None:
+            alert = self._resolve_requested_alert(message, alert_type)
+        else:
+            if len(named) > 1:
+                named = self._ask_which_by_time(named)
+            elif named and in_doubt and named[0].alert_type != AlertType.ALARM \
+                    and self.ask_yesno(f"{self._spoken_option(named[0], named)}?") != "yes":
+                return
+            alert = named[0] if named else None
+        message.data["utterance"] = new_time
 
         if alert is None:
             return self.speak_dialog("error_no_scheduled_kind",
@@ -474,7 +485,10 @@ class AlertSkill(ConversationalSkill):
                 message, anchor_time=alert.expiration)
             dialog = "alert_rescheduled"
 
-        if rescheduled_time is None:
+        # pt "das 15 horas para as 16 horas" is no move by 16 hours, and the skill does not say
+        # the new time
+        if rescheduled_time is None or named and isinstance(
+                rescheduled_time, (timedelta, relativedelta)):
             return self.speak_dialog("error_no_time", {"kind": spoken_type}, wait=True)
 
         once = True

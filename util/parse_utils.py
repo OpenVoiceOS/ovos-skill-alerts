@@ -1430,6 +1430,149 @@ def parse_relative_time_from_message(message: Message,
     return None
 
 
+def split_move_request(message: Message, alerts: List[Alert]
+                       ) -> Tuple[Optional[List[Alert]], str, bool]:
+    """
+    Split "change my 7 am alarm to 8 am" into the alerts at 7 am and "_ alarm to 8 am".
+
+    The ``time`` slot holds the new time. Each alert explains some of the other words: those
+    in its name, and the times at which it rings. The alert that explains more than each
+    other one is meant. A timer has no clock time: "change my timer from 10 to 20 minutes".
+    :returns: the alert, or the alerts to choose from: all when the request tells none. None
+        when it names no time but the new one. The words that hold the new time. And whether the one alert can be
+        another than the user means: "my sales meeting at 3 pm" is not "team meeting"
+    """
+    lang = get_message_lang(message)
+    code = lang.split("-")[0].lower()
+    request = message.data.get("utterance", "").lower()
+    target = (message.data.get("time") or "").lower()
+
+    def spans(slot: str, line: str) -> List[Tuple[int, int]]:
+        """padatious writes the slot "10:30" as "10 : 30"."""
+        pattern = r"\s*".join(map(re.escape, slot.split()))
+        return [found.span() for found in re.finditer(pattern, line) if pattern]
+
+    stored = [alert for alert in alerts if alert.expiration]
+    alerts = [alert for alert in stored if alert.alert_type != AlertType.TIMER]
+    if not spans(target, request) or not alerts:
+        return None, request, False
+    first, last = spans(target, request)[-1]
+    text = request[:first] + " " * (last - first) + request[last:]
+    fillers = {word for resource in _MOVE_FILLERS for phrase in get_words_list(resource, lang)
+               for word in re.findall(r"\w+", phrase.lower())}
+    words = {found.start(): found[0] for found in re.finditer(r"\w+", text)
+             if found[0] not in fillers}
+
+    def starts(time: Union[TimeMention, NumberMention]) -> Set[int]:
+        return {start for start in words if time.char_span[0] <= start < time.char_span[1]}
+
+    slots = [(message.data.get(key) or "").lower() for key in ("old", "name", "schedkind")]
+    wall = _wall_clock(dt.datetime.now(get_default_tz()))
+    mentions, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))
+    tagged = tag_numbers(text, code)
+    numbers = [number for number in tagged
+               if number.value.isdigit() and 0 < int(number.value) <= 24
+               # "the 12th" is a date. "My second event" and "the dentist one" have no time
+               and (text[number.char_span[0]].isdigit()
+                    or number.kind is Kind.CARDINAL and number.value != "1")
+               # "7 am" is no "7"
+               and not any(time.char_span[0] <= number.char_span[0]
+                           and number.char_span[1] < time.char_span[1] for time in mentions)]
+    # "the other one", which is 1 pm for _resolve_requested_alert
+    says_one = any(number.value == "1" and number.kind is Kind.CARDINAL
+                   and Reason.ARTICLE not in number.reasons for number in tagged)
+    # the slots leave out the "change" of the request, which can be in a name: "change filter"
+    spoken = set(re.findall(r"\w+", " ".join(slots)))
+    names = [spoken.intersection(re.findall(r"\w+", alert.alert_name.lower()))
+             if has_chosen_name(alert, lang) else set() for alert in alerts]
+    explained = [{start for start, word in words.items() if word in name} for name in names]
+    named = set().union(*explained)
+    for alert, known in zip(alerts, explained):
+        known.update(*(starts(time) for time in mentions
+                       if _is_at_mention(alert, time, later, text, lang, wall)),
+                     *(starts(time) for time in numbers
+                       if _is_at_number(alert, time, text) or _is_on_date(alert, time, wall)))
+    times = mentions + numbers
+    timed = set().union(*map(starts, times))
+
+    # the slot of the new time can hold words of another one
+    whole_slots = [slot for slot in slots if slot and target not in slot]
+    around = [time.char_span for time in times] \
+        + [(start, start + len(words[start])) for start in named] \
+        + [span for slot in whole_slots for span in spans(slot, text)]
+    start = max((end for _, end in around if end <= first), default=0)
+    stop = min((begin for begin, _ in around if begin >= last), default=None)
+    # da "til klokken 8" alone is "until 8"
+    new_time = ("_ " if start else "") + request[start:stop]
+    if not times and not says_one:
+        return None, new_time, False
+
+    # a slot that goes too far holds words of the template: "at 7 am move it to 8 am"
+    template = re.findall(r"\w+", re.sub(r"\{.*?\}", "", " ".join(
+        get_words_list("reschedule_alert.intent", lang))))
+    said = " ".join(whole_slots)
+    unknown = any(re.search(rf"\b{word}\b(?!['’])", said) for start, word in words.items()
+                  if start not in timed | named and word not in template)
+    # "room 12" and "at 12 main street" can be no hour
+    unsure = [starts(number) for number in numbers] if unknown else []
+    sure = set().union(*(starts(time) for time in times if starts(time) not in unsure))
+    if len(stored) == 1 and not sure | explained[0]:
+        return None, new_time, False
+    best = [(alert, known) for alert, known in zip(alerts, explained)
+            if known and not any(known < other for other in explained)]
+    found = [alert for alert, _ in best] or stored
+    whole = _named_in(text, found, lang)
+    if not sure <= set().union(*(known for _, known in best)):
+        found = []
+    elif len(whole) == 1 and all(known == best[0][1] for _, known in best):
+        found = whole
+    return found, new_time, unknown and not whole
+
+
+# the words of a request to move an alert that tell nothing about the alert
+_MOVE_FILLERS = ("noise_words.voc", "answer_time_words.voc", "next.voc", "alarm.voc",
+                 "reminder.voc", "event.voc", "schedkind.entity")
+
+
+def _is_on_date(alert: Alert, number: NumberMention, wall: dt.datetime) -> bool:
+    """Whether "the 12" is the date of ``alert``. Today and tomorrow are not called so."""
+    due = _wall_clock(alert.expiration)
+    return due.day == int(number.value) and due.date() > wall.date() + dt.timedelta(days=1)
+
+
+def _is_at_mention(alert: Alert, mention: TimeMention, later: List[TimeMention], text: str,
+                   lang: str, wall: dt.datetime) -> bool:
+    """Whether ``alert`` stands at a time that a text names.
+
+    :param later: the times of ``text`` read 12 hours later. They give the other half
+        of the day of "half past six"
+    """
+    start, end = mention.span.start_datetime, mention.span.end_datetime
+    if _is_whole_days(mention.span):
+        return _rings_within(alert, start, end)
+    said = text[slice(*mention.char_span)]
+    rests = _split_day(said, lang, wall)[1]
+    midnight = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    if rests and not _rings_within(alert, midnight, midnight + dt.timedelta(days=1)):
+        return False
+    if end - start > _INSTANT:
+        return _fits_part_of_day(_wall_clock(alert.expiration), mention.span)
+    times = [start, *(other.span.start_datetime for other in later
+                      if other.char_span == mention.char_span)]
+    # "friday at 3" is 3 am for chronologia
+    return bool(_at_clock([alert], times)) or any(
+        _at_time_of_day(rest, [alert], lang, wall, either_half=True) for rest in rests)
+
+
+def _rings_within(alert: Alert, start: dt.datetime, end: dt.datetime) -> bool:
+    """Whether ``alert`` rings on one of the days from ``start`` to ``end``. One that
+    repeats after a length of time counts on each day."""
+    if alert.repeat_days:
+        return any(Weekdays((start + dt.timedelta(days=day)).weekday()) in alert.repeat_days
+                   for day in range(min((end - start).days, 7)))
+    return alert.has_repeat or start <= _wall_clock(alert.expiration) < end
+
+
 def parse_timeframe_from_message(message: Message,
                                  tokens: Optional[Tokens] = None,
                                  timezone: Optional[dt.tzinfo] = None):
