@@ -1302,7 +1302,7 @@ def test_a_clock_time_is_not_the_end_of_a_timer(run, lang, utterance):
     assert _stay(run, lang, utterance, TEN_MINUTES, kind=AlertType.TIMER, name="pasta") == []
 
 
-@pytest.mark.parametrize("lang, utterance", [
+HOURS_OF_AN_EVENT = [
     ("en-US", "cancel the event at 4"),
     ("en-US", "cancel the event from 4 to 6"),
     ("en-US", "cancel the event from 4:00 to 6:00"),
@@ -1312,11 +1312,20 @@ def test_a_clock_time_is_not_the_end_of_a_timer(run, lang, utterance):
     ("es-ES", "cancela el evento de las 4 a las 6"),
     ("pt-PT", "cancela o evento das 4 às 6"),
     ("nl-NL", "annuleer de afspraak van 4 tot 6"),
-])
+]
+DALLE_ALLE = ("it-IT", "annulla l'evento dalle 4 alle 6")
+
+
+@pytest.mark.parametrize("lang, utterance", HOURS_OF_AN_EVENT + [DALLE_ALLE])
 def test_the_hours_of_an_event_are_in_either_half_of_the_day(run, lang, utterance):
     for start in ((4, 16), (5, 4)):
         assert _stay(run, lang, utterance, start, kind=AlertType.EVENT,
                      length=dt.timedelta(hours=2)) == []
+
+
+@pytest.mark.parametrize("lang, utterance", HOURS_OF_AN_EVENT + [pytest.param(
+    *DALLE_ALLE, marks=pytest.mark.xfail(strict=True, reason="a range of hours is not read (#644)"))])
+def test_the_hours_of_an_event_leave_one_at_another_time(run, lang, utterance):
     assert _stay(run, lang, utterance, SEVEN_PM, kind=AlertType.EVENT) == [SEVEN_PM]
 
 
