@@ -1,0 +1,6 @@
+# The endings of a clock time in digits: "9:00etan", "9:00etarako". The text of the skill can have a space before them.
+# Each one is behind {date:time} in create_alarm.intent or create_reminder.intent
+etan
+tan
+etarako
+rako
