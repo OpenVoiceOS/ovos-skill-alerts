@@ -413,6 +413,16 @@ def test_a_slot_that_holds_words_of_the_template(move, other):
         _march(9, 0).date(), *(when.date() for when, _ in other)]
 
 
+@pytest.mark.parametrize("lang, utterance, slots", [
+    ("en-US", "move my 7:00 am alarm to 10:30 am", {"old": "7 : 00 am", "time": "10 : 30 am"}),
+    ("nl-NL", "verplaats mijn wekker van 07:00 naar 10:30",
+     {"old": "07 : 00", "time": "10 : 30"}),
+])
+def test_padatious_writes_spaces_in_a_clock_time(move, lang, utterance, slots):
+    assert move(utterance, *((when, "") for when in _at("7:00", "9:00")), lang=lang,
+                slots=slots) == (_at("10:30", "9:00"), "moved")
+
+
 def test_an_italian_name_with_the_word_of_a_range(move):
     course, gym = (_march(5, 15), "corso dalle suore"), (_march(5, 17), "palestra")
     assert move("sposta il mio evento corso dalle suore alle 18", course, gym, lang="it-IT",
@@ -595,6 +605,36 @@ def test_a_time_in_a_part_of_the_name(move, kind, utterance, name):
 @pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#692")
 def test_a_number_in_front_of_the_new_time(move):
     assert move("move my alarm 2 to 8 am", (_march(5, 15), "")) == ([_march(5, 8)], "moved")
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#709")
+@pytest.mark.parametrize("lang, kind, utterance, slots, stored, then", [
+    ("es-ES", "alarm", "cambia la alarma de mañana a las 7 a las 8",
+     {"schedkind": "alarma", "name": "mañana", "time": "las 7 a las 8"},
+     ["7:00", "9:00"], ["8:00", "9:00"]),
+    ("en-US", "reminder", "move my pay the gas bill reminder at 7 to 8 am",
+     {"old": "pay the gas bill", "time": "at 7 to 8 am"},
+     ["7:00 pay the gas bill", "15:00 pay rent"], ["8:00", "15:00"]),
+    ("en-US", "event", "move our 3 pm event to 4 pm",
+     {"schedkind": "move our 3 pm event to 4 pm"},
+     ["15:00 dentist", "12:00 lunch"], ["16:00", "12:00"]),
+])
+def test_two_times_in_one_slot(move, lang, kind, utterance, slots, stored, then):
+    alerts = [(_at(clock)[0], name) for clock, _, name in (row.partition(" ") for row in stored)]
+    assert move(utterance, *alerts, lang=lang, kind=kind, slots=slots) == (_at(*then), "moved")
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#710")
+@pytest.mark.parametrize("utterance, then", [
+    ("move the first alarm to 8 am", [_march(5, 8), _march(7, 9)]),
+    ("move the last alarm to 10 am", [_march(5, 7), _march(7, 10)]),
+    ("move my weekday alarm to 8 am", [_march(5, 8), _march(7, 9)]),
+])
+def test_a_position_or_a_repeat_names_an_alarm(move, utterance, then):
+    workdays = {Weekdays(day) for day in range(5)}
+    assert move(utterance, (_march(5, 7), "", ("repeat_days", workdays)),
+                (_march(7, 9), "", ("repeat_days", {Weekdays.SAT, Weekdays.SUN}))) == (
+        then, "moved")
 
 
 @pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#708")

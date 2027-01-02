@@ -1446,13 +1446,18 @@ def split_move_request(message: Message, alerts: List[Alert]
     code = lang.split("-")[0].lower()
     request = message.data.get("utterance", "").lower()
     target = (message.data.get("time") or "").lower()
-    first = request.rfind(target) if target else -1
+
+    def spans(slot: str, line: str) -> List[Tuple[int, int]]:
+        """padatious writes the slot "10:30" as "10 : 30"."""
+        pattern = r"\s*".join(map(re.escape, slot.split()))
+        return [found.span() for found in re.finditer(pattern, line) if pattern]
+
     alerts = [alert for alert in alerts
               if alert.alert_type != AlertType.TIMER and alert.expiration]
-    if first < 0 or not alerts:
+    if not spans(target, request) or not alerts:
         return None, request, False
-    last = first + len(target)
-    text = request[:first] + " " * len(target) + request[last:]
+    first, last = spans(target, request)[-1]
+    text = request[:first] + " " * (last - first) + request[last:]
     fillers = {word for resource in _MOVE_FILLERS for phrase in get_words_list(resource, lang)
                for word in re.findall(r"\w+", phrase.lower())}
     words = {found.start(): found[0] for found in re.finditer(r"\w+", text)
@@ -1490,7 +1495,7 @@ def split_move_request(message: Message, alerts: List[Alert]
     whole_slots = [slot for slot in slots if slot and target not in slot]
     around = [time.char_span for time in times] \
         + [(start, start + len(words[start])) for start in named] \
-        + [found.span() for slot in whole_slots for found in re.finditer(re.escape(slot), text)]
+        + [span for slot in whole_slots for span in spans(slot, text)]
     start = max((end for _, end in around if end <= first), default=0)
     stop = min((begin for begin, _ in around if begin >= last), default=None)
     # da "til klokken 8" alone is "until 8"
