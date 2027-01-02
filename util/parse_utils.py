@@ -1564,10 +1564,14 @@ def means_no_alert_at_clock(message: Message, alerts: List[Alert]) -> bool:
         is_meant = any(alert.expiration and start <= _wall_clock(alert.expiration) < end
                        for alert in alerts)
         return not is_meant
-    # of two alerts at one clock time the other rules can ask which one is meant
     meant = _at_clock(alerts, [start, *starts])
-    if len({(alert.expiration.hour, alert.expiration.minute) for alert in meant}) != 1:
+    if not meant:
         return True
+    if len(meant) > 1:
+        # a plain time of two alarms never comes here. Of two reminders at one clock
+        # time the other rules can ask which one is meant
+        return all(alert.alert_type == AlertType.ALARM for alert in alerts) \
+            or len({(alert.expiration.hour, alert.expiration.minute) for alert in meant}) > 1
     # "at 7 am or at 9 am", and "at 1 or 2" in either half of the day
     times = [mention.span.start_datetime for mention, _ in others]
     return bool(_at_clock(alerts, times + [time + half for time in times])) or any(

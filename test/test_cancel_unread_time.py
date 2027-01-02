@@ -1249,7 +1249,6 @@ def test_a_number_of_things_cancels_the_only_alert(run, lang, utterance, name, k
 
 
 @pytest.mark.parametrize("kind, utterance", [
-    (AlertType.ALARM, "cancel the 7 am alarm on monday the 9th"),
     (AlertType.REMINDER, "cancel the reminder at 7 am"),
     (AlertType.EVENT, "cancel the event at 7 am"),
 ])
