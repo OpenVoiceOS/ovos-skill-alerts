@@ -734,6 +734,11 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
         message.data["utterance"].lower(), lang, _wall_clock(anchor_time))
     if asks_for_time:
         alert_time = None
+    if repeat_days and alert_time and tokens.extracted_last:
+        # "tomorrow and every weekday at 7 am": the repeat stands between the day and the clock
+        found = _read_timespan(" ".join(tokens.unmatched()), lang, alert_time)
+        if found and not found[1] and found[0].date() == alert_time.date():
+            alert_time = found[0]
     clock = None
     if repeat_days and not tokens.counted_from_now:
         clock = _clock_of_named_days(message.data["utterance"].lower(), lang, _wall_clock(anchor_time))
