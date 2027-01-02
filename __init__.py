@@ -1671,24 +1671,27 @@ class AlertSkill(ConversationalSkill):
                                 context=dict(related_to=parent.ident), lang=lang)
 
         expiration = when("expiration")
+        # the name of a timer is its length from "created", and an expiration has whole seconds
+        now = datetime.now(tz).replace(microsecond=0)
         if alert_type == AlertType.TIMER and data.get("duration") is not None:
             duration = timedelta(seconds=float(data["duration"]))
             if duration <= timedelta(0):
                 raise ValueError("expiration is in the past")
-            expiration = add_elapsed(datetime.now(tz), duration)
+            expiration = add_elapsed(now, duration)
         if expiration is None:
             raise ValueError("expiration (or duration, for a timer) is needed")
         repeat_days = {Weekdays(int(d)) for d in data.get("repeat_days") or []} or None
         pre = data.get("prenotification")
         alert = Alert.create(
             expiration=expiration,
-            alert_name=name or get_default_alert_name(expiration, alert_type, tz, lang=lang),
+            alert_name=name or get_default_alert_name(expiration, alert_type, tz, now, lang),
             alert_type=alert_type,
             dav_type=DAVType.VTODO if alert_type == AlertType.REMINDER else DAVType.VEVENT,
             repeat_days=repeat_days,
             repeat_frequency=int(data["repeat_frequency"]) if data.get("repeat_frequency") else None,
             until=when("until"),
             prenotification=-abs(int(pre)) if pre else None,
+            context={"created": now.timestamp()},
             message_context=message.context, lang=lang, timezone=tz)
         if alert.expiration is None:
             raise ValueError("expiration is in the past")
