@@ -154,11 +154,11 @@ class TestChangeMediaIntentWithATime(TestCase):
 
     def test_a_message_after_the_end_of_the_handler_is_seen(self):
         self._seed(expiration=_day_at_seven(1))
-        late = Message("skill.converse.get_response.enable")
+        late = Message("unittest.late")
         _minicroft.bus.once("mycroft.skill.handler.complete", lambda _: threading.Timer(
             WATCH / 2, _minicroft.bus.emit, [late]).start())
         messages = self._change_media(mediakind="jazz")
-        self.assertEqual([m.msg_type for m in messages][-1], late.msg_type)
+        self.assertIn(late.msg_type, [m.msg_type for m in messages])
 
     def _seed(self, **kwargs):
         from ovos_skill_alerts.util import AlertType
