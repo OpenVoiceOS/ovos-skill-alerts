@@ -265,19 +265,22 @@ def spoken_alert_type(alert_type: AlertType, lang: str = None) -> str:
 def get_words_list(res_name, lang: str = None) -> List[str]:
     """
     Returns the localized phrases of a skill resource, or [] if it is missing.
-    :param res_name: ``<name>.voc`` (expanded) or ``<name>.dialog`` (verbatim)
+    :param res_name: ``<name>.voc`` or ``<name>.entity`` (expanded) or
+        ``<name>.dialog`` (verbatim)
     :param lang: the language of the resource
     """
     lang = lang or get_default_lang()
     name, extension = splitext(res_name)
     if extension == ".voc":
         return _locale_resources().voc_list(name, lang)
+    if extension == ".entity":
+        return _locale_resources().load_entity(name, lang)
     if extension == ".dialog":
         try:
             return _locale_resources().load_dialog(name, lang)
         except FileNotFoundError:
             return []
-    raise ValueError(f"not a .voc or .dialog resource: {res_name!r}")
+    raise ValueError(f"not a .voc, .entity or .dialog resource: {res_name!r}")
 
 def spoken_duration(alert_time: Union[dt.timedelta, dt.datetime],
                     anchor_time: Optional[dt.datetime] = None,

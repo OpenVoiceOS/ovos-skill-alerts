@@ -159,8 +159,6 @@ def test_an_hour_with_no_word_of_a_time_names_the_alarm_too(move, lang, utteranc
     # the name and the time name one alert together
     ("move my 3 pm dentist {} to 4 pm", ["15:00 gym", "15:00 dentist"], ["15:00", "16:00"],
      "moved"),
-    ("move my 3 pm dentist {} to 4 pm", ["15:00 gym", "17:00 dentist"], ["15:00", "17:00"],
-     NONE_THERE),
     # a number in a name is no time
     ("move the {} for 2 pizzas to 8 am", ["7:00 2 pizzas"], ["8:00"], "moved"),
     ("move the 7 am pills {} to 8 am", ["9:00 7 am pills"], ["8:00"], "moved"),
@@ -250,35 +248,138 @@ A_ROOM_AND_AN_HOUR = [
 
 
 @pytest.mark.parametrize("lang, name, room", [row[:3] for row in A_ROOM_AND_AN_HOUR])
-def test_room_12_is_not_the_event_at_12(move, lang, name, room):
-    assert move(room, (_march(5, 15), name), (_march(5, 12), "sport"),
-                lang=lang, kind="event")[0][1] == _march(5, 12)
+@pytest.mark.parametrize("other", [[], [(_march(5, 12), "sport")]])
+def test_from_room_12_is_the_event_in_room_12(move, lang, name, room, other):
+    assert move(room, (_march(5, 15), name), *other, lang=lang, kind="event") == (
+        [_march(5, 17), *(when for when, _ in other)], "moved")
+
+
+@pytest.mark.parametrize("lang, hour", [(row[0], row[3]) for row in A_ROOM_AND_AN_HOUR])
+def test_from_12_is_the_event_at_12(move, lang, hour):
+    assert move(hour, (_march(5, 15), "gym"), (_march(5, 12), "sport"),
+                lang=lang, kind="event") == ([_march(5, 15), _march(5, 17)], "moved")
 
 
 @pytest.mark.parametrize("lang, name, hour", [
     (lang, name, hour) for lang, name, _, hour in A_ROOM_AND_AN_HOUR])
-def test_from_12_is_not_the_event_in_room_12(move, lang, name, hour):
-    assert move(hour, (_march(5, 15), name), (_march(5, 12), "sport"),
+def test_from_12_can_be_the_event_in_room_12(move, lang, name, hour):
+    """The alerts of the question are in the order of their time."""
+    assert move(hour, (_march(5, 15), name), (_march(5, 12), "sport"), pick=[0],
                 lang=lang, kind="event") == ([_march(5, 15), _march(5, 17)], "moved")
 
 
-# the locales that do not take the number into the new time
-ROOM_IS_READ = ("fr-FR", "de-DE", "nl-NL", "sv-SE", "da-DK", "nb-NO", "gl-ES", "ca-ES", "it-IT",
-                "pl-PL", "ru-RU")
+GYM = "16:00 gym"
 
 
-@pytest.mark.parametrize("lang, name, room", [
-    (lang, name, room) for lang, name, room, _ in A_ROOM_AND_AN_HOUR if lang in ROOM_IS_READ])
-def test_a_room_in_a_part_of_the_name(move, lang, name, room):
-    assert move(room, (_march(5, 15), name), lang=lang, kind="event") == (
-        [_march(5, 17)], "moved")
+@pytest.mark.parametrize("lang, kind, utterance, stored, then", [
+    # a number in the name that is also the hour of another alert
+    ("en-US", "event", "move the dinner for 4 event to 8 pm", ["19:00 dinner for 4", GYM],
+     ["20:00", "16:00"]),
+    ("en-US", "reminder", "move the meet at 7 reminder to 8 pm", ["19:00 meet at 7", "7:00 pill"],
+     ["20:00", "7:00"]),
+    ("en-US", "event", "move my appointment at 12 main street to 5 pm",
+     ["15:00 dentist at 12 main street", "12:00 lunch"], ["17:00", "12:00"]),
+    ("fr-FR", "event", "déplace le rendez-vous de table de 6 à 20 heures",
+     ["15:00 dîner table de 6", "18:00 sport"], ["20:00", "18:00"]),
+    ("es-ES", "event", "mueve el evento de mesa de 6 a las 8 de la noche",
+     ["15:00 cena mesa de 6", "18:00 gimnasio"], ["20:00", "18:00"]),
+    ("pt-PT", "event", "muda o evento de mesa de 6 para as 8 da noite",
+     ["15:00 jantar mesa de 6", "18:00 ginásio"], ["20:00", "18:00"]),
+    ("gl-ES", "event", "move o meu evento de cea de 8 ás 21",
+     ["15:00 cea de 8 amigos", "20:00 ximnasio"], ["21:00", "20:00"]),
+    ("ru-RU", "event", "перенеси мероприятие для встречи в 12 кабинете на 17:00",
+     ["15:00 встреча в 12 кабинете", "12:00 спорт"], ["17:00", "12:00"]),
+    ("en-US", "reminder", "move my reminder from apartment 5 to 6 pm",
+     ["15:00 package from apartment 5", "17:00 take pills"], ["18:00", "17:00"]),
+    # the name and the time name one alert together
+    ("en-US", "event", "move my 7 am gym event to 8 am", ["7:00 gym", "18:00 gym"],
+     ["8:00", "18:00"]),
+    # the whole name
+    ("en-US", "event", "move the dinner at 7 event to 5 pm",
+     ["15:00 dinner at 7", "16:00 dinner with ana at 7"], ["17:00", "16:00"]),
+])
+def test_the_alert_that_explains_more_words_moves(move, lang, kind, utterance, stored, then):
+    alerts = [(_at(clock)[0], name) for clock, name in (row.split(" ", 1) for row in stored)]
+    assert move(utterance, *alerts, lang=lang, kind=kind) == (_at(*then), "moved")
 
 
-@pytest.mark.parametrize("utterance", [
-    "move my reminder from apartment 5 to 6 pm", "move my reminder from studio 5 to 6 pm"])
-def test_an_apartment_is_no_hour(move, utterance):
-    assert move(utterance, (_march(5, 15), "package from apartment 5"),
-                (_march(5, 17), "take pills"), kind="reminder")[0][1] == _march(5, 17)
+@pytest.mark.parametrize("lang, kind, utterance, stored", [
+    ("en-US", "event", "move the dinner event for 4 to 8 pm", ["19:00 dinner", GYM]),
+    ("en-US", "event", "move my 3 pm dentist event to 4 pm", ["15:00 gym", "17:00 dentist"]),
+    ("en-US", "event", "move the event for the 7 to 5 pm", ["15:00 bus 7 trip", "7:00 gym"]),
+    ("en-US", "reminder", "move my reminder from studio 5 to 6 pm",
+     ["15:00 package from apartment 5", "17:00 take pills"]),
+    # a word that no alert explains
+    ("en-US", "event", "move my appointment at 12 main street to 5 pm",
+     ["15:00 dentist", "12:00 lunch"]),
+    ("en-US", "event", "move my dentist appointment at 7 am to 8 am", ["7:00 pill", GYM]),
+    ("fr-FR", "event", "déplace le rendez-vous de table de 6 à 20 heures",
+     ["15:00 dîner", "18:00 sport"]),
+    ("sv-SE", "event", "flytta mitt möte från 12 till klockan 17",
+     ["15:00 möte i rum 12", "12:00 sport"]),
+])
+@pytest.mark.parametrize("pick", [0, 1])
+def test_words_that_name_two_alerts_or_none_give_a_question(
+        move, lang, kind, utterance, stored, pick):
+    alerts = sorted((_at(clock)[0], name) for clock, name in (row.split(" ", 1) for row in stored))
+    then, says = move(utterance, *alerts, lang=lang, kind=kind, pick=[pick])
+    assert says == "moved"
+    assert [now != before for now, (before, _) in zip(then, alerts)] == [pick == 0, pick == 1]
+
+
+def test_the_12_is_a_date_or_an_hour(move):
+    exam, lunch = (_march(12, 15), "exam"), (_march(5, 12), "lunch")
+    assert move("move my event on the 12 to 5 pm", lunch, exam, kind="event", pick=[1]) == (
+        [_march(5, 12), _march(12, 17)], "moved")
+
+
+def test_the_12th_is_a_date(move):
+    exam, lunch = (_march(12, 15), "exam"), (_march(5, 12), "lunch")
+    assert move("move my event on the 12th to 5 pm", lunch, exam, kind="event") == (
+        [_march(5, 12), _march(12, 17)], "moved")
+
+
+@pytest.mark.parametrize("utterance, stored", [
+    ("move my dentist appointment at 7 am to 8 am", (_march(5, 7), "pill")),
+    ("move my dentist appointment on friday to 5 pm", (_march(9, 15), "dentist")),
+])
+def test_one_event_that_is_not_the_named_one_stays(move, utterance, stored):
+    assert move(utterance, stored, kind="event") == ([stored[0]], NONE_THERE)
+
+
+def test_the_verb_of_the_request_is_no_name(move):
+    """ "Change" stands in the request and in the name of the other reminder."""
+    assert move("change my 7 am reminder to 8 am", (_march(5, 7), "pill"),
+                (_march(5, 9), "change filter"), kind="reminder") == (_at("8:00", "9:00"), "moved")
+
+
+def test_7_am_is_not_7_pm(move):
+    assert move("change my 7 am alarm to 8 am", (_march(5, 19), "")) == ([_march(5, 19)], NONE_THERE)
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "move my alarm on monday to 8 am"),
+    ("ca-ES", "canvia la alarma de dilluns a les 8"),
+    ("da-DK", "flyt min alarm på mandag til klokken 8"),
+    ("de-DE", "verschiebe meinen Wecker am Montag auf 8 Uhr"),
+    ("es-CO", "mueve mi alarma del lunes a las 8"),
+    ("es-ES", "mueve mi alarma del lunes a las 8"),
+    ("fa-IR", "من دوشنبه هشدار حرکت به ساعت هشت"),
+    ("fr-FR", "déplace mon alarme de lundi à 8 heures"),
+    ("gl-ES", "cambia a alarma do luns ás 8"),
+    ("it-IT", "sposta la sveglia di lunedì alle 8"),
+    ("nb-NO", "flytt min alarm på mandag til klokken 8"),
+    ("nl-NL", "verplaats mijn wekker van maandag naar 08:00"),
+    ("pl-PL", "przesuń mój alarm od poniedziałku do 8 rano"),
+    ("pt-BR", "mova o meu alarme de segunda-feira para as oito da manhã"),
+    ("pt-PT", "muda o alarme de segunda-feira para as 8 da manhã"),
+    ("ru-RU", "перенеси мой будильник с понедельника на 8 утра"),
+    ("sv-SE", "flytta min alarm på måndag till klockan 8"),
+])
+@pytest.mark.parametrize("other", [[], [(_march(5, 9), "")]])
+def test_the_word_in_front_of_a_day_is_no_name(move, lang, utterance, other):
+    assert move(utterance, MONDAY, *other, lang=lang) == (
+        [_march(9, 8), *(when for when, _ in other)], "moved")
 
 
 TIMERS = [
@@ -407,7 +508,6 @@ def test_a_timer_gets_its_new_length(move, lang, utterance):
         [_march(4, 22, 20)]
 
 
-@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#691")
 @pytest.mark.parametrize("kind, utterance, name", [
     ("reminder", "move the christmas reminder to 5 pm", "christmas planning"),
     ("reminder", "move the monday reminder to 5 pm", "monday review"),
@@ -420,26 +520,19 @@ def test_a_time_in_a_part_of_the_name(move, kind, utterance, name):
 
 
 @pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#692")
-@pytest.mark.parametrize("lang, kind, utterance, name, hour", [
-    ("en-US", "alarm", "move my alarm 2 to 8 am", "", 8),
-    *((lang, "event", room, name, 17) for lang, name, room, _ in A_ROOM_AND_AN_HOUR
-      if lang not in ROOM_IS_READ)])
-def test_a_number_in_front_of_the_new_time(move, lang, kind, utterance, name, hour):
-    assert move(utterance, (_march(5, 15), name), lang=lang, kind=kind) == (
-        [_march(5, hour)], "moved")
+def test_a_number_in_front_of_the_new_time(move):
+    assert move("move my alarm 2 to 8 am", (_march(5, 15), "")) == ([_march(5, 8)], "moved")
 
 
-@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#693")
-@pytest.mark.parametrize("lang, name, utterance", [
-    (lang, name, room) for lang, name, room, _ in A_ROOM_AND_AN_HOUR
-    if lang in ROOM_IS_READ and lang != "sv-SE"])
-def test_a_part_of_the_name_names_one_of_two_events(move, lang, name, utterance):
-    assert move(utterance, (_march(5, 15), name), (_march(5, 12), "sport"), lang=lang,
-                kind="event") == ([_march(5, 17), _march(5, 12)], "moved")
-
-
-@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#693")
-def test_a_part_of_the_name_names_one_of_two_reminders(move):
-    assert move("move my reminder from apartment 5 to 6 pm",
-                (_march(5, 15), "package from apartment 5"), (_march(5, 17), "take pills"),
-                kind="reminder") == ([_march(5, 18), _march(5, 17)], "moved")
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#701")
+@pytest.mark.parametrize("lang, utterance, named, other", [
+    ("pl-PL", "przesuń mój wydarzenie od sali 12 do 17:00", (_march(5, 15), "sala 12 spotkanie"),
+     (_march(5, 12), "sport")),
+    ("pl-PL", "przesuń mój wydarzenie od autobusu 7 do 17:00",
+     (_march(5, 15), "autobus 7 podróż"), (_march(5, 7), "sport")),
+    ("pt-PT", "muda o evento na sexta para as 5 da tarde", (_march(6, 15), "dentista"),
+     (_march(5, 12), "ginásio")),
+])
+def test_another_form_of_a_word(move, lang, utterance, named, other):
+    assert move(utterance, named, other, lang=lang, kind="event") == (
+        [named[0].replace(hour=17), other[0]], "moved")

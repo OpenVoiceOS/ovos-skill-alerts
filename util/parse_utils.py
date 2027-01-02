@@ -1435,52 +1435,95 @@ def split_move_request(message: Message, alerts: List[Alert]
     """
     Split "change my 7 am alarm to 8 am" into the alerts at 7 am and "_ alarm to 8 am".
 
-    The ``time`` slot holds the new time. A clock time, a day or a part of the day
-    in the words around it names the alert. A user does not know the end of a timer
-    as a clock time: "change my timer from 10 to 20 minutes".
-    :returns: the alerts that stand there, or None when those words name no such
-        time, and the words that hold the new time
+    The ``time`` slot holds the new time. Each alert explains some of the other words: those
+    in its name, and the times at which it rings. The alert that explains more than each
+    other one is meant. A timer has no clock time: "change my timer from 10 to 20 minutes".
+    :returns: the alert, or the alerts to choose from. None when the request names no time
+        but the new one. And the words that hold the new time
     """
     lang = get_message_lang(message)
     code = lang.split("-")[0].lower()
     request = message.data.get("utterance", "").lower()
     target = (message.data.get("time") or "").lower()
     first = request.rfind(target) if target else -1
-    named = _named_in(request, alerts, lang)
-    alerts = [alert for alert in named or alerts if alert.alert_type != AlertType.TIMER]
+    alerts = [alert for alert in alerts
+              if alert.alert_type != AlertType.TIMER and alert.expiration]
     if first < 0 or not alerts:
         return None, request
     last = first + len(target)
-    text = _without_names(request, named)
-    text = text[:first] + " " * len(target) + text[last:]
+    text = request[:first] + " " * len(target) + request[last:]
+    fillers = {word for resource in _MOVE_FILLERS for phrase in get_words_list(resource, lang)
+               for word in re.findall(r"\w+", phrase.lower())}
+    words = {found.start(): found[0] for found in re.finditer(r"\w+", text)
+             if found[0] not in fillers}
+
+    def starts(time: Union[TimeMention, NumberMention]) -> Set[int]:
+        return {start for start in words if time.char_span[0] <= start < time.char_span[1]}
+
+    slots = [(message.data.get(key) or "").lower() for key in ("old", "name", "schedkind")]
     wall = _wall_clock(dt.datetime.now(get_default_tz()))
     mentions, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))
-    slots = [(message.data.get(slot) or "").lower() for slot in ("old", "name", "schedkind")]
-    hour_words = get_words_list("before_hour.voc", lang)
+    numbers = [number for number in tag_numbers(text, code)
+               if number.value.isdigit() and 0 < int(number.value) <= 24
+               and Reason.ARTICLE not in number.reasons
+               # "7 am" is no "7"
+               and not any(time.char_span[0] <= number.char_span[0]
+                           and number.char_span[1] < time.char_span[1] for time in mentions)]
+    # the slots leave out the "change" of the request, which can be in a name: "change filter"
+    spoken = set(re.findall(r"\w+", " ".join(slots)))
+    names = [spoken.intersection(re.findall(r"\w+", alert.alert_name.lower()))
+             if has_chosen_name(alert, lang) else set() for alert in alerts]
+    explained = [{start for start, word in words.items() if word in name} for name in names]
+    named = set().union(*explained)
+    for alert, known in zip(alerts, explained):
+        known.update(*(starts(time) for time in mentions
+                       if _is_at_mention(alert, time, later, text, lang, wall)),
+                     *(starts(time) for time in numbers
+                       if _is_at_number(alert, time, text) or _is_on_date(alert, time, wall)))
+    times = mentions + numbers
+    timed = set().union(*map(starts, times))
 
-    def is_hour(number: NumberMention) -> bool:
-        """ "from 7 to", pt "das 7 para as", but not "room 12 to" and "for 2 pizzas to"."""
-        begin, end = number.char_span
-        if not number.value.isdigit() or int(number.value) > 24:
-            return False
-        before = re.search(r"\w*\W*$", text[:begin])[0].strip()
-        return text[begin:end] == slots[0] or before in hour_words and (
-            len(text[end:first].split()) == 1
-            or any(slot and text[:end].endswith(slot) for slot in slots))
-
-    hours = [] if mentions else list(filter(is_hour, _unread_numbers(text, text, code)))
-    around = [found.span() for found in re.finditer("_+", text)] \
-        + [mention.char_span for mention in mentions + hours]
+    around = [time.char_span for time in times] \
+        + [(start, start + len(words[start])) for start in named]
     start = max((end for _, end in around if end <= first), default=0)
-    words = request[start:min((begin for begin, _ in around if begin >= last), default=None)]
-    if start:
-        # da "til klokken 8" alone is "until 8"
-        words = f"_ {words}"
-    if not mentions and not hours:
-        return None, words
-    return [alert for alert in alerts if alert.expiration
-            and all(_is_at_mention(alert, mention, later, text, lang, wall) for mention in mentions)
-            and all(_is_at_number(alert, number, text) for number in hours)], words
+    stop = min((begin for begin, _ in around if begin >= last), default=None)
+    # da "til klokken 8" alone is "until 8"
+    new_time = ("_ " if start else "") + request[start:stop]
+    if not times:
+        return None, new_time
+
+    # a slot that goes too far holds words of the template: "at 7 am move it to 8 am"
+    said = " ".join(slot for slot in slots if target not in slot)
+    unknown = any(re.search(rf"\b{word}\b(?!['’])", said) for start, word in words.items()
+                  if start not in timed | named)
+    # "room 12" and "at 12 main street" can be no hour
+    unsure = [starts(number) for number in numbers] if unknown else []
+    sure = set().union(*(starts(time) for time in times if starts(time) not in unsure))
+    if len(alerts) == 1 and not sure:
+        return None, new_time
+    best = [(alert, known) for alert, known in zip(alerts, explained)
+            if known and not any(known < other for other in explained)]
+    found = [alert for alert, _ in best]
+    if not sure <= set().union(*(known for _, known in best)):
+        found = []
+    elif unknown and not any(known & named for _, known in best):
+        # "my dentist event at 7 am" is not the gym at 7 am
+        found = alerts if len(alerts) > 1 else []
+    elif all(known == best[0][1] for _, known in best):
+        whole = _named_in(text, found, lang)
+        found = whole if len(whole) == 1 else found
+    return found, new_time
+
+
+# the words of a request to move an alert that tell nothing about the alert
+_MOVE_FILLERS = ("noise_words.voc", "answer_time_words.voc", "next.voc", "alarm.voc",
+                 "reminder.voc", "event.voc", "schedkind.entity")
+
+
+def _is_on_date(alert: Alert, number: NumberMention, wall: dt.datetime) -> bool:
+    """Whether "the 12" is the date of ``alert``. Today and tomorrow are not called so."""
+    due = _wall_clock(alert.expiration)
+    return due.day == int(number.value) and due.date() > wall.date() + dt.timedelta(days=1)
 
 
 def _is_at_mention(alert: Alert, mention: TimeMention, later: List[TimeMention], text: str,
