@@ -327,7 +327,8 @@ class AlertSkill(ConversationalSkill):
         if alarm.expiration is None:
             time_ = self.get_response(
                 "alarm_ask_time", num_retries=0,
-                validator=partial(validate_dt_or_delta, alert=alarm)
+                validator=partial(validate_dt_or_delta, alert=alarm,
+                                  request=message.data["utterance"])
             )
             if isinstance(time_, datetime):
                 alarm.move(time_)
@@ -398,7 +399,8 @@ class AlertSkill(ConversationalSkill):
         if alert.expiration is None:
             time_ = self.get_response(
                 "reminder_ask_time", num_retries=0,
-                validator=partial(validate_dt_or_delta, alert=alert)
+                validator=partial(validate_dt_or_delta, alert=alert,
+                                  request=message.data["utterance"])
             )
             #if response and response != "no":
             if isinstance(time_, datetime):

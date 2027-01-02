@@ -211,6 +211,7 @@ def test_a_night_that_ends_at_midnight(skill, lang, answer):
 @pytest.mark.parametrize("lang, answer", [
     ("de-DE", "den in der nacht"), ("ru-RU", "ночью"), ("fr-FR", "celle de la nuit"),
     ("it-IT", "quella di notte"), ("sv-SE", "den på natten"), ("da-DK", "den i nat"),
+    ("sv-SE", "den i natt"), ("nb-NO", "den i natt"),
 ])
 def test_a_night_from_midnight(skill, lang, answer):
     assert _cancelled(skill, lang, answer, clock="2:00") == [MORNING]
