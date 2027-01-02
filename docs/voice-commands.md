@@ -43,6 +43,7 @@ It can repeat every day, on weekdays, on weekends, on named days or after a fixe
 When you give no time, the skill asks for one.
 
 - "set an alarm every weekday at 7 am"
+- "set an alarm on tuesdays and thursdays at 9 am"
 - "wake me up in 20 minutes"
 
 ## Timers
