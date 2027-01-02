@@ -19,5 +19,7 @@ class TestSkillLoading(unittest.TestCase):
         bus = FakeBus()
         skill = AlertSkill()
         skill._startup(bus, self.skill_id)
+        self.addCleanup(skill.default_shutdown)
+        self.addCleanup(skill.shutdown)
         self.assertEqual(skill.bus, bus)
         self.assertEqual(skill.skill_id, self.skill_id)

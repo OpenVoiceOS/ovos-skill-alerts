@@ -41,6 +41,7 @@ def own_run(tmp_path):
         run = Run(tmp_path, clock)
         yield run
         run.skill.shutdown()
+        run.skill.default_shutdown()
         run.service.shutdown()
 
 

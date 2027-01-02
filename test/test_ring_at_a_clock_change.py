@@ -44,6 +44,7 @@ def start(tmp_path, monkeypatch):
     def stop():
         run, clock = runs.pop()
         run.skill.shutdown()
+        run.skill.default_shutdown()
         run.service.shutdown()
         clock.stop()
 

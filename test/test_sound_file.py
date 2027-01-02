@@ -67,6 +67,7 @@ def ringer(tmp_path, monkeypatch):
         ringer = Ringer(tmp_path, clock)
         yield ringer
         ringer.run.skill.shutdown()
+        ringer.run.skill.default_shutdown()
         ringer.run.service.shutdown()
 
 

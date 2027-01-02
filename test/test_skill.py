@@ -272,6 +272,8 @@ class TestSkill(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
+        cls.skill.shutdown()
+        cls.skill.default_shutdown()
         shutil.rmtree(cls.test_fs)
 
     def tearDown(self) -> None:
@@ -4247,6 +4249,11 @@ class TestSkillLoading(unittest.TestCase):
                              for intent in cls.adapt_intents}
         cls.padatious_intents = {f'{cls.test_skill_id}:{intent}'
                                  for intent in cls.padatious_intents}
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.skill.shutdown()
+        cls.skill.default_shutdown()
 
     @classmethod
     def _on_message(cls, message):

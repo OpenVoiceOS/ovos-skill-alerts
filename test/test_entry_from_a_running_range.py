@@ -64,6 +64,7 @@ def skill_run(tmp_path_factory):
         run = Run(tmp_path_factory.mktemp("skill"))
         yield run
         run.skill.shutdown()
+        run.skill.default_shutdown()
 
 
 @pytest.fixture
