@@ -49,6 +49,7 @@ from ovos_skill_alerts.util.alert import Alert
 from ovos_skill_alerts.util.config import use_24h_format, find_resource_file, get_date_format, get_session_tz
 from ovos_skill_alerts.util.locale import (
     voc_match,
+    request_openings,
     spoken_alert_type,
     spoken_clock,
     get_words_list,
@@ -646,19 +647,43 @@ def first_repeat(time: dt.datetime, repeat_days: Union[Set[Weekdays], List[Weekd
     return time
 
 
-def _clock_of_named_days(request: str, lang: str, wall: dt.datetime) -> Optional[dt.time]:
-    """The clock time of a repeat on named weekdays, or None for every other repeat, for
-    one with two clock times and for one with an exception.
+def _rule_words(text: str, rest: str) -> Tuple[List[str], List[str], List[str]]:
+    """The words of ``text`` in front of a repeat, those of the repeat and those behind it.
+
+    :param rest: the text without the repeat. The repeat is the first words that are not in it
+    """
+    words, rest = text.split(), rest.split()
+    front = 0
+    while front < len(rest) and words[front] == rest[front]:
+        front += 1
+    words, behind = words[front:], rest[front:]
+    size = words.index(behind[0]) if behind and behind[0] in words else len(words)
+    return rest[:front], words[:size], words[size:]
+
+
+def _clock_of_repeat(request: str, lang: str, wall: dt.datetime) -> Optional[dt.time]:
+    """The clock time of a repeat on named weekdays or on a part of each day, or None for
+    every other repeat, for one with two clock times and for one with an exception.
 
     It is read as at the start of the day: "at 8" is 08:00 and "evenings at 8" is 20:00,
-    whatever the time of the request.
+    whatever the time of the request. "Every day at 8" names no half of the day.
     """
-    found = extract_recurrence(request, lang.split("-")[0].lower(),
-                               dt.datetime.combine(wall, dt.time()))
+    code = lang.split("-")[0].lower()
+    wall = dt.datetime.combine(wall, dt.time())
+    found = extract_recurrence(request, code, wall)
     rule = found and found.recurrence
-    if not isinstance(rule, Recurrence) or rule.freq != "WEEKLY" or len(rule.byhour or ()) != 1 \
-            or [day for _, day in rule.byday] in ([0, 1, 2, 3, 4], [5, 6]) \
+    if not isinstance(rule, Recurrence) or len(rule.byhour or ()) != 1 \
             or voc_match(found.remainder, "exception", lang):
+        return None
+    if rule.freq == "DAILY" and rule.interval == 1:
+        words = _rule_words(request, found.remainder)[1]
+        # "every day" is a rule without its clock, and "every night" is none
+        parts = (extract_recurrence(" ".join(part), code, wall)
+                 for size in range(1, len(words) + 1) for part in (words[:size], words[-size:]))
+        if any(part and not part.recurrence.byhour for part in parts):
+            return None
+    elif rule.freq != "WEEKLY" \
+            or [day for _, day in rule.byday] in ([0, 1, 2, 3, 4], [5, 6]):
         return None
     return dt.time(rule.byhour[0], *(rule.byminute or ())[:1])
 
@@ -736,9 +761,11 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
         alert_time = None
     clock = None
     if repeat_days and not tokens.counted_from_now:
-        clock = _clock_of_named_days(message.data["utterance"].lower(), lang, _wall_clock(anchor_time))
+        clock = _clock_of_repeat(message.data["utterance"].lower(), lang, _wall_clock(anchor_time))
     if clock and not (alert_time and alert_time.time() == clock):
-        alert_time = dt.datetime.combine(alert_time or anchor_time, clock, timezone)
+        day = alert_time if alert_time and _names_day(text, lang, _wall_clock(anchor_time)) \
+            else anchor_time
+        alert_time = dt.datetime.combine(day, clock, timezone)
         if alert_time < anchor_time:
             alert_time += dt.timedelta(days=1)
     if alert_time and not tokens.counted_from_now:
@@ -878,6 +905,30 @@ def _other_words(front: str, lang: str, wall: dt.datetime, *resources: str) -> s
     return front if any(char.isalnum() for char in front) else ""
 
 
+def _stands_apart(front: List[str], rule: List[str], behind: List[str], lang: str,
+                  wall: dt.datetime) -> bool:
+    """Whether the words beside a daily rule are its clock time, the opening words of a
+    request or none: "at 8 each day", "set an alarm each day", "each day remind me".
+
+    Another word can take the days: "the dose of each day", "each day i work", fr
+    "chaque jour férié". Behind the clock a clause or an end can: "each day at 8 if it rains".
+    """
+    said = " ".join(rule)
+    clocks = [mention.char_span for mention in _dated_mentions(said, lang.split("-")[0].lower(), wall)
+              if not _is_whole_days(mention.span)]
+    opens = any(first == 0 for first, _ in clocks)
+    closes = not opens and any(last == len(said) for _, last in clocks)
+    openings = request_openings(lang)
+    before, after = (" ".join(_without(" ".join(words), "courtesy", lang).split())
+                     for words in (front, behind))
+    if before and not opens and before not in openings:
+        return False
+    if not closes:
+        return not after or any(f"{after} ".startswith(f"{words} ") for words in openings)
+    return not voc_match(after, "until", lang) \
+        and not voc_match(" ".join(behind[:2]), "clause", lang)
+
+
 def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[Weekdays]:
     """The days of a weekly rule, such as "on tuesdays" or fr "tous les mardis", or of a
     daily one: fr "chaque jour".
@@ -891,7 +942,7 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
     - other words stand between a clock time and the day: "at 6 pm call the sundays club"
     - the day is in a clause: "because we close on sundays at 9 am". A language with no
       ``clause.voc`` has no other words in front of the day at all
-    - "each day" belongs to the task: fr "prendre ma dose de chaque jour à 8h"
+    - another word stands beside a daily rule: see ``_stands_apart``
     """
     code, now = lang.split("-")[0].lower(), _wall_clock(dt.datetime.now(get_default_tz()))
     found = extract_recurrence(text, code, now)
@@ -903,18 +954,11 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
             or voc_match(found.remainder, "exception", lang) \
             or extract_recurrence(found.remainder, code, now):
         return []
-    # the first words that are not in the remainder
-    words, rest = text.split(), found.remainder.split()
-    front = []
-    while rest and words[0] == rest[0]:
-        front.append(words[0])
-        words, rest = words[1:], rest[1:]
-    said = " ".join(words[:words.index(rest[0])] if rest and rest[0] in words else words)
+    front, words, behind = _rule_words(text, found.remainder)
+    said = " ".join(words)
     whole = extract_recurrence(said, code, now)
     if not whole or (whole.recurrence.freq, whole.recurrence.byday) != (rule.freq, rule.byday) \
             or voc_match(said, "single_day", lang):
-        return []
-    if rule.freq == "DAILY" and front and voc_match(front[-1], "answer_time_words", lang):
         return []
     if len(rule.byday) > 1:
         # "on mondays" of "on mondays and fridays" is a rule, "on monday" is not
@@ -926,6 +970,10 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
             return []
     clock = [said[slice(*mention.char_span)] for mention in _dated_mentions(said, code, now)
              if not _is_whole_days(mention.span)]
+    # "each day between 8 and 9" has an hour and no clock time
+    if rule.freq == "DAILY" and (
+            whole.recurrence.byhour and not clock or not _stands_apart(front, words, behind, lang, now)):
+        return []
     for phrase in get_words_list("noun_follows.voc", lang) if clock else []:
         # one word is no clause: "before bed on tuesdays at 9 pm"
         size = len(phrase.split()) + 1

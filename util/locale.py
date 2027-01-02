@@ -2,7 +2,7 @@ import datetime as dt
 import re
 from functools import lru_cache
 from os.path import join, dirname, splitext
-from typing import Optional, List, Union, Tuple
+from typing import FrozenSet, List, Optional, Tuple, Union
 
 from ovos_bus_client.message import Message
 from ovos_bus_client.util import get_message_lang
@@ -278,6 +278,18 @@ def get_words_list(res_name, lang: str = None) -> List[str]:
         except FileNotFoundError:
             return []
     raise ValueError(f"not a .voc or .dialog resource: {res_name!r}")
+
+
+@lru_cache(maxsize=None)
+def request_openings(lang: str) -> FrozenSet[str]:
+    """The words in front of the time in each request that creates an alert: "set an alarm
+    for", "remind me". In front of the task they are none: "remind me to"."""
+    templates = (template.partition("{")
+                 for name in ("create_alarm", "create_reminder", "create_event")
+                 for template in _locale_resources().load_intent(name, lang))
+    return frozenset(words.strip().lower() for words, _, slot in templates
+                     if words.strip() and slot in ("", "time}"))
+
 
 def spoken_duration(alert_time: Union[dt.timedelta, dt.datetime],
                     anchor_time: Optional[dt.datetime] = None,

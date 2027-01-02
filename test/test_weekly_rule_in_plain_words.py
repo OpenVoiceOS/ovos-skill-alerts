@@ -579,7 +579,6 @@ def test_a_part_of_the_day_that_chronologia_does_not_read(run, lang, utterance, 
     assert _rings(alert, 1) == [day]
 
 
-@pytest.mark.xfail(strict=True, reason="the part of the day is not read with the hour (#480)")
 @pytest.mark.parametrize("lang, utterance, day", [
     ("ca-ES", "posa una alarma cada matí a les 8", (4, 8, 0)),
     ("cs-CZ", "nastav budík každé ráno v 8", (4, 8, 0)),
@@ -587,7 +586,10 @@ def test_a_part_of_the_day_that_chronologia_does_not_read(run, lang, utterance, 
     ("de-DE", "stelle jeden morgen um 8 einen wecker", (4, 8, 0)),
     ("en-US", "set an alarm every morning at 8", (4, 8, 0)),
     ("es-ES", "pon una alarma cada mañana a las 8", (4, 8, 0)),
-    ("fa-IR", "هر روز صبح ساعت 8 یک هشدار ایجاد کنید", (4, 8, 0)),
+    pytest.param("fa-IR", "هر روز صبح ساعت 8 یک هشدار ایجاد کنید", (4, 8, 0),
+                 marks=pytest.mark.xfail(
+                     strict=True, raises=AssertionError,
+                     reason="https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/480")),
     ("pt-BR", "crie um alarme toda manhã às 8", (4, 8, 0)),
     ("ru-RU", "поставь будильник каждое утро в 8", (4, 8, 0)),
 ])
