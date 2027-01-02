@@ -101,6 +101,7 @@ IN_EACH_LANGUAGE = [
     ("fa-IR", "من ساعت هفت هشدار حرکت به ساعت هشت"),
     ("fr-FR", "déplace mon alarme de 7 heures à 8 heures"),
     ("gl-ES", "cambia a alarma das 7 ás 8"),
+    ("it-IT", "sposta la sveglia dalle 7 alle 8"),
     ("nb-NO", "flytt min alarm fra klokken 7 til klokken 8"),
     ("pl-PL", "przesuń mój alarm od 7 rano do 8 rano"),
     ("pt-BR", "mova o meu alarme das sete da manhã para as oito da manhã"),
@@ -211,6 +212,71 @@ def test_a_number_that_is_no_hour(move, lang, kind, utterance, when):
     assert move(utterance, (_at("15:00")[0], "gym"), lang=lang, kind=kind) == (_at(when), "moved")
 
 
+A_ROOM_AND_AN_HOUR = [
+    ("en-US", "clean room 12", "move my event from room 12 to 5 pm",
+     "move my event from 12 to 5 pm"),
+    ("fr-FR", "nettoyer salle 12", "déplace mon rendez-vous de salle 12 à 17 heures",
+     "déplace mon rendez-vous de 12 à 17 heures"),
+    ("es-ES", "reunión en sala 12", "mueve mi evento de sala 12 a las 5 de la tarde",
+     "mueve mi evento de las 12 a las 5 de la tarde"),
+    ("es-CO", "reunión en sala 12", "mueve mi evento de sala 12 a las 5 de la tarde",
+     "mueve mi evento de las 12 a las 5 de la tarde"),
+    ("de-DE", "Treffen Zimmer 12", "verschiebe meinen Termin von Zimmer 12 auf 17 Uhr",
+     "verschiebe meinen Termin von 12 auf 17 Uhr"),
+    ("nl-NL", "vergadering kamer 12", "verplaats mijn afspraak van kamer 12 naar 17:00",
+     "verplaats mijn afspraak van 12 naar 17:00"),
+    ("sv-SE", "möte rum 12", "flytta mitt möte från rum 12 till klockan 17",
+     "flytta mitt möte från 12 till klockan 17"),
+    ("da-DK", "møde lokale 12", "flyt min aftale fra lokale 12 til klokken 17",
+     "flyt min aftale fra 12 til klokken 17"),
+    ("nb-NO", "møte rom 12", "flytt min avtale fra rom 12 til klokken 17",
+     "flytt min avtale fra 12 til klokken 17"),
+    ("gl-ES", "reunión sala 12", "move o meu evento de sala 12 ás 17",
+     "move o meu evento das 12 ás 17"),
+    ("ca-ES", "reunió sala 12", "mou el meu esdeveniment de sala 12 a les 17",
+     "mou el meu esdeveniment de les 12 a les 17"),
+    ("it-IT", "riunione sala 12", "sposta il mio evento da sala 12 alle 17",
+     "sposta il mio evento dalle 12 alle 17"),
+    ("pt-PT", "reunião na sala 12", "muda o meu evento de sala 12 para as 5 da tarde",
+     "muda o meu evento das 12 para as 5 da tarde"),
+    ("pt-BR", "reunião na sala 12", "mude o meu evento da sala 12 para as 5 da tarde",
+     "mude o meu evento das 12 para as 5 da tarde"),
+    ("pl-PL", "sala 12 spotkanie", "przesuń mój wydarzenie od sala 12 do 17:00",
+     "przesuń mój wydarzenie od 12 do 17:00"),
+    ("ru-RU", "встреча комната 12", "перенеси мой событие с комната 12 на 17:00",
+     "перенеси мой событие с 12 на 17:00"),
+]
+
+
+@pytest.mark.parametrize("lang, name, room", [row[:3] for row in A_ROOM_AND_AN_HOUR])
+def test_room_12_is_not_the_event_at_12(move, lang, name, room):
+    assert move(room, (_march(5, 15), name), (_march(5, 12), "sport"),
+                lang=lang, kind="event")[0][1] == _march(5, 12)
+
+
+@pytest.mark.parametrize("lang, name, hour", [
+    (lang, name, hour) for lang, name, _, hour in A_ROOM_AND_AN_HOUR])
+def test_from_12_is_not_the_event_in_room_12(move, lang, name, hour):
+    assert move(hour, (_march(5, 15), name), (_march(5, 12), "sport"),
+                lang=lang, kind="event") == ([_march(5, 15), _march(5, 17)], "moved")
+
+
+@pytest.mark.parametrize("lang, name, room", [
+    (lang, name, room) for lang, name, room, _ in A_ROOM_AND_AN_HOUR if lang in (
+        "fr-FR", "de-DE", "nl-NL", "sv-SE", "da-DK", "nb-NO", "gl-ES", "ca-ES", "it-IT", "pl-PL",
+        "ru-RU")])
+def test_a_room_in_a_part_of_the_name(move, lang, name, room):
+    assert move(room, (_march(5, 15), name), lang=lang, kind="event") == (
+        [_march(5, 17)], "moved")
+
+
+@pytest.mark.parametrize("utterance", [
+    "move my reminder from apartment 5 to 6 pm", "move my reminder from studio 5 to 6 pm"])
+def test_an_apartment_is_no_hour(move, utterance):
+    assert move(utterance, (_march(5, 15), "package from apartment 5"),
+                (_march(5, 17), "take pills"), kind="reminder")[0][1] == _march(5, 17)
+
+
 @pytest.mark.parametrize("lang, utterance", [
     ("en-US", "change my timer from 10 to 20 minutes"),
     ("de-DE", "ändere meinen Timer von 10 auf 20 Minuten"),
@@ -284,12 +350,3 @@ def test_a_new_hour_that_is_not_read(move, lang, utterance):
 def test_a_move_by_a_length_names_the_alarm_too(move, stored, then, says):
     assert move("move my 7 am alarm an hour later", *((when, "") for when in _at(*stored))) == \
         (_at(*then), says)
-
-
-@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#686")
-@pytest.mark.parametrize("stored, then, says", [
-    (["7:00"], ["8:00"], "moved"), (["7:00", "9:00"], ["8:00", "9:00"], "moved"),
-    (["9:00"], ["9:00"], NONE_THERE)])
-def test_an_italian_hour_behind_dalle(move, stored, then, says):
-    assert move("sposta la sveglia dalle 7 alle 8", *((when, "") for when in _at(*stored)),
-                lang="it-IT") == (_at(*then), says)

@@ -1423,18 +1423,18 @@ def split_move_request(message: Message, alerts: List[Alert]
     text = text[:first] + " " * len(target) + text[last:]
     wall = _wall_clock(dt.datetime.now(get_default_tz()))
     mentions, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))
-    old, *slots = ((message.data.get(slot) or "").lower() for slot in ("old", "name", "schedkind"))
+    slots = [(message.data.get(slot) or "").lower() for slot in ("old", "name", "schedkind")]
+    hour_words = get_words_list("before_hour.voc", lang)
 
     def is_hour(number: NumberMention) -> bool:
         """ "from 7 to", pt "das 7 para as", but not "room 12 to" and "for 2 pizzas to"."""
-        said, end = text[slice(*number.char_span)], number.char_span[1]
+        begin, end = number.char_span
         if not number.value.isdigit() or int(number.value) > 24:
             return False
-        is_next = len(text[end:first].split()) == 1
-        # padatious: old = "from 7 to 8 am"
-        return old == said or is_next and bool(re.match(rf"(\w+ )?{re.escape(said)}\b", old)) \
-            or (is_next or any(slot and text[:end].endswith(slot) for slot in slots)) \
-            and _stands_as_hour(text[:end], text[:end], number.char_span, lang, wall)
+        before = re.search(r"\w*\W*$", text[:begin])[0].strip()
+        return text[begin:end] == slots[0] or before in hour_words and (
+            len(text[end:first].split()) == 1
+            or any(slot and text[:end].endswith(slot) for slot in slots))
 
     hours = [] if mentions else list(filter(is_hour, _unread_numbers(text, text, code)))
     around = [found.span() for found in re.finditer("_+", text)] \
