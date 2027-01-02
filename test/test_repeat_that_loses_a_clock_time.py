@@ -10,7 +10,7 @@ from ovos_bus_client.message import Message
 from test_first_ring_of_a_repeat import AFTER, _at, _rings, module_run, run  # noqa: F401
 from test_move_to_a_past_time import _march
 
-from ovos_skill_alerts.util import EVERYDAY, Weekdays
+from ovos_skill_alerts.util import EVERYDAY, WEEKDAYS, WEEKENDS, Weekdays
 
 ISSUES = "OpenVoiceOS/ovos-skill-alerts#"
 MON, TUE = {Weekdays.MON}, {Weekdays.TUE}
@@ -38,13 +38,21 @@ def test_clock_times_that_no_and_joins(run, utterance):
     assert _say(run, "create_alarm", utterance, "en-US") == ["alarm_ask_time"]
 
 
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=ISSUES + "700")
+def test_twice_a_day(run):
+    assert _say(run, "create_alarm", "set an alarm twice a day at 8 and 20",
+                "en-US") == ["alarm_ask_time"]
+
+
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=ISSUES + "695")
 @pytest.mark.parametrize("lang, utterance", [
     ("en-US", "set an alarm at 7:00 and at 7:30 every tuesday"),
     ("en-US", "set an alarm every day at 7:00 and at 7:30 for the friday report"),
+    ("en-US", "set an alarm every day at 7:15 am, and 8:30 am"),
+    ("en-US", "set an alarm every day at 7:00, 7:15 and 7:30"),
     ("de-DE", "stelle einen wecker jeden dienstag um 7:15 uhr und um 20:30 uhr"),
-    ("de-DE", "stelle einen wecker jedes wochenende um 7:15 und um 20:30"),
-    ("es-ES", "pon una alarma todos los fines de semana a las 7:15 y a las 20:30"),
+    ("de-DE", "stelle einen wecker am wochenende um 9:00 und um 9:30 uhr"),
+    ("es-ES", "pon una alarma los fines de semana a las 9:00 y a las 9:30"),
     ("nl-NL", "zet een wekker elke dinsdag om 7:15 uur en om 20:30 uur"),
     ("pl-PL", "ustaw alarm w każdy wtorek o 7:15 i o 20:30"),
 ])
@@ -69,19 +77,28 @@ def test_a_change_to_two_clock_times(run):
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=ISSUES + "696")
 @pytest.mark.parametrize("lang, utterance, alerts", [
     ("en-US", "set an alarm every morning at 8 and every evening at 8",
-     [(EVERYDAY, 8), (EVERYDAY, 20)]),
-    ("en-US", "set an alarm every monday at 8 and every tuesday at 9", [(MON, 8), (TUE, 9)]),
-    ("en-US", "set an alarm every day at 8 am and on friday at 9 am", [(EVERYDAY, 8), (None, 9)]),
-    ("en-US", "set an alarm every day at 7:15 am and at 8:30 tonight", [(EVERYDAY, 7), (None, 20)]),
-    ("es-ES", "pon una alarma los lunes a las 8 y los martes a las 9", [(MON, 8), (TUE, 9)]),
+     [(EVERYDAY, _march(4, 8)), (EVERYDAY, _march(3, 20))]),
+    ("en-US", "set an alarm every monday at 8 and every tuesday at 9",
+     [(MON, _march(9, 8)), (TUE, _march(10, 9))]),
+    ("en-US", "set an alarm on mondays at 8 am and on tuesdays at 9 am",
+     [(MON, _march(9, 8)), (TUE, _march(10, 9))]),
+    ("en-US", "set an alarm on weekdays at 7 am and on weekends at 9 am",
+     [(WEEKDAYS, _march(4, 7)), (WEEKENDS, _march(7, 9))]),
+    ("en-US", "set an alarm every day at 8 am and on friday at 9 am",
+     [(EVERYDAY, _march(4, 8)), (None, _march(6, 9))]),
+    ("en-US", "set an alarm every day at 7:15 am and at 8:30 tonight",
+     [(EVERYDAY, _march(4, 7, 15)), (None, _march(3, 20, 30))]),
+    ("es-ES", "pon una alarma los lunes a las 8 y los martes a las 9",
+     [(MON, _march(9, 8)), (TUE, _march(10, 9))]),
     ("fr-FR", "mets une alarme tous les jours à 8h et le dimanche à 10h",
      # "le dimanche" is one Sunday or each Sunday
-     [(EVERYDAY, 8), (ANY, 10)]),
+     [(EVERYDAY, _march(4, 8)), (ANY, _march(8, 10))]),
 ])
 def test_two_repeats(run, lang, utterance, alerts):
     _say(run, "create_alarm", utterance, lang)
-    assert [(alert.repeat_days, alert.expiration.hour)
-            for alert in run.manager.pending_alerts.values()] == alerts
+    stored = [(alert.repeat_days, alert.expiration)
+              for alert in run.manager.pending_alerts.values()]
+    assert sorted(stored, key=lambda row: row[1]) == sorted(alerts, key=lambda row: row[1])
 
 
 def _rings_after(run, utterance, lang, answer):
