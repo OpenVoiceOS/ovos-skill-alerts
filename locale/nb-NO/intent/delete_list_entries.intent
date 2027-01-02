@@ -1,0 +1,12 @@
+(slett|fjern) (punktene|alt) (fra|på) [min] lista [{list_name}]
+(slett|fjern) (punktene|alt) (fra|på) {list_name} lista
+tøm {list_name} lista
+tøm (gjøremålslista|huskelista)
+(slett|fjern) alt (fra|på) (gjøremålslista|huskelista)
+(slett|fjern) alt (fra|på) {list_name} lista
+ta alle punktene av handlelista uten å slette den
+tøm gjøremålslista men behold lista
+fjern alle punkter fra handlelista mi
+fjern hvert eneste punkt på lista
+fjern hvert punkt jeg har skrevet på lista
+tøm lista men behold den

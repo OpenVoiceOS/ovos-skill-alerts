@@ -27,43 +27,57 @@
 # SOFTWARE,  EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 import os
+import re
 import time
+from contextvars import ContextVar
+from copy import deepcopy
 from datetime import datetime, timedelta
+from functools import partial
 from threading import RLock
 from typing import List, Optional
 
+from chronologia import spoken
 from dateutil.relativedelta import relativedelta
 from ovos_bus_client.message import Message
 from ovos_bus_client.session import SessionManager
-from ovos_date_parser import nice_date_time, nice_time, nice_duration
-from ovos_number_parser import pronounce_number
 from ovos_skill_alerts.util import AlertState, MatchLevel, AlertPriority, WEEKDAYS
 from ovos_skill_alerts.util.alert import Alert, AlertType, DAVType, LOCAL_USER
 from ovos_skill_alerts.util.alert_manager import AlertManager, SYNC_LOCK
-from ovos_skill_alerts.util.config import use_24h_format, get_default_tz, DEFAULT_SETTINGS
+from ovos_skill_alerts.util.config import use_24h_format, get_session_tz, DEFAULT_SETTINGS
 from ovos_skill_alerts.util.locale import (
     translate,
     voc_match,
     spoken_duration,
     spoken_alert_type,
+    spoken_clock,
+    spoken_day,
+    spoken_day_and_clock,
     spoken_weekday,
+    spoken_number,
     get_alert_dialog_data,
     get_alert_type_from_intent,
     datetime_display
 )
+from ovos_skill_alerts.util.parse_utils import parse_media_time_from_message
 from ovos_skill_alerts.util.media import (
     ocp_query,
     ocp_request,
     get_media_source_from_intent
 )
 from ovos_skill_alerts.util.parse_utils import (
+    add_elapsed,
     tokenize_utterance,
     build_alert_from_intent,
+    first_repeat,
     parse_alert_name_from_message,
-    parse_alert_time_from_message,
     parse_timedelta_from_message,
     parse_relative_time_from_message,
     parse_timeframe_from_message,
+    alerts_at_requested_clock,
+    has_exception,
+    means_no_alert_at_clock,
+    alerts_in_answer,
+    has_chosen_name,
     parse_alert_name_and_time_from_message,
     parse_end_condition_from_message,
     parse_alert_priority_from_message,
@@ -82,9 +96,10 @@ from ovos_utils.process_utils import RuntimeRequirements
 from ovos_utils.sound import play_audio
 from ovos_utterance_normalizer import UtteranceNormalizerPlugin
 from ovos_workshop.decorators import intent_handler
-from ovos_workshop.intents import IntentBuilder
 from ovos_workshop.skills.converse import ConversationalSkill
 from ovos_workshop.skills.ovos import join_word_list
+
+_CANCEL_IS_AN_ANSWER: ContextVar[bool] = ContextVar("_CANCEL_IS_AN_ANSWER", default=False)
 
 
 class AlertSkill(ConversationalSkill):
@@ -135,47 +150,57 @@ class AlertSkill(ConversationalSkill):
         """
         return self.settings.get('speak_timer', True)
 
+    def _find_sound(self, name) -> Optional[str]:
+        """
+        The path of a sound file, or None after an error in the log
+        :param name: a full path, or the name of a resource of the skill
+        """
+        if isinstance(name, str):
+            if os.path.isfile(name):
+                return name
+            # find_resource raises for a full path, and it logs a missing name
+            if not os.path.isabs(name):
+                try:
+                    found = self.find_resource(name, "snd")
+                    # it takes the name as a pattern: "*" finds any file
+                    if not found or os.path.basename(found) == os.path.basename(name):
+                        return found
+                except ValueError:  # "**beep" is no valid pattern
+                    pass
+        LOG.error(f"This is no sound file: {name!r}")
+        return None
+
     @property
     def alarm_sound_file(self) -> str:
         """
-        Return the path to a valid alarm sound resource file
+        Return the path of the alarm sound in the settings, else of the default
         """
-        filename = self.settings.get('sound_alarm') or 'default-alarm.wav'
-        if os.path.isfile(filename):
-            return filename
-        file = self.find_resource(filename)
-        if not file:
-            LOG.warning(f'Could not resolve requested file: {filename}')
-            file = os.path.join(os.path.dirname(__file__), 'res', 'snd',
-                                'default-alarm.wav')
-        if not file:
-            raise FileNotFoundError(f"Could not resolve sound: {filename}")
-        return file
+        filename = self.settings.get('sound_alarm')
+        return (filename and self._find_sound(filename)) or \
+            os.path.join(os.path.dirname(__file__), 'res', 'snd', 'default-alarm.wav')
 
     @property
     def timer_sound_file(self) -> str:
         """
-        Return the path to a valid timer sound resource file
+        Return the path of the timer sound in the settings, else of the default
         """
-        filename = self.settings.get('sound_timer') or 'default-timer.wav'
-        if os.path.isfile(filename):
-            return filename
-        file = self.find_resource(filename)
-        if not file:
-            LOG.warning(f'Could not resolve requested file: {filename}')
-            file = os.path.join(os.path.dirname(__file__), 'res', 'snd',
-                                'default-timer.wav')
-        if not file:
-            raise FileNotFoundError(f"Could not resolve sound: {filename}")
-        return file
+        filename = self.settings.get('sound_timer')
+        return (filename and self._find_sound(filename)) or \
+            os.path.join(os.path.dirname(__file__), 'res', 'snd', 'default-timer.wav')
 
     @property
-    def play_volume(self) -> int:
+    def play_volume(self) -> float:
         """
-        Return the volume to play audio files at
+        Return the volume to play audio files at, 1 for 100 percent
         """
-        LOG.debug(f"play_volume: {int(self.settings.get('play_volume', 100))}")
-        return int(self.settings.get('play_volume', 100)) / 100
+        try:
+            percent = int(self.settings.get("play_volume"))
+        except (TypeError, ValueError):
+            percent = -1
+        if percent < 0:
+            LOG.error("Invalid `play_volume` in settings, the default is used")
+            percent = DEFAULT_SETTINGS["play_volume"]
+        return percent / 100
 
     @property
     def snooze_duration(self) -> timedelta:
@@ -195,9 +220,9 @@ class AlertSkill(ConversationalSkill):
         Return the number of seconds to repeat an alert before marking it missed
         """
         timeout_minutes = self.settings.get('timeout_min') or 1
-        if not isinstance(timeout_minutes, (int, float,)):
+        if not isinstance(timeout_minutes, (int, float,)) or timeout_minutes < 0:
             LOG.error(f'Invalid `timeout_min` in settings. '
-                      f'Expected int/float but got: {type(timeout_minutes)}')
+                      f'Expected a positive number but got: {timeout_minutes!r}')
             timeout_minutes = 1
         return 60 * timeout_minutes
 
@@ -214,7 +239,7 @@ class AlertSkill(ConversationalSkill):
         # Initialize manager with any cached alerts
         self._alert_manager = AlertManager(
             self.alerts_path or self.file_system.path,
-            self.event_scheduler,
+            self,
             (
                 self._alert_prenotification,
                 self._alert_expired,
@@ -235,6 +260,9 @@ class AlertSkill(ConversationalSkill):
             self.add_event("mycroft.ready", self.on_ready, once=True)
 
         self.add_event("ovos.alerts.get_alerts", self._event_get_alerts)
+        # what other skills may ask of alerts, quietly: the asker speaks
+        self.add_event("ovos.alerts.create", self._event_create_alert)
+        self.add_event("ovos.alerts.cancel", self._event_cancel_alert)
         self.add_event("ovos.alerts.dismiss_notification",
                        self._gui_dismiss_notification)
         self.add_event("ovos.gui.show.active.timers", self._on_display_gui)
@@ -283,47 +311,47 @@ class AlertSkill(ConversationalSkill):
 
     # Intent Handlers
     #@killable_intent()
-    @intent_handler(IntentBuilder("CreateAlarm").require("alarm")
-                    .require("create").optionally("question")
-                    .optionally("playable").optionally("weekdays")
-                    .optionally("weekends").optionally("everyday")
-                    .optionally("repeat").optionally("until")
-                    .optionally("priority"))
+    @intent_handler("create_alarm.intent")
     def handle_create_alarm(self, message: Message):
         """
-        Intent handler for creating an alarm
+        Intent handler for creating an alarm. The dedicated media-alarm
+        template's phrasings ("set an alarm with music at 7 am", "wake me
+        up with music") were folded into this template, as were the wake
+        forms that create_alarm_alt.intent used to carry, so a matched
+        {mediakind} slot means this is a request
+        for a media alarm -- branch to the OCP path instead of building a
+        plain alarm.
         :param message: Message associated with request
         """
         alarm = build_alert_from_intent(message)
         if alarm.expiration is None:
             time_ = self.get_response(
-                "alarm_ask_time", validator=validate_dt_or_delta, num_retries=0
+                "alarm_ask_time", num_retries=0,
+                validator=partial(validate_dt_or_delta, alert=alarm,
+                                  request=message.data["utterance"])
             )
             if isinstance(time_, datetime):
-                alarm.expiration = time_
+                alarm.move(time_)
             elif isinstance(time_, timedelta):
-                alarm.expiration = alarm.created + time_
+                alarm.move(add_elapsed(alarm.created, time_))
             else:
                 self.speak_dialog("error_no_time", {"kind": "alarm"}, wait=True)
                 return
 
+        if message.data.get("mediakind"):
+            return self.handle_ocp_alarm(message, alarm)
+
         self.confirm_alert(alarm, message)
 
-    @intent_handler(IntentBuilder("CreateAlarmAlt").require("wake")
-                    .optionally("question").optionally("playable")
-                    .optionally("weekdays").optionally("weekends")
-                    .optionally("everyday").optionally("repeat")
-                    .optionally("until").optionally("priority"))
-    def handle_create_alarm_alt(self, message: Message):
+    def handle_ocp_alarm(self, message: Message, alarm: Alert):
         """
-        Alternate intent handler for creating an alarm
+        Handler for creating an alarm that plays media via OCP. Reached via
+        handle_create_alarm's {mediakind} branch (create_alarm.intent) --
+        this used to be its own dedicated intent file/decorator, now folded
+        in.
         :param message: Message associated with request
+        :param alarm: The new alarm, with its expiration already resolved
         """
-        return self.handle_create_alarm(message)
-
-    @intent_handler(IntentBuilder("CreateOcpAlarm").require("alarm")
-                    .require("media").require("create").optionally("question"))
-    def handle_ocp_alarm(self, message: Message):
         if not self.bus.wait_for_response(Message("ovos.common_play.ping"),
                                           "ovos.common_play.pong"):
             return self.speak_dialog("ocp_missing")
@@ -332,29 +360,12 @@ class AlertSkill(ConversationalSkill):
         if ocp_result is None:
             return self.speak_dialog("ocp_breaking_up")
 
-        alert_time = parse_alert_time_from_message(message)
-        # in case no time was specified, use the next upcoming alarm
-        if not alert_time:
-            alarms = self._get_alerts_list(AlertType.ALARM)
-            if not alarms:
-                return self.speak_dialog("list_alert_none_upcoming",
-                                         {"kind": spoken_alert_type(AlertType.ALARM, self.lang)})
-            alarms[0].ocp_request = ocp_result
-        else:
-            alarm = build_alert_from_intent(message)
-            alarm.ocp_request = ocp_result
-            assert alarm.media_type == "ocp"
-            self.confirm_alert(alarm, message)
-
-    @intent_handler(IntentBuilder("CreateOcpAlarmAlt").require("wake")
-                    .require("media").optionally("question"))
-    def handle_ocp_alarm_alt(self, message: Message):
-        return self.handle_ocp_alarm(message)
+        alarm.ocp_request = ocp_result
+        assert alarm.media_type == "ocp"
+        self.confirm_alert(alarm, message)
 
     #@killable_intent()
-    @intent_handler(IntentBuilder("CreateTimer").require("create")
-                    .require("timer").optionally("question")
-                    .optionally("until"))
+    @intent_handler("create_timer.intent")
     def handle_create_timer(self, message: Message):
         """
         Intent handler for creating a timer
@@ -373,12 +384,7 @@ class AlertSkill(ConversationalSkill):
         self.confirm_alert(alert, message)
 
     #@killable_intent()
-    @intent_handler(IntentBuilder("CreateReminder").require("create")
-                    .require("reminder").optionally("question")
-                    .optionally("playable").optionally("weekdays")
-                    .optionally("weekends").optionally("everyday")
-                    .optionally("repeat").optionally("until")
-                    .optionally("priority"))
+    @intent_handler("create_reminder.intent")
     def handle_create_reminder(self, message: Message):
         """
         Intent handler for creating a reminder
@@ -392,13 +398,15 @@ class AlertSkill(ConversationalSkill):
 
         if alert.expiration is None:
             time_ = self.get_response(
-                "reminder_ask_time", validator=validate_dt_or_delta, num_retries=0
+                "reminder_ask_time", num_retries=0,
+                validator=partial(validate_dt_or_delta, alert=alert,
+                                  request=message.data["utterance"])
             )
             #if response and response != "no":
             if isinstance(time_, datetime):
-                alert.expiration = time_
+                alert.move(time_)
             elif isinstance(time_, timedelta):
-                alert.expiration = alert.created + time_
+                alert.move(add_elapsed(alert.created, time_))
             # will be handled as todo entry
             else:
                 alert.alert_type = AlertType.TODO
@@ -416,11 +424,11 @@ class AlertSkill(ConversationalSkill):
                                                    connector="and", sep=",", lang=self.lang)}
             end = [a.until for a in overlapping if a.until]
             if end:
-                dialog_data["begin"] = nice_time(min([a.expiration for a in overlapping]), lang=self.lang)
-                dialog_data["end"] = nice_time(max(end), lang=self.lang)
+                dialog_data["begin"] = spoken_clock(min([a.expiration for a in overlapping]), self.lang)
+                dialog_data["end"] = spoken_clock(max(end), self.lang)
                 dialog = "alert_overlapping_duration_ask"
             else:
-                dialog_data["begin"] = join_word_list([nice_time(a.expiration, lang=self.lang) for a in overlapping],
+                dialog_data["begin"] = join_word_list([spoken_clock(a.expiration, self.lang) for a in overlapping],
                                                       connector="and", sep=",", lang=self.lang)
                 dialog = "alert_overlapping_ask"
 
@@ -434,26 +442,7 @@ class AlertSkill(ConversationalSkill):
         self.confirm_alert(alert, message)
 
     #@killable_intent()
-    @intent_handler(IntentBuilder("CreateReminderAlt").require("remind")
-                    .optionally("question").optionally("playable")
-                    .optionally("weekdays").optionally("weekends")
-                    .optionally("everyday").optionally("repeat")
-                    .optionally("until"))
-    def handle_create_reminder_alt(self, message: Message):
-        """
-        Alternate intent handler for creating a reminder
-        :param message: Message associated with request
-        """
-        self.handle_create_reminder(message)
-
-    #@killable_intent()
-    @intent_handler(IntentBuilder("CreateEvent")
-                    .require("create").require("event")
-                    .optionally("question").optionally("playable")
-                    .optionally("everyday").optionally("weekdays")
-                    .optionally("weekends").optionally("repeat")
-                    .optionally("until").optionally("priority")
-                    .optionally("remind").optionally("all_day"))
+    @intent_handler("create_event.intent")
     def handle_create_event(self, message: Message):
         """
         Intent handler for creating an event. Wraps handle_create_reminder
@@ -462,11 +451,7 @@ class AlertSkill(ConversationalSkill):
         LOG.debug("Create Event calling Reminder")
         self.handle_create_reminder(message)
 
-    @intent_handler(IntentBuilder("RescheduleAlert")
-                    .require("change").optionally("next")
-                    .one_of("alarm", "reminder", "event", "timer")
-                    .optionally("question").optionally("earlier")
-                    .optionally("all_day"))
+    @intent_handler("reschedule_alert.intent")
     def handle_reschedule_alert(self, message: Message):
         """
         Intent to reschedule an alarm, reminder, event or timer
@@ -479,19 +464,14 @@ class AlertSkill(ConversationalSkill):
             return self.speak_dialog("error_no_scheduled_kind",
                                      {"kind": spoken_type}, wait=True)
 
-        # ref_day = convenience experimental because of repeating alerts
-        # user only have to state the time instead remembering the day
-        ref_day = alert.expiration.replace(hour=0, minute=0, second=0)
-        anchor_time = ref_day if alert.has_repeat else None
-
-        if message.data.get("all_day"):
+        all_day = bool(message.data.get("all_day"))
+        if all_day:
             # the appropriate time is set by the object
-            alert.is_all_day = True
             rescheduled_time = alert.expiration.date()
             dialog = "alert_rescheduled_all_day"
         else:
-            alert.is_all_day = False
-            rescheduled_time = parse_relative_time_from_message(message, anchor_time=anchor_time)
+            rescheduled_time = parse_relative_time_from_message(
+                message, anchor_time=alert.expiration)
             dialog = "alert_rescheduled"
 
         if rescheduled_time is None:
@@ -503,9 +483,36 @@ class AlertSkill(ConversationalSkill):
                                {"type": spoken_type}) == "yes":
             once = False
 
+        next_ring = None
+        if not all_day:
+            if isinstance(rescheduled_time, (timedelta, relativedelta)):
+                rescheduled_time = alert.expiration + rescheduled_time
+            elif not once:
+                rescheduled_time = first_repeat(rescheduled_time, alert.repeat_days,
+                                                message.data["utterance"], self.lang)
+            # a copy tells when the moved alert rings, before the stored one changes
+            moved = deepcopy(alert)
+            if once:
+                moved.remove_repeat()
+            moved.is_all_day = False
+            moved.move(rescheduled_time)
+            next_ring = moved.expiration
+            if next_ring is None:
+                return self.speak_dialog("alert_expiration_past", wait=True)
+
+        alert.is_all_day = all_day
         rescheduled = self.alert_manager.reschedule_alert(alert, rescheduled_time, once)
         self._display_alert(rescheduled)
         dialog_data = get_alert_dialog_data(rescheduled, self.lang)
+        if rescheduled.has_repeat and next_ring and next_ring != rescheduled_time:
+            # a repeating alert whose time is over waits for its next day, and a
+            # time that a clock change skips is one hour later
+            dialog = "confirm_alert_recurring"
+            dialog_data["begin"] = spoken_day_and_clock(
+                next_ring, self.lang, datetime.now(next_ring.tzinfo).date())
+        elif dialog == "alert_rescheduled" and not dialog_data["name"]:
+            # a default-named alert has its name blanked; say the kind alone
+            dialog = "alert_rescheduled_unnamed"
         self.speak_dialog(dialog, dialog_data, wait=True)
         # ask if prenotification should be adjusted
         if rescheduled.prenotification:
@@ -513,23 +520,39 @@ class AlertSkill(ConversationalSkill):
                                          "alert_rescheduled_prenotification",
                                          dialog_data)
 
-    @intent_handler(IntentBuilder("RescheduleAlertAlt")
-                    .one_of("earlier", "later").optionally("next")
-                    .one_of("alarm", "reminder", "event", "timer")
-                    .optionally("question"))
-    def handle_reschedule_alert_alt(self, message: Message):
-        LOG.debug("alt schedule")
-        return self.handle_reschedule_alert(message)
+    @intent_handler("change_priority.intent")
+    def handle_change_priority(self, message: Message):
+        """
+        padacioso/padatious entry point for the priority branch of
+        `handle_change_properties`. change_priority.intent
+        carries no "priority" Adapt flag, so it is forced here before
+        delegating -- the voc_match fallback inside handle_change_properties
+        would also catch it, but doing it explicitly keeps the split
+        unambiguous regardless of phrasing.
+        """
+        message.data["priority"] = True
+        return self.handle_change_properties(message)
 
-    @intent_handler(IntentBuilder("ChangeProperties")
-                    .require("change").optionally("next")
-                    .one_of("alarm", "reminder", "event", "timer")
-                    .one_of("until", "repeat", "priority")
-                    .optionally("weekdays").optionally("weekends")
-                    .optionally("everyday").optionally("question"))
+    @intent_handler("change_repeat.intent")
+    def handle_change_repeat(self, message: Message):
+        """padacioso/padatious entry point for the repeat branch."""
+        message.data["repeat"] = True
+        return self.handle_change_properties(message)
+
+    @intent_handler("change_until.intent")
+    def handle_change_until(self, message: Message):
+        """padacioso/padatious entry point for the until/duration branch."""
+        message.data["until"] = True
+        return self.handle_change_properties(message)
+
     def handle_change_properties(self, message: Message):
         """
-        Intent to reschedule an alarm, reminder, event or timer
+        Reschedule an alarm, reminder, event or timer.
+
+        Reached only via handle_change_priority/handle_change_repeat/
+        handle_change_until (the padacioso/padatious file-intent entry
+        points, split by branch since a single .intent template can't
+        express a `one_of("until", "repeat", "priority")` constraint).
         :param message: Message associated with request
         """
         alert_type, spoken_type = get_alert_type_from_intent(message)
@@ -539,7 +562,15 @@ class AlertSkill(ConversationalSkill):
             return self.speak_dialog("error_no_scheduled_kind",
                                      {"kind": spoken_type}, wait=True)
 
-        if message.data.get("priority"):
+        utterance = message.data.get("utterance", "")
+        is_priority = message.data.get("priority") or \
+            voc_match(utterance, "priority", lang=self.lang)
+        is_until = message.data.get("until") or \
+            voc_match(utterance, "until", lang=self.lang)
+        is_repeat = message.data.get("repeat") or \
+            voc_match(utterance, "repeat", lang=self.lang)
+
+        if is_priority:
             old_priority = alert.priority
             priority = parse_alert_priority_from_message(message)
             if old_priority != priority:
@@ -548,7 +579,7 @@ class AlertSkill(ConversationalSkill):
                                   {"num": priority})
             else:
                 return self.speak_dialog("error_same_priority")
-        elif message.data.get("until"):
+        elif is_until:
             end = parse_end_condition_from_message(message)
             if end:
                 alert.until = end
@@ -556,14 +587,13 @@ class AlertSkill(ConversationalSkill):
                 self.speak_dialog("alert_rescheduled_end", dialog_data)
             else:
                 return self.speak_dialog("error_no_time", {"kind": spoken_type})
-        elif message.data.get("repeat"):
+        elif is_repeat:
             repeat = parse_repeat_from_message(message)
             if repeat:
-                if self.alert_manager.reschedule_repeat(alert, repeat):
-                    dialog_data = get_alert_dialog_data(alert, self.lang)
-                    self.speak_dialog("alert_rescheduled_repeat", dialog_data)
-                else:
-                    pass
+                if self.alert_manager.reschedule_repeat(alert, repeat) is None:
+                    return self.speak_dialog("alert_repeat_after_end")
+                dialog_data = get_alert_dialog_data(alert, self.lang)
+                self.speak_dialog("alert_rescheduled_repeat", dialog_data)
             else:
                 self.speak_dialog("error_no_repeat", {"kind": spoken_type})
         else:
@@ -572,36 +602,70 @@ class AlertSkill(ConversationalSkill):
         self._display_alert(alert)
         self.alert_manager.sync_dav_item(alert)
 
-    @intent_handler(IntentBuilder("ChangeMediaProperties")
-                    .require("change").optionally("next")
-                    .one_of("alarm", "reminder", "event", "timer")
-                    .require("playable"))
+    def _alarms_ringing_at(self, when: datetime) -> List[Alert]:
+        """
+        Pending alarms that ring at ``when``, to the minute, at their next
+        expiration or at a repeat of it
+        :param when: timezone-aware datetime to look for
+        """
+        return [alarm for alarm in self._get_alerts_list(AlertType.ALARM)
+                if alarm.rings_at(when)]
+
+    @intent_handler("change_media_properties.intent")
     def handle_change_media_properties(self, message: Message):
-
+        """
+        Intent handler for changing the media/sound played by an alert
+        :param message: Message associated with request
+        """
         alert_type, spoken_type = get_alert_type_from_intent(message)
-        alert: Alert = self._resolve_requested_alert(message, alert_type)
+        ringing = None
+        if alert_type == AlertType.ALARM:
+            # a time in the media part ("make my alarm play jazz at 6") asks for
+            # a new alarm, unless an existing alarm already rings at that time
+            requested = parse_media_time_from_message(message)
+            if requested:
+                ringing = self._alarms_ringing_at(requested)
+                if not ringing:
+                    return self.handle_create_alarm(message)
+        alert: Alert = self._resolve_requested_alert(
+            message, alert_type, alerts=ringing, ask_if_unmatched=bool(ringing))
 
-        old_media = alert.media_type
-        new_media = get_media_source_from_intent(message)
-        if new_media == "file":
+        if alert is None:
+            return self.speak_dialog("error_no_scheduled_kind",
+                                     {"kind": spoken_type}, wait=True)
+
+        old_source = alert.media_source
+        if isinstance(old_source, dict):
+            old_source = old_source.get("title") or message.data.get("media")
+        source = get_media_source_from_intent(message)
+        if source == "file":
             audio = parse_audio_file_from_message(message)
-            if audio:
-                alert.audio_file = f"file:/{audio}"
-            else:
+            if not audio:
                 return self.speak_dialog("error_no_script", {"kind": spoken_type})
-
-        if old_media:
-            self.speak_dialog("media_type_changed",
-                              {"old": translate(old_media, lang=self.lang),
-                               "new": translate(new_media, lang=self.lang)})
+            alert.audio_file = f"file:/{audio}"
+            new_source = audio
+        elif source is None:
+            return self.speak_dialog("error_no_script", {"kind": spoken_type})
         else:
-            self.speak_dialog("media_type_set",
-                              {"new": translate(new_media, lang=self.lang)})
+            if not self.bus.wait_for_response(Message("ovos.common_play.ping"),
+                                              "ovos.common_play.pong"):
+                return self.speak_dialog("ocp_missing")
+            ocp_result = self._ocp_query(message)
+            if ocp_result is None:
+                return self.speak_dialog("ocp_breaking_up")
+            alert.ocp_request = ocp_result
+            new_source = message.data.get("mediakind") or ocp_result.get("title", "")
+        self.alert_manager.write_cache_now()
+        self.alert_manager.sync_dav_item(alert)
+
+        if old_source:
+            self.speak_dialog("media_type_changed",
+                              {"old": old_source, "new": new_source})
+        else:
+            self.speak_dialog("media_type_set", {"new": new_source})
 
     # Query Alerts
-    @intent_handler(IntentBuilder("ListAlerts").require("query")
-                    .one_of("alarm", "reminder", "event", "alert", "remind")
-                    .optionally("and").optionally("stored"))
+    @intent_handler("list_alerts.intent")
     def handle_event_timeframe_check(self, message: Message):
         """
         Intent to check if there are events stored at a given datetime /
@@ -610,6 +674,12 @@ class AlertSkill(ConversationalSkill):
             Are there any events pending between monday 10:00 am and 12:00 am
             Are there any events stored on tuesday
             Are there any events at 8 pm
+
+        Two sibling intent files used to carry their own copies of these
+        timeframe/plain-list phrasings and route here alongside this one --
+        all three names already resolved to this one handler, so folding
+        their template lines into this file changes only which file the
+        phrasings live in, not any dispatch or dialog behaviour.
         :param message: Message associated with request
         """
         normalizer = UtteranceNormalizerPlugin.get_normalizer(lang=self.lang)
@@ -618,12 +688,12 @@ class AlertSkill(ConversationalSkill):
         begin, end = parse_timeframe_from_message(message)
 
         # week range
-        if self.voc_match("week", utterance, lang=self.lang):
-            now = datetime.now(get_default_tz())
+        if self.voc_match(utterance, "week", lang=self.lang):
+            now = datetime.now(get_session_tz(message))
             # hack bc LF return None on "this week"
             begin, end = get_week_range(begin or now)
         elif not begin and not end:
-            if self.voc_match("next", utterance, lang=self.lang):
+            if self.voc_match(utterance, "next", lang=self.lang):
                 return self.handle_next_alert(message)
             return self.handle_list_all_alerts(message)
 
@@ -659,7 +729,7 @@ class AlertSkill(ConversationalSkill):
 
         self._display_alerts(alert_type, alerts_list)
 
-        if message.data.get("alert"):
+        if alert_type == AlertType.ALL:
             kinds = {(a.alert_type.value, spoken_alert_type(a.alert_type))
                      for a in alerts_list if a.expiration is not None}
         else:
@@ -716,7 +786,7 @@ class AlertSkill(ConversationalSkill):
 
         self.speak_dialog(dialog, data, wait=True)
 
-    @intent_handler(IntentBuilder("TimerStatus").one_of("time", "timer").require("remaining").optionally("query"))
+    @intent_handler("timer_status.intent")
     def handle_timer_status(self, message: Message):
         """
         Intent handler to handle request for timer status (name optional)
@@ -734,7 +804,7 @@ class AlertSkill(ConversationalSkill):
         for i, timer in enumerate(user_timers):
             dialog_data = get_alert_dialog_data(timer, self.lang)
             if not dialog_data["name"] and len(user_timers) > 1:
-                dialog_data["name"] = pronounce_number(i + 1, ordinals=True)
+                dialog_data["name"] = spoken_number(i + 1, self.lang, "timer_status", ordinal=True)
             self.speak_dialog("timer_status", dialog_data, wait=True)
 
     # TODO - connect this to naptime skill - mycroft.awoken bus message
@@ -749,15 +819,17 @@ class AlertSkill(ConversationalSkill):
         if missed_alerts:  # TODO: Unit test this DM
             self.speak_dialog("list_alert_missed_intro", wait=True)
             for alert in missed_alerts:
-                data = get_alert_dialog_data(alert, self.lang)
+                data = get_alert_dialog_data(alert, self.lang, at=True)
                 self.speak_dialog("list_alert_missed", data, wait=True)
-                self._dismiss_alert(alert.ident, speak=False)
+                if alert.ident in self.alert_manager.active_alerts:
+                    # its next occurrence rings now, and goes on
+                    self.alert_manager.rm_alert(alert.ident, AlertState.MISSED)
+                else:
+                    self._dismiss_alert(alert.ident, speak=False)
         else:
             self.speak_dialog("list_alert_none_missed", wait=True)
 
-    @intent_handler(IntentBuilder("CancelAlert").require("cancel")
-                    .optionally("stored").optionally("next").optionally("and")
-                    .one_of("alarm", "timer", "reminder", "event", "alert"))
+    @intent_handler("cancel_alert.intent")
     def handle_cancel_alert(self, message: Message):
         """
         Intent handler to handle request to cancel alerts
@@ -772,6 +844,23 @@ class AlertSkill(ConversationalSkill):
         else:
             alerts = self._get_alerts_list(alert_type,
                                            disposition=AlertState.PENDING)
+        # the time or the name behind "except" is of an alert that stays
+        if alerts and has_exception(message, alerts):
+            self.speak_dialog("error_nothing_to_cancel", wait=True)
+            return
+        # an alarm asked for by its clock time is never another alarm. The kind
+        # is ALL for a word that alarm.voc does not have: da "alarmen"
+        at_clock, half_is_open = alerts_at_requested_clock(message, alerts) \
+            if alerts and alert_type in (AlertType.ALARM, AlertType.ALL) and not (begin and end) \
+            else (None, False)
+        if alerts and at_clock is None and not (begin and end) \
+                and means_no_alert_at_clock(message, alerts):
+            at_clock = []
+        if at_clock is not None:
+            alerts = at_clock
+            if not alerts:
+                self.speak_dialog("error_nothing_to_cancel", wait=True)
+                return
         # Notify nothing to cancel
         if not alerts:
             if alert_type in (AlertType.ALL, AlertType.UNKNOWN):
@@ -785,16 +874,29 @@ class AlertSkill(ConversationalSkill):
         if message.data.get("stored") or (begin and end):
             # TODO add saveguard for DAV conten?
             for alert in alerts:
-                self._dismiss_alert(alert.ident, drop_dav=True)
+                self._cancel_alert(alert.ident)
             return self.speak_dialog("confirm_cancel_timeframe" if begin else "confirm_cancel_all",
                                      {"kind": spoken_type, "num": len(alerts)},
                                      wait=True)
+        elif half_is_open and not message.data.get("next"):
+            if len(alerts) > 1:
+                alerts = self._ask_which_by_time(alerts)
+            for alert in alerts:
+                self._cancel_alert(alert.ident)
+                self.speak_dialog("confirm_cancel_alert",
+                                  {"kind": spoken_type, "name": self._spoken_option(alert, alerts)},
+                                  wait=True)
+            if not alerts:
+                self.speak_dialog("error_nothing_to_cancel", wait=True)
+            return
         # Only one candidate alert
         elif len(alerts) == 1 or message.data.get("next"):
             alert = alerts[0]
         # Resolve the requested alert
         else:
-            alert = self._resolve_requested_alert(message, alert_type)
+            alert = self._resolve_requested_alert(message, alert_type) if at_clock is None \
+                else self._resolve_requested_alert(message, alert_type, alerts=at_clock,
+                                                   ask_if_unmatched=True)
 
             if alert is None:
                 self.speak_dialog("error_nothing_to_cancel", wait=True)
@@ -803,19 +905,27 @@ class AlertSkill(ConversationalSkill):
         # if default name, replace alert_type substring
         name = alert.alert_name.replace(spoken_type, "").strip()
 
-        self._dismiss_alert(alert.ident, drop_dav=True)
+        self._cancel_alert(alert.ident)
         self.speak_dialog('confirm_cancel_alert',
                           {'kind': spoken_type,
                            'name': name}, wait=True)
 
     # Todo Lists
     #@killable_intent()
-    @intent_handler(IntentBuilder("CreateList").require("create").require("list"))
+    @intent_handler("create_list.intent")
     def handle_create_todo(self, message: Message, alert: Optional[Alert] = None):
         """
         Intent to create a todo list
         :param message: Message associated with request
         """
+        # NOTE: `alert` is only ever passed by the internal redirect from
+        # handle_create_reminder (an under-specified reminder that turned
+        # out to be a todo). A direct create_list.intent match never passes
+        # it. This distinguishes the two cases below; previously this was
+        # inferred from `"list" in message.data`, an Adapt-only artifact
+        # (the required "list" keyword tag) that padacioso's create_list.intent
+        # does not set.
+        direct_call = alert is None
         if alert:
             name = alert.alert_name
         else:
@@ -836,16 +946,13 @@ class AlertSkill(ConversationalSkill):
                                         spoken_alert_type(AlertType.TODO, self.lang))
         self.alert_manager.add_alert(alert)
         # NOTE: the alert might be a redirected reminder
-        if "list" in message.data:
+        if direct_call:
             return self.handle_add_subitem_to_todo(message)
 
         self.speak_dialog("confirm_todo_set", wait=True)
 
     #@killable_intent()
-    @intent_handler(
-        IntentBuilder("AddListSubitems")
-        .require("create").require("list").require("items")
-    )
+    @intent_handler("add_list_subitems.intent")
     def handle_add_subitem_to_todo(self, message: Message):
         """
         Intent to add a/multiple subitems to an existing todo list (eg shopping)
@@ -879,13 +986,10 @@ class AlertSkill(ConversationalSkill):
             self.alert_manager.add_alert(alert)
         self.speak_dialog(
             "list_todo_subitems_added",
-            {"num": pronounce_number(len(items))},
+            {"num": spoken_number(len(items), self.lang, "list_todo_subitems_added")},
         )
 
-    @intent_handler(
-        IntentBuilder("QueryListNames")
-        .require("query").require("list").optionally("stored")
-    )
+    @intent_handler("query_list_names.intent")
     def handle_query_todo_list_names(self, message: Message):
         """
         Intent to get a list of todos (todos WITH subitems)
@@ -900,21 +1004,48 @@ class AlertSkill(ConversationalSkill):
                 self._display_list(todos)
             self.speak_dialog(
                 "list_todo_lists",
-                {"num": pronounce_number(len(names)),
+                {"num": spoken_number(len(names), self.lang, "list_todo_lists"),
                  "lists": join_word_list(names, connector="and", sep=",", lang=self.lang)},
             )
         else:
             self.speak_dialog("list_todo_no_lists")
 
-    @intent_handler(
-        IntentBuilder("QueryTodoEntries")
-        .require("query").require("todo").optionally("items")
-        .optionally("stored")
-    )
-    def handle_query_todo_reminder_names(self, message: Message):
+    def _is_todo_kind(self, message: Message) -> bool:
         """
-        Intent to get a list of todos (todos WITHOUT subitems)
+        Tell the todo kind of a list intent from the list kind.
+
+        The list intents fill `{list_name}` with the list the user named, and
+        the todo list is one of those names. A `list_name` that todo.voc does
+        not hold asks for a named list. A `list_name` that todo.voc holds asks
+        for the todo list, unless a stored list has that name: a list the user
+        called "notes" stays reachable. With no `list_name`, the todo
+        vocabulary in the utterance decides.
         :param message: Message associated with request
+        :returns: True if the request is about the todo list as a whole
+        """
+        list_name = message.data.get("list_name")
+        if list_name:
+            if not voc_match(list_name, "todo", lang=self.lang):
+                return False
+            return not any(alert.children for alert in
+                           self._get_alerts_list(AlertType.TODO, name=list_name))
+        return bool(voc_match(message.data.get("utterance", ""), "todo",
+                              lang=self.lang))
+
+    @intent_handler("query_list_entries.intent")
+    def handle_query_list_entries(self, message: Message):
+        """
+        Intent to read out list contents, dispatching on the kind of list asked
+        for: the todo list as a whole, or the entries of one named list
+        :param message: Message associated with request
+        """
+        if self._is_todo_kind(message):
+            return self._speak_todo_reminder_names()
+        return self.handle_todo_list_entries(message)
+
+    def _speak_todo_reminder_names(self):
+        """
+        Speak the list of todos (todos WITHOUT subitems)
         """
         # only todos without children (and parents)
         todos = self.alert_manager.get_unconnected_alerts(type=AlertType.TODO)
@@ -929,10 +1060,6 @@ class AlertSkill(ConversationalSkill):
         else:
             self.speak_dialog("list_todo_no_reminder")
 
-    @intent_handler(
-        IntentBuilder("QueryListEntries")
-        .require("query").require("list").require("items")
-    )
     def handle_todo_list_entries(self, message: Optional[Message] = None, alert: Optional[Alert] = None):
         """
         Intent to get the items from a specific todo list
@@ -962,13 +1089,20 @@ class AlertSkill(ConversationalSkill):
             time.sleep(2)
 
     #@killable_intent()
-    @intent_handler(
-        IntentBuilder("DeleteListEntries")
-        .require("delete").require("items").require("list").optionally("stored")
-    )
-    def handle_delete_todo_list_entries(self, message: Message):
+    @intent_handler("delete_list_entries.intent")
+    def handle_delete_list_entries(self, message: Message):
         """
-        Intent to delete one or more todo items
+        Intent to delete list items, dispatching on the kind of list asked for:
+        the todo list as a whole, or the entries of one named list
+        :param message: Message associated with request
+        """
+        if self._is_todo_kind(message):
+            return self._delete_todo_entries(message)
+        return self._delete_list_entries(message)
+
+    def _delete_list_entries(self, message: Message):
+        """
+        Delete one or more items from a named list
         :param message: Message associated with request
         """
         todo = self._resolve_requested_alert(message,
@@ -976,9 +1110,16 @@ class AlertSkill(ConversationalSkill):
                                              dialog="list_item_delete_selection_intro")
 
         if todo is None:
-            return
+            # A matched intent must answer. This returned silently, so
+            # "delete everything from my shopping list" matched and said
+            # nothing at all when no list was stored. The sibling handler
+            # `handle_add_list_subitems` already speaks this dialog on the
+            # same condition.
+            name = parse_alert_name_from_message(message)
+            return self.speak_dialog("list_todo_dont_exist", {"name": name})
 
-        if message.data.get("stored"):
+        if message.data.get("stored") or voc_match(message.data.get("utterance", ""),
+                                                    "stored", lang=self.lang):
             to_delete = [todo.alert_name for todo in
                          self.alert_manager.get_children(todo.ident)]
         else:
@@ -1002,19 +1143,23 @@ class AlertSkill(ConversationalSkill):
                 self.speak_dialog("list_todo_dont_exist", {"name": item})
                 deleted.remove(item)
         self.speak_dialog("list_todo_num_deleted",
-                          {"num": pronounce_number(len(deleted))})
+                          {"num": spoken_number(len(deleted), self.lang, "list_todo_num_deleted")})
 
     #@killable_intent()
-    @intent_handler(
-        IntentBuilder("DeleteList")
-        .require("delete").require("list")
-    )
+    @intent_handler("delete_list.intent")
     def handle_delete_todo_list(self, message: Message):
+        """
+        Intent handler for deleting a named todo list and its entries
+        :param message: Message associated with request
+        """
+        if self._is_todo_kind(message):
+            return self._delete_todo_entries(message)
+        name = parse_alert_name_from_message(message)
         todo = self._resolve_requested_alert(message,
                                              AlertType.TODO)
 
         if todo is None:
-            return
+            return self.speak_dialog("list_todo_dont_exist", {"name": name})
 
         children = self.alert_manager.get_children(todo.ident)
         for child in children:
@@ -1022,20 +1167,19 @@ class AlertSkill(ConversationalSkill):
         self.alert_manager.mark_todo_complete(todo)
         self.speak_dialog("list_deleted", {"name": todo.alert_name})
 
-    #@killable_intent()
-    @intent_handler(
-        IntentBuilder("DeleteTodoEntries")
-        .require("delete").require("todo").optionally("items").optionally("stored")
-    )
-    def handle_delete_todo_entries(self, message: Message):
-
+    def _delete_todo_entries(self, message: Message):
+        """
+        Delete one or more entries from the todo list
+        :param message: Message associated with request
+        """
         name = parse_alert_name_from_message(message)
         todos = self.alert_manager.get_unconnected_alerts(type=AlertType.TODO)
 
         if not todos:
             return self.speak_dialog("list_todo_no_reminder")
 
-        if message.data.get("stored"):
+        if message.data.get("stored") or voc_match(message.data.get("utterance", ""),
+                                                    "stored", lang=self.lang):
             to_delete = [todo.alert_name for todo in todos]
         elif name:
             to_delete = [name]
@@ -1061,15 +1205,10 @@ class AlertSkill(ConversationalSkill):
                 self.speak_dialog("list_todo_dont_exist", {"name": item})
                 deleted.remove(item)
         self.speak_dialog("list_todo_num_deleted",
-                          {"num": pronounce_number(len(deleted), lang=self.lang)})
+                          {"num": spoken_number(len(deleted), self.lang, "list_todo_num_deleted")})
 
     # Query DAV
-    @intent_handler(
-        IntentBuilder("CalendarList")
-        .require("query")
-        .require("calendar")
-        .require("choice")
-    )
+    @intent_handler("calendar_list.intent")
     def handle_speak_calendar_list(self, message: Message):
         """
         Intent to get a list of DAV calendars accessable
@@ -1087,10 +1226,7 @@ class AlertSkill(ConversationalSkill):
                                                                       connector="and", sep=",", lang=self.lang)},
             )
 
-    @intent_handler(
-        IntentBuilder("DAVSync")
-        .require("synchronize").one_of("calendar", "event", "reminder")
-    )
+    @intent_handler("dav_sync.intent")
     def handle_dav_sync(self, message: Message):
         """
         Handler to synchronize with DAV services on demand
@@ -1118,11 +1254,7 @@ class AlertSkill(ConversationalSkill):
         duration = spoken_duration(alert.expiration,
                                    anchor_time or alert.created,
                                    self.lang)
-        # This is patching LF type annotation bug
-        # noinspection PyTypeChecker
-        spoken_alert_time = \
-            nice_time(alert.expiration, lang=self.lang,
-                      use_24hour=self.use_24hour, use_ampm=not self.use_24hour)
+        spoken_alert_time = spoken_clock(alert.expiration, self.lang)
 
         # Schedule alert expirations
         self.alert_manager.add_alert(alert)
@@ -1154,10 +1286,7 @@ class AlertSkill(ConversationalSkill):
 
         # Get spoken repeat interval
         if alert.repeat_frequency:
-            repeat_interval = spoken_duration(
-                alert.expiration + alert.repeat_frequency,
-                alert.expiration,
-                self.lang)
+            repeat_interval = spoken_duration(alert.repeat_frequency, lang=self.lang)
         elif len(alert.repeat_days) == 7:
             repeat_interval = translate("day", lang=self.lang)
         elif alert.repeat_days == WEEKDAYS:
@@ -1279,12 +1408,11 @@ class AlertSkill(ConversationalSkill):
                         for alert in active:
                             self._snooze_alert(alert, snooze_duration)
                         self.speak_dialog("confirm_snooze_alert",
-                                          {"duration": nice_duration(round(duration.total_seconds()),
-                                                                     lang=self.lang)})
+                                          {"duration": spoken.spoken_duration(self.lang, round(duration.total_seconds()))})
                         break
             else:
                 # failed to understand what alert we should snooze/dismiss, prompt user to ask again
-                self.speak_dialog("please.repeat", listen=True)
+                self.speak_dialog("please_repeat", expect_response=True)
 
     def _get_response_cascade(self, dialog: str = "",
                               data: Optional[dict] = None,
@@ -1307,29 +1435,52 @@ class AlertSkill(ConversationalSkill):
             alert_type: AlertType,
             tokens=None,
             disposition: AlertState = AlertState.PENDING,
-            dialog: str = "pick_multiple_entries"
+            dialog: str = "pick_multiple_entries",
+            alerts: Optional[List[Alert]] = None,
+            ask_if_unmatched: bool = False
     ) -> Optional[Alert]:
         """
         Resolve a valid requested alert from a user intent
         :param message: Message associated with the request
         :param alert_type: AlertType to consider
-        :param alerts: List of Alert objects to resolve from
+        :param alerts: List of Alert objects to resolve from, default all pending
+        :param ask_if_unmatched: ask the user to pick from ``alerts`` when none matches
         :returns: best matched Alert from alerts or None
         """
         tokens = tokens or tokenize_utterance(message)
         requested_time, requested_name = parse_alert_name_and_time_from_message(message, tokens)
 
-        alerts = self._get_alerts_list(alert_type,
-                                       disposition=disposition)
+        if alerts is None:
+            alerts = self._get_alerts_list(alert_type,
+                                           disposition=disposition)
         if not alerts:
             return None
 
         # List handling (except lists in the process of creation)
-        if alert_type == AlertType.TODO and message.data.get("list") and \
-                not message.data.get("create"):
+        utterance = message.data.get("utterance", "")
+        has_list = message.data.get("list") or voc_match(utterance, "list", lang=self.lang)
+        has_create = message.data.get("create") or voc_match(utterance, "create", lang=self.lang)
+        if alert_type == AlertType.TODO and has_list and not has_create:
             alerts = list(filter(lambda alert: alert.children, alerts))
 
-        if message.data.get("next") or len(alerts) == 1:
+        # A padacioso match carries no ``next`` flag, so read "next" from
+        # the words left once the time is parsed out: "the next event two
+        # hours earlier" keeps it, "the baseball event to next monday" does
+        # not, as "next monday" is the time.
+        # An alert whose own name holds the word, such as "next steps", is
+        # named by the request rather than asked for as the next one.
+        if not message.data.get("next") and requested_name:
+            spoken = requested_name.lower()
+            named = [alert for alert in alerts
+                     if alert.alert_name and voc_match(alert.alert_name, "next",
+                                                       lang=self.lang)
+                     and re.search(r"(?<!\w)" + re.escape(
+                         alert.alert_name.lower()) + r"(?!\w)", spoken)]
+            if named:
+                return self._pick_one_by_name(named, dialog)
+        asks_next = message.data.get("next") or (
+            requested_name and voc_match(requested_name, "next", lang=self.lang))
+        if asks_next or len(alerts) == 1:
             return alerts[0]
         elif not any((requested_name, requested_time)):
             return self._pick_one_by_name(alerts, dialog)
@@ -1356,7 +1507,8 @@ class AlertSkill(ConversationalSkill):
             if match_acc >= 90:
                 candidates.append((match_acc, alert,))
         if not candidates:
-            return None
+            return self._pick_one_by_name(alerts, dialog) \
+                if ask_if_unmatched else None
 
         candidates.sort(key=lambda match: match[0], reverse=True)
         return self._pick_one_by_name([alert for _, alert in candidates],
@@ -1388,31 +1540,39 @@ class AlertSkill(ConversationalSkill):
             return alerts[spoken_list.index(choice)]
         return alerts[0]
 
-    def _pick_one_by_time(self, alerts: List[Alert], dialog: str = ""):
+    def voc_match(self, utt: str, voc_filename: str, *args, **kwargs) -> bool:
+        """get_response drops each answer with a word of cancel.voc, but "cancel
+        the evening one" names an alert."""
+        if voc_filename == "cancel" and _CANCEL_IS_AN_ANSWER.get():
+            return False
+        return super().voc_match(utt, voc_filename, *args, **kwargs)
+
+    def _ask_which_by_time(self, alerts: List[Alert]) -> List[Alert]:
         """
-        Narrow down a search list by asking the user which alert to pick (by expiration)
+        Ask the user which alerts to pick, by the time of each
         :param alerts: List of alerts to choose from
-        :param dialog: which dialog to speak
+        :returns: the alerts that the answer names, none when it is not clear
         """
-        if not alerts:
-            return None
-        # we have to create our own "ask selection", as there is no way to pick from
-        # spoken datetimes
-        if len(alerts) > 1:
-            alerts.sort(key=lambda x: x.expiration)
-            spoken_list = [
-                f"{pronounce_number(i + 1)}. \
-                    {nice_date_time(alert.expiration, use_24hour=self.use_24hour, use_ampm=not self.use_24hour, lang=self.lang)}"
-                for i, alert in enumerate(alerts)
-            ]
-            self.speak(join_word_list(spoken_list, connector="and", sep=",", lang=self.lang), wait=True)
-            idx = self.get_response("alert_list_choose_between",
-                                    validator=validate_number,
-                                    data=dict(length=len(spoken_list)))
-            if idx:
-                return alerts[idx - 1]
-            return None
-        return alerts[0]
+        alerts = sorted(alerts, key=lambda alert: alert.expiration.timestamp())
+        for number, alert in enumerate(alerts, 1):
+            self.speak(f"{spoken_number(number, self.lang)}, {self._spoken_option(alert, alerts)}",
+                       wait=True)
+        token = _CANCEL_IS_AN_ANSWER.set(True)
+        try:
+            answer = self.get_response("alert_list_choose_between", {"length": len(alerts)})
+        finally:
+            _CANCEL_IS_AN_ANSWER.reset(token)
+        return alerts_in_answer(answer, alerts, self.lang) if answer else []
+
+    def _spoken_option(self, alert: Alert, alerts: List[Alert]) -> str:
+        """The name that the user chose for an alert, its clock time with the
+        half of the day, and its day when another alert has the same clock time"""
+        clocks = [other.expiration.time() for other in alerts]
+        parts = [alert.alert_name] if has_chosen_name(alert, self.lang) else []
+        if clocks.count(alert.expiration.time()) > 1:
+            parts.append(spoken_day(alert.expiration, self.lang))
+        parts.append(spoken_clock(alert.expiration, self.lang, part_of_day=True))
+        return ", ".join(parts)
 
     # Static parser methods
     def _event_get_alerts(self, message):
@@ -1444,6 +1604,121 @@ class AlertSkill(ConversationalSkill):
 
         data = {alert.ident: alert.serialize for alert in matched}
         self.bus.emit(message.response(data))
+
+    def _event_create_alert(self, message):
+        """
+        Create an alert for another skill: ``ovos.alerts.create``, answered on
+        ``ovos.alerts.create.response`` with ``{ok, ident, alert}`` or
+        ``{ok: false, error}``. Nothing is spoken - the asking skill speaks.
+
+        Data: ``alert_type`` (alarm, timer, reminder, event, todo), ``name``,
+        ``expiration`` (ISO 8601; without an offset, the session's time zone),
+        ``duration`` (seconds, for a timer instead of ``expiration``),
+        ``until`` (ISO: an event's end, or the last repeat), ``repeat_days``
+        (weekdays, 0 = Monday), ``repeat_frequency`` (seconds),
+        ``prenotification`` (seconds before), ``lang``. A todo without a time
+        is a list; with ``list`` (the list's ident or name) it is an item on
+        that list.
+        """
+        data = message.data or {}
+        try:
+            alert = self._alert_from_data(data, message)
+        except (KeyError, ValueError, TypeError) as e:
+            self.bus.emit(message.response({"ok": False, "error": str(e)}))
+            return
+        ident = self.alert_manager.add_alert(alert)
+        if alert.expiration:
+            self._update_homescreen(alert)
+        self.bus.emit(message.response({"ok": True, "ident": ident,
+                                        "alert": alert.serialize}))
+
+    def _alert_from_data(self, data: dict, message) -> Alert:
+        from ovos_skill_alerts.util import Weekdays
+        from ovos_skill_alerts.util.parse_utils import get_default_alert_name
+        kind = str(data.get("alert_type", "")).upper()
+        if kind not in ("ALARM", "TIMER", "REMINDER", "EVENT", "TODO"):
+            raise ValueError("alert_type: alarm, timer, reminder, event or todo")
+        alert_type = AlertType[kind]
+        lang = data.get("lang") or self.lang
+        tz = get_session_tz(message)
+        name = str(data.get("name") or "").strip()
+
+        def when(key):
+            if not data.get(key):
+                return None
+            t = datetime.fromisoformat(str(data[key]))
+            return t if t.tzinfo else t.replace(tzinfo=tz)
+
+        if alert_type == AlertType.TODO:
+            if not name:
+                raise ValueError("a todo needs a name")
+            listed = data.get("list")
+            if not listed:
+                if any(not a.related_to and a.alert_name.lower() == name.lower()
+                       for a in self._get_alerts_list(AlertType.TODO)):
+                    raise ValueError(f"a list called {name!r} exists")
+                return Alert.create(alert_name=name, alert_type=AlertType.TODO,
+                                    dav_type=DAVType.VTODO, lang=lang)
+            # a list is a todo that is no list's item (an empty one has no children yet)
+            lists = [a for a in self._get_alerts_list(AlertType.TODO)
+                     if not a.related_to
+                     and (a.ident == listed or a.alert_name.lower() == str(listed).lower())]
+            if not lists:
+                raise ValueError(f"no list {listed!r}")
+            parent = lists[0]
+            return Alert.create(alert_name=name, alert_type=AlertType.TODO,
+                                dav_calendar=parent.calendar, dav_service=parent.service,
+                                context=dict(related_to=parent.ident), lang=lang)
+
+        expiration = when("expiration")
+        # the name of a timer is its length from "created", and an expiration has whole seconds
+        now = datetime.now(tz).replace(microsecond=0)
+        if alert_type == AlertType.TIMER and data.get("duration") is not None:
+            duration = timedelta(seconds=float(data["duration"]))
+            if duration <= timedelta(0):
+                raise ValueError("expiration is in the past")
+            expiration = add_elapsed(now, duration)
+        if expiration is None:
+            raise ValueError("expiration (or duration, for a timer) is needed")
+        repeat_days = {Weekdays(int(d)) for d in data.get("repeat_days") or []} or None
+        pre = data.get("prenotification")
+        alert = Alert.create(
+            expiration=expiration,
+            alert_name=name or get_default_alert_name(expiration, alert_type, tz, now, lang),
+            alert_type=alert_type,
+            dav_type=DAVType.VTODO if alert_type == AlertType.REMINDER else DAVType.VEVENT,
+            repeat_days=repeat_days,
+            repeat_frequency=int(data["repeat_frequency"]) if data.get("repeat_frequency") else None,
+            until=when("until"),
+            prenotification=-abs(int(pre)) if pre else None,
+            context={"created": now.timestamp()},
+            message_context=message.context, lang=lang, timezone=tz)
+        if alert.expiration is None:
+            raise ValueError("expiration is in the past")
+        return alert
+
+    def _event_cancel_alert(self, message):
+        """
+        Cancel an alert for another skill: ``ovos.alerts.cancel`` with
+        ``{ident}``, answered on ``ovos.alerts.cancel.response`` ``{ok}``. An
+        item on a list is marked done (on a CalDAV server too); anything else
+        is removed, as when cancelled by voice. Nothing is spoken.
+        """
+        ident = (message.data or {}).get("ident")
+        if not isinstance(ident, str):
+            self.bus.emit(message.response({"ok": False, "error": "ident must be a string"}))
+            return
+        if self.alert_manager.get_alert_status(ident) == AlertState.REMOVED:
+            self.bus.emit(message.response({"ok": False, "error": "not found"}))
+            return
+        alert = self.alert_manager.get_alert(ident)
+        if alert.alert_type == AlertType.TODO and alert.related_to:
+            self.alert_manager.mark_todo_complete(alert)
+        else:
+            for child in self.alert_manager.get_children(ident):
+                self.alert_manager.mark_todo_complete(child)
+            self._cancel_alert(ident)
+        self.bus.emit(message.response({"ok": True, "ident": ident}))
 
     def _get_alerts_list(self,
                          alert_type: AlertType,
@@ -1711,7 +1986,8 @@ class AlertSkill(ConversationalSkill):
             self._snooze_alert(alert)
             self.speak_dialog("confirm_snooze_alert",
                               {"name": alert.alert_name,
-                               "duration": nice_duration(self.snooze_duration, lang=self.lang)},
+                               "duration": spoken.spoken_duration(
+                                   self.lang, round(self.snooze_duration.total_seconds()))},
                               wait=True)
 
     def _gui_dismiss_notification(self, message):
@@ -1726,12 +2002,12 @@ class AlertSkill(ConversationalSkill):
         alert = Alert.from_dict(message.data['alert'])
         alert_id = alert.ident
         if alert_id in self.alert_manager.active_alerts:
-            self.alert_manager.rm_alert(alert_id)
+            self.alert_manager.rm_alert(alert_id, AlertState.ACTIVE)
             self.speak_dialog("confirm_dismiss_alert",
                               {"kind": spoken_alert_type(alert.alert_type)})
         elif alert_id in self.alert_manager.missed_alerts:
             #self.alert_manager.dismiss_missed_alert(alert_id)
-            self.alert_manager.rm_alert(alert_id)
+            self.alert_manager.rm_alert(alert_id, AlertState.MISSED)
         # the notification has to be explicitly removed to not force the user to
         # additionally push the trashbin button
         # TODO: remove with https://github.com/OpenVoiceOS/ovos-skill-homescreen/pull/92
@@ -1767,7 +2043,8 @@ class AlertSkill(ConversationalSkill):
                 "alert_prenotification",
                 {
                     "reminder": alert.alert_name,
-                    "time_until": nice_duration(alert.time_to_expiration, lang=self.lang),
+                    "time_until": spoken.spoken_duration(
+                        self.lang, int(alert.time_to_expiration.total_seconds())),
                 },
             )
             time.sleep(min(20, self.alert_timeout_seconds))
@@ -1815,12 +2092,14 @@ class AlertSkill(ConversationalSkill):
         if alert.alert_type == AlertType.TIMER:
             escalate = False
 
+        # seconds between two increments of 10% vol, 0 without escalation
+        steps = 0
         if escalate:
-            volume = 0.1
-            # half of the time play on full loudness, increments of 10% vol
-            steps = int(timeout / 2 / ((max_volume - volume) / 0.1))
-        else:
-            volume = max_volume
+            max_volume = max(max_volume, 0.1)
+            if max_volume > 0.1:
+                # half of the time play on full loudness
+                steps = int(timeout / 2 / ((max_volume - 0.1) / 0.1))
+        volume = 0.1 if steps else max_volume
         self.bus.emit(Message("mycroft.volume.set", {"percent": volume}))
 
         alert_id = alert.ident
@@ -1834,19 +2113,14 @@ class AlertSkill(ConversationalSkill):
                 alert.ocp_request = None
 
         if not alert.ocp_request:
-            if alert.audio_file:
-                LOG.debug(alert.audio_file)
+            to_play = alert.audio_file and self._find_sound(alert.audio_file)
+            if to_play:
                 self.speak_dialog("expired_audio_alert_intro", wait=True)
-                to_play = self.find_resource(alert.audio_file, "snd")
             elif alert.alert_type == AlertType.ALARM:
                 to_play = self.alarm_sound_file
             elif alert.alert_type == AlertType.TIMER:
                 to_play = self.timer_sound_file
-            else:
-                LOG.error(f"Audio File Not Specified")
-                to_play = None
-
-            if not to_play:
+            else:  # a reminder or an event has no default sound
                 self._speak_notify_expired(alert)
                 return
 
@@ -1856,9 +2130,9 @@ class AlertSkill(ConversationalSkill):
         while self.alert_manager.get_alert_status(alert_id) == \
                 AlertState.ACTIVE and secs_played < timeout:
             secs_played += 1
-            if escalate and secs_played % steps == 0 \
+            if steps and secs_played % steps == 0 \
                     and volume < max_volume:
-                volume_step = min(0.1, self.play_volume - volume)
+                volume_step = min(0.1, max_volume - volume)
                 volume = round(volume + volume_step, 2)
                 _data = {'play_sound': False}
                 if volume_step != 0.1:
@@ -1910,7 +2184,7 @@ class AlertSkill(ConversationalSkill):
 
         while result is None:
             query = self.get_response(dialog, {"kind": kind})
-            if query is None or voc_match("cancel", query, self.lang):
+            if query is None or voc_match(query, "cancel", self.lang):
                 break
 
             if dialog == "alarm_ocp_request":
@@ -1950,6 +2224,17 @@ class AlertSkill(ConversationalSkill):
         # deativate skill if no more active alerts
         if not self.alert_manager.get_active_alerts():
             self.deactivate()
+
+    def _cancel_alert(self, alert_id: str):
+        """Remove every copy of an alert, on the DAV server too: the one that
+        rings, the one that was missed and the next occurrence."""
+        dropped = False
+        for _ in range(3):
+            if self.alert_manager.get_alert_status(alert_id) == AlertState.REMOVED:
+                return
+            synchronized = self.alert_manager.get_alert(alert_id).synchronized
+            self._dismiss_alert(alert_id, drop_dav=not dropped)
+            dropped = dropped or synchronized
 
     def _dismiss_alert(self, alert_id: str, drop_dav: bool = False, speak: bool = False):
         """

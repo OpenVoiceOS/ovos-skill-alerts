@@ -1,0 +1,8 @@
+legg til (punkter|ting) på [min] lista [{list_name}]
+(lag|legg til) (punkter|ting) på lista [{items}]
+legg til (punkter|ting) på (min|den) {list_name} lista
+legg til {items} på (min|den) {list_name} lista
+legg til {items} på {list_name}
+sett {items} på {list_name}
+skriv brød og smør på handlelista
+noter et punkt til på gjøremålslista mi
