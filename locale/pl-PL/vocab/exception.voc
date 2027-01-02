@@ -1,0 +1,4 @@
+# Words that except a day or a time from a repeat. They are in marker_exclusion.voc of chronologia,
+# and the preposition "z" is in its marker_exclusion_filler.voc
+oprócz
+z wyjątkiem

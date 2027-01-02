@@ -63,6 +63,26 @@ The clock of the test is Tuesday 27 June 2017 at 13:04 UTC, unless the row says 
    An alert that has not started, such as one from 1 June, rings on the first of these days from 1 June.
    When you change the repeat to a length of time, such as "every 2 hours", the alert starts at its next ring.
    A daily alarm at 07:00 then rings at 07:00, 09:00 and 11:00.
+8. A request that names its weekdays as a habit repeats each week, and the answer says "every Tuesday".
+   The plural and the "every" forms do this: "on tuesdays", fr "chaque mardi" and "tous les mardis", pt "às terças", es "los martes".
+   A single day rings once: "on tuesday", fr "mardi", pt "na terça".
+   So do fr "le mardi" and pt "à terça", which can have both senses.
+   Two single days give no repeat: "on saturday and sunday at 8" rings once ([#652](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/652)).
+   A plural with an end, a month, an exception or two clock times gives no repeat: "on tuesdays until june", "on tuesdays in june", "on tuesdays except holidays", "on tuesdays at 8 am and 8 pm".
+   "Every tuesday until june" repeats with no end ([#627](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/627)).
+   No alert keeps an exception. "Every tuesday except may 12 at 9 am" asks for the time. "Every tuesday at 9 am except may 12" and "every tuesday except bank holidays at 9 am" ring on each Tuesday ([#658](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/658)). The words that begin an exception are in `exception.voc`.
+   An alert has one clock time. "Every tuesday at 8 am and 8 pm" rings at 08:00 only, and fr "chaque mardi à 7h et à 21h" asks for the time ([#659](https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/659)).
+   A day in a reason, a condition, a question or a relative clause is not a repeat: "remind me to buy bread because the bakery is closed on mondays at 6 pm" rings once.
+   `clause.voc` has the words that begin such a clause.
+   `noun_follows.voc` has those that also stand before a noun: "wash up after dinner on tuesdays at 8 pm" repeats.
+   In a language without the first file, the request repeats only when nothing but the words for an alert stand in front of the day.
+9. An hour without "am" or "pm" is read beside the weekdays that a repeat names.
+   "On saturdays at 8", "every monday and wednesday at 8" and es "los lunes a las 8" ring at 08:00.
+   "On friday nights at 10" rings at 22:00.
+   With "every day", "every weekday" and "every weekend", and with both days of the weekend, the hour is the next one: "every day at 8", said at 13:04, rings at 20:00.
+   When the request names the time of another thing first, that time is taken: "remind me of the 5 pm call every monday at 8" rings at 17:00.
+10. Name all the days of the repeat in one group, as in "on tuesdays and thursdays".
+    In "on tuesdays and on thursdays", the skill does not find the repeat ([chronologia#2646](https://github.com/TigreGotico/chronologia/issues/2646)).
 
 When you create an alert, the skill reads the time in that sentence in the time zone of the session.
 Without one, it uses the time zone in `mycroft.conf`.
