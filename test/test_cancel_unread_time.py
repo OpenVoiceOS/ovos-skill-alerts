@@ -28,6 +28,7 @@ def run(tmp_path_factory):
         run = Run(tmp_path_factory.mktemp("skill"), clock)
         yield run
         run.skill.shutdown()
+        run.skill.default_shutdown()
 
 
 def _cancel(run, lang, utterance, at, kind=AlertType.ALARM, name="gym"):
