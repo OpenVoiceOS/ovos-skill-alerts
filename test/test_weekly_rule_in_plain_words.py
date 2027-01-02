@@ -224,6 +224,7 @@ def test_a_rule_with_two_clocks_asks_for_the_time(run, kind, lang, utterance, no
               "öffnet", 7),
     ("fr-FR", "rappelle-moi tous les jours à 7h que le bus part à 8h et à 9h", 7),
     ("pt-PT", "lembra-me todos os dias às 7h das reuniões das 15h e das 16h", 7),
+    ("es-ES", "recuérdame todos los días a las 8 de la mañana las reuniones de las 15 y las 16", 8),
 ])
 def test_a_clock_of_the_thing_is_no_second_clock(run, lang, utterance, hour):
     alert = _create(run, AFTER, utterance, lang, "reminder")

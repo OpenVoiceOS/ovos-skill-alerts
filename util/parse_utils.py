@@ -672,16 +672,19 @@ def _has_second_clock(request: str, lang: str, wall: dt.datetime) -> bool:
     found = extract_recurrence(request, code, wall)
     if found:
         return isinstance(found.recurrence, Recurrence) and len(found.recurrence.byhour) > 1
-    # no rule holds "at 7:00 and at 7:30". Without the second clock it is one
-    clocks = [mention.char_span for mention in _dated_mentions(request, code, wall)
+    # no rule holds "at 7:00 and at 7:30". Without the second clock it is one, at the first
+    clocks = [mention for mention in _dated_mentions(request, code, wall)
               if not _is_whole_days(mention.span)]
-    for (_, end), (start, stop) in pairwise(clocks):
+    for first, second in pairwise(clocks):
+        end, (start, stop) = first.char_span[1], second.char_span
         words = request[end:start]
         if voc_match(words, "and", lang) and not _without(
                 _without(words, "and", lang), "answer_time_words", lang).strip():
             found = extract_recurrence(request[:end] + request[stop:], code, wall)
+            # the rule is at 7:00 or at 19:00, as the mention
             return bool(found) and isinstance(found.recurrence, Recurrence) \
-                and bool(found.recurrence.byhour)
+                and [hour % 12 for hour in found.recurrence.byhour] \
+                == [first.span.start_datetime.hour % 12]
     return False
 
 
