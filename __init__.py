@@ -76,7 +76,7 @@ from ovos_skill_alerts.util.parse_utils import (
     parse_timeframe_from_message,
     alerts_at_requested_clock,
     has_exception,
-    means_no_alert_at_unread_clock,
+    means_no_alert_at_clock,
     alerts_in_answer,
     has_chosen_name,
     parse_alert_name_and_time_from_message,
@@ -856,13 +856,11 @@ class AlertSkill(ConversationalSkill):
             return
         # an alarm asked for by its clock time is never another alarm. The kind
         # is ALL for a word that alarm.voc does not have: da "alarmen"
-        by_clock = alerts and alert_type in (AlertType.ALARM, AlertType.ALL) and not (begin and end)
         at_clock, half_is_open = alerts_at_requested_clock(message, alerts) \
-            if by_clock else (None, False)
-        # the length of a timer can look like a time: fr "un quart d'heure"
-        if by_clock and at_clock is None \
-                and all(alert.alert_type == AlertType.ALARM for alert in alerts) \
-                and means_no_alert_at_unread_clock(message, alerts):
+            if alerts and alert_type in (AlertType.ALARM, AlertType.ALL) and not (begin and end) \
+            else (None, False)
+        if alerts and at_clock is None and not (begin and end) \
+                and means_no_alert_at_clock(message, alerts):
             at_clock = []
         if at_clock is not None:
             alerts = at_clock

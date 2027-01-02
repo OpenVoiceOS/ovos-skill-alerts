@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.19a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.19a1) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.18a1...0.14.19a1)
+
+**Merged pull requests:**
+
+- fix: the time of a request is compared with reminders and events too [\#675](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/675) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.18a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.18a1) (2027-01-02)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.17a3...0.14.18a1)
@@ -353,10 +361,6 @@
 ## [0.12.55a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.55a1) (2026-10-28)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.54a1...0.12.55a1)
-
-**Merged pull requests:**
-
-- fix: ask which alarm gets the media when several ring at the requested time [\#461](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/461) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.54a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.54a1) (2026-10-28)
 

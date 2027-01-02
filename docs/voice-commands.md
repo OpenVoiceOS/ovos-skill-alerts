@@ -92,7 +92,9 @@ To cancel one alarm, say its time: "cancel the alarm at half past six in the eve
 Say only the time, with no second clause or number: a word such as "before", "after", "until" or "and", or one more number, can hide the alarm that you mean.
 The skill then cancels nothing, or only an alarm at the time that you said: "go and cancel my alarm at 7" cancels nothing when several alarms are stored, and "cancel the alarms after 7 pm" cancels nothing.
 Name one clock time in each request. "Cancel the alarm at 7 or at 9" cancels nothing when an alarm stands at each time, and so does "cancel the 7 am alarm, I'll get up at 7:30". "Cancel the alarms at 7 am and 9 am" is read as a period, and can cancel an alarm between the two times.
+Cancel and set in two requests. "Cancel the alarm and set one for 8 am" cancels nothing and sets nothing, when no alarm is at 8 am. When only one alarm is stored, "change my alarm to 8 am" moves it.
 Do not use a range of hours, "between 7 and 8", or "before 7 tomorrow": the skill does not read these limits, and can cancel an alarm outside them.
+The same rules apply to a reminder and to the start of an event: "cancel the reminder at 7 pm" cancels nothing when the only reminder is at 4 pm. "Remove the reminder, it's already 10 o'clock" cancels nothing too. Say only "remove the reminder". A clock time does not select a timer: "cancel the timer at 7 pm" cancels the only timer, whatever its end.
 The skill cannot leave an alert out: "cancel all alarms except the one at 7 am" cancels nothing.
 Do not use "leave" or "keep" for this: "cancel all my alarms, leave the 7 am one" cancels the alarm at 7 am.
 To cancel the alerts of a period, name the day: "cancel the alarms on saturday".
