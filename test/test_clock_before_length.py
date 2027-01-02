@@ -488,9 +488,64 @@ def test_the_answer_to_what_time(run, kind, answer, due):
     assert _create(run, AFTER, f"set an {kind}", kind=kind, answer=answer).expiration == due
 
 
-@pytest.mark.xfail(strict=True, reason="the day before the repeat hides the clock behind it (#638)")
-def test_a_first_day_before_the_repeat(run):
-    alert = _create(run, AFTER, "wake me up tomorrow and every weekday at 7 am")
+@pytest.mark.parametrize("lang, utterance, due", [
+    ("en-US", "wake me up tomorrow and every weekday at 7 am", _march(4, 7)),
+    ("en-US", "set an alarm tomorrow and every weekday at 7 pm", _march(4, 19)),
+    ("en-US", "set an alarm on friday and every weekend at 9:30 am", _march(6, 9, 30)),
+    ("en-US", "set an alarm tomorrow and every weekday at noon", _march(4, 12)),
+    ("de-DE", "weck mich morgen und jeden tag um 7 uhr", _march(4, 7)),
+    ("es-ES", "despiértame mañana y todos los días a las 7", _march(4, 7)),
+    ("fr-FR", "réveille-moi demain et tous les jours à 7h", _march(4, 7)),
+    ("nl-NL", "maak me morgen en elke dag om 7 uur wakker", _march(4, 7)),
+    ("sv-SE", "väck mig imorgon och varje vardag klockan 7", _march(4, 7)),
+])
+def test_a_first_day_before_the_repeat(run, lang, utterance, due):
+    assert _create(run, AFTER, utterance, lang).expiration == due
+
+
+def test_a_number_that_is_no_clock_time_behind_the_repeat(run):
+    assert _create(run, AFTER, "remind me tomorrow and every weekday to water 3 plants",
+                   kind="reminder").expiration == _march(4, 0)
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#702")
+@pytest.mark.parametrize("utterance, due", [
+    ("remind me every day until friday at 7 pm to call mum", _march(3, 19)),
+    ("remind me tomorrow and every day until friday at 7 pm to call mum", _march(4, 19)),
+    ("remind me every day from tomorrow until friday at 7 am", _march(4, 7)),
+])
+def test_the_clock_time_behind_the_end_day(run, utterance, due):
+    assert _create(run, AFTER, utterance, kind="reminder").expiration == due
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#703")
+def test_the_week_in_each_day_of_the_week_is_no_length(run):
+    alert = _create(run, AFTER, "réveille-moi tous les jours de la semaine à 7h", "fr-FR")
+    assert alert.expiration == _march(4, 7)
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#616")
+def test_all_working_days_are_not_all_days(run):
+    alert = _create(run, AFTER, "despiértame todos los días laborables a las 7", "es-ES")
+    assert alert.repeat_days == WEEKDAYS
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#705")
+@pytest.mark.parametrize("lang, utterance, answer", [
+    ("de-DE", "weck mich jeden Werktag um 7 Uhr", "um 9 Uhr"),
+    ("de-DE", "weck mich morgen und jeden Werktag um 7 Uhr", None),
+    ("nl-NL", "maak me elke werkdag om 7 uur wakker", "om 9 uur"),
+    ("nl-NL", "maak me morgen en elke werkdag om 7 uur wakker", None),
+])
+def test_each_working_day_keeps_the_clock_time(run, lang, utterance, answer):
+    """The answer is for a question that the skill must not ask."""
+    alert = _create(run, AFTER, utterance, lang, answer=answer)
+    assert (alert.repeat_days, alert.expiration) == (WEEKDAYS, _march(4, 7))
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#706")
+def test_a_part_of_the_day_before_the_repeat(run):
+    alert = _create(run, AFTER, "set an alarm tomorrow morning and every weekday at 7")
     assert alert.expiration == _march(4, 7)
 
 
