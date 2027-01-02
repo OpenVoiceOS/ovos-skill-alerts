@@ -4,6 +4,8 @@ import datetime as dt
 import os
 import shutil
 import tempfile
+import threading
+import time
 from unittest import TestCase
 
 from ovos_bus_client.message import Message
@@ -19,6 +21,8 @@ PIPELINE = [stage for stage in LEAN_DEFAULT_PIPELINE
     "ovos-padacioso-pipeline-plugin-low",
 ]
 STATION = {"title": "Radio X", "uri": "http://radio.example/x"}
+# seconds to watch for a late message after the handler has ended
+WATCH = 1
 
 _minicroft = None
 _xdg = None
@@ -138,11 +142,23 @@ class TestChangeMediaIntentWithATime(TestCase):
         data = {"utterance": "make my alarm play " + (slots.get("mediakind")
                                                        or slots.get("mediaform")),
                 "lang": LANG, "alarm": "alarm", **slots}
+        # no utterance, so no "ovos.utterance.handled" ends a capture
+        ended = threading.Event()
+        _minicroft.bus.once("mycroft.skill.handler.complete", lambda _: ended.set())
         capture = CaptureSession(_minicroft)
-        capture.capture(Message(f"{SKILL_ID}:change_media_properties", data,
-                                {"session": session.serialize()}),
-                        timeout=15)
+        _minicroft.bus.emit(Message(f"{SKILL_ID}:change_media_properties", data,
+                                    {"session": session.serialize()}))
+        self.assertTrue(ended.wait(15))
+        time.sleep(WATCH)
         return capture.finish()
+
+    def test_a_message_after_the_end_of_the_handler_is_seen(self):
+        self._seed(expiration=_day_at_seven(1))
+        late = Message("unittest.late")
+        _minicroft.bus.once("mycroft.skill.handler.complete", lambda _: threading.Timer(
+            WATCH / 2, _minicroft.bus.emit, [late]).start())
+        messages = self._change_media(mediakind="jazz")
+        self.assertIn(late.msg_type, [m.msg_type for m in messages])
 
     def _seed(self, **kwargs):
         from ovos_skill_alerts.util import AlertType
