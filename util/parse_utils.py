@@ -656,13 +656,16 @@ def _plain_daily_rule(request: str, lang: str) -> Optional[RecurrenceResult]:
     rule = found and found.recurrence
     if not isinstance(rule, Recurrence) or (rule.freq, rule.interval) != ("DAILY", 1) \
             or len(rule.byhour) != 1 or rule.byday or rule.bymonth or rule.is_bounded \
-            or found.remainder not in request_openings(lang):
+            or found.remainder not in request_openings(lang) or voc_match(request, "today", lang):
         return None
-    numbers = [int(number.value) for number in tag_numbers(request, code)
+    # the clock has one number ("7", "7:05"), or an hour and then its minutes ("seven thirty").
+    # The rule of "7-8" is 7:08, of "7-10" is 7:10 and of "seven to eight" is 7:53
+    said = re.sub(r"(?<=\d)[:.h]\d\d\b", "", request)
+    numbers = [int(number.value) for number in tag_numbers(said, code)
                if number.value.isdigit() and Reason.ARTICLE not in number.reasons]
-    # "seven to eight" is 7:53 in a rule
-    if len(numbers) > 1 and any(number % 12 != rule.byhour[0] % 12 and number not in rule.byminute
-                                for number in numbers):
+    if len(numbers) > 1 and (numbers[0] % 12 != rule.byhour[0] % 12
+                             or tuple(numbers[1:]) != rule.byminute or numbers[1] < 10
+                             or re.search(r"\d\s*[-–]\s*\d", said)):
         return None
     return found
 

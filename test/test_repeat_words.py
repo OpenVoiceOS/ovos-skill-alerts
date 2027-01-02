@@ -721,6 +721,36 @@ def test_a_daily_rule_rings_each_day(run, lang, utterance, kind, hour):
     assert alert.expiration.replace(tzinfo=None) == dt.datetime(2026, 3, day, hour)
 
 
+@pytest.mark.parametrize("lang, utterance, hour", [
+    ("de-DE", "weck mich jeden morgen um 7:00", 7),
+    ("de-DE", "weck mich jede nacht um 2:00", 2),
+    ("en-US", "set an alarm every morning at 7:00", 7),
+    ("en-US", "set an alarm every night at 11:00", 23),
+    ("en-US", "set an alarm each day at 20:00", 20),
+    ("es-ES", "pon una alarma todas las noches a las 11:00", 23),
+    ("fr-FR", "mets une alarme chaque soir à 8h00", 20),
+    ("fr-FR", "mets une alarme chaque jour à 20:00", 20),
+    ("it-IT", "metti una sveglia ogni sera alle 9:00", 21),
+    ("nl-NL", "zet een wekker iedere ochtend om 7:00", 7),
+    ("pt-BR", "defina um alarme toda manhã às 7:00", 7),
+    ("pt-PT", "cria um alarme todas as noites às 11:00", 23),
+])
+@pytest.mark.parametrize("time", [dt.time(10), dt.time(13, 4)])
+def test_a_whole_hour_in_digits_is_one_clock(run, lang, utterance, hour, time):
+    now = dt.datetime.now(get_default_tz())
+    said_at = dt.datetime.combine(now, time, now.tzinfo)
+    run.clock.move_to(said_at)
+    try:
+        alert = _alert(run, lang, utterance)
+    finally:
+        run.clock.move_to(now)
+    ring = dt.datetime(2026, 3, 4, hour)
+    if ring.time() < time:
+        ring += dt.timedelta(days=1)
+    assert set(alert.repeat_days or []) == set(EVERYDAY)
+    assert alert.expiration.replace(tzinfo=None) == ring
+
+
 @pytest.mark.xfail(strict=True, raises=AssertionError,
                    reason="https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/688")
 @pytest.mark.parametrize("lang, utterance, kind, hour", [
@@ -732,6 +762,19 @@ def test_a_daily_rule_rings_each_day(run, lang, utterance, kind, hour):
     ("en-US", "each day remind me to feed the cat at 9", "reminder", 21),
     ("en-US", "create an event each day at 9 for the standup", "event", 21),
     ("en-US", "set my alarm each day at 7", "alarm", 19),
+    ("en-US", "alarm at 7 each day", "alarm", 19),
+    ("en-US", "set an alarm each morning at ten to eight", "alarm", 7),
+    ("en-US", "set an alarm each morning at 10 past 7", "alarm", 7),
+    ("en-US", "set an alarm each night at midnight", "alarm", 0),
+    ("fr-FR", "mets une alarme chaque matin à huit heures moins dix", "alarm", 7),
+    ("nl-NL", "zet een wekker iedere ochtend om tien voor acht", "alarm", 7),
+    ("nl-NL", "zet een wekker iedere dag om 7:00 uur", "alarm", 19),
+    ("nl-NL", "wek me iedere dag om 7 uur", "alarm", 19),
+    ("de-DE", "weck mich jeden morgen um zehn vor acht", "alarm", 7),
+    ("de-DE", "weck mich jede nacht um 2:00 uhr", "alarm", 2),
+    ("es-ES", "pon una alarma cada mañana a las ocho menos diez", "alarm", 7),
+    ("it-IT", "metti una sveglia tutte le mattine alle 7", "alarm", 7),
+    ("ca-ES", "posa una alarma tots els matins a les 7", "alarm", 7),
     ("en-US", "make an alarm each day at 7", "alarm", 19),
     ("en-US", "can you set an alarm each day at 7", "alarm", 19),
     ("fr-FR", "rappelle-moi de boire chaque jour à 7h", "reminder", 7),
@@ -785,6 +828,9 @@ def test_the_part_of_the_day_gives_the_half_of_the_clock(run, lang, utterance, h
     ("en-US", "set an alarm each day at 7 or 8", "alarm"),
     ("en-US", "set an alarm each morning at seven to eight", "alarm"),
     ("en-US", "set an alarm each day between 8 and 9", "alarm"),
+    ("en-US", "set an alarm each day at 7-8", "alarm"),
+    ("en-US", "set an alarm each day at 7-10", "alarm"),
+    ("en-US", "set an alarm each day at 7 tonight", "alarm"),
 ])
 def test_another_word_keeps_the_alert_single(run, lang, utterance, kind):
     alert = _alert(run, lang, utterance, kind)

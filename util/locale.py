@@ -282,8 +282,9 @@ def get_words_list(res_name, lang: str = None) -> List[str]:
 
 @lru_cache(maxsize=None)
 def request_openings(lang: str) -> FrozenSet[str]:
-    """The words in front of the time in each request that creates an alert: "set an alarm
-    for", "remind me". In front of the task they are none: "remind me to"."""
+    """The words of the ``create_*.intent`` templates that stand in front of a time, and the
+    templates with no slot: "set an alarm for", "new alarm". The words in front of a task, as
+    in "remind me to", are not here."""
     templates = (template.partition("{")
                  for name in ("create_alarm", "create_reminder", "create_event")
                  for template in _locale_resources().load_intent(name, lang))
