@@ -180,6 +180,45 @@ def test_a_rule_that_the_alert_cannot_keep_asks_for_the_time(run, lang, utteranc
     assert not run.manager.pending_alerts
 
 
+# on the 4th no tuesday is today, and a day that has begun hides no mistake
+@pytest.mark.parametrize("now", [BEFORE, AFTER, _march(4, 8)])
+@pytest.mark.parametrize("kind, lang, utterance", [
+    ("alarm", "en-US", "set an alarm every tuesday at 8 and at 20"),
+    ("alarm", "en-US", "set an alarm every tuesday at 8 am and 8 pm"),
+    ("alarm", "en-US", "set an alarm every day at 8 am and at 8 pm"),
+    ("alarm", "en-US", "set an alarm every tuesday at 7:00 and at 7:30"),
+    ("alarm", "es-ES", "pon una alarma los martes a las 8 y a las 20"),
+    ("alarm", "fr-FR", "mets une alarme chaque jour à 7h et à 21h"),
+    ("alarm", "de-DE", "stelle einen wecker jeden dienstag um 8 uhr und um 20 uhr"),
+    ("alarm", "pt-PT", "cria um alarme todos os dias às 8h e às 20h"),
+    ("reminder", "en-US", "remind me every tuesday at 8 am and at 8 pm to take the pill"),
+    ("reminder", "en-US", "remind me every two days at 8 am and at 8 pm to take the pill"),
+    ("reminder", "en-US", "remind me every tuesday at 8 and at 20 until june to take the pill"),
+    ("reminder", "es-ES", "recuérdame los martes a las 8 y a las 20 tomar la pastilla"),
+    ("event", "en-US", "schedule a yoga class every tuesday at 8 am and at 8 pm"),
+])
+def test_a_rule_with_two_clocks_asks_for_the_time(run, kind, lang, utterance, now):
+    """One alert rings at one time of the day, so it cannot keep the second clock."""
+    run.clock.move_to(now)
+    with patch.multiple(run.skill, speak_dialog=Mock(),
+                        get_response=Mock(return_value=None)):
+        getattr(run.skill, f"handle_create_{kind}")(Message(
+            f"create_{kind}.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
+        asked = run.skill.get_response.call_args
+    assert asked and asked.args[0] == ("alarm_ask_time" if kind == "alarm" else "reminder_ask_time")
+    assert not [alert for alert in run.manager.pending_alerts.values() if alert.expiration]
+
+
+@pytest.mark.parametrize("utterance, hour", [
+    ("remind me every day at 8 am about the 3 pm meeting", 8),
+    ("remind me every day at 8 am to eat and to call ben about the 3 pm meeting", 8),
+    ("remind me on tuesdays at 8 am to prepare for the meeting at 10 am", 8),
+    ("remind me at 6 pm every tuesday that the pool is open at 8 and at 20", 18),
+])
+def test_a_clock_of_the_thing_is_no_second_clock(run, utterance, hour):
+    assert _create(run, AFTER, utterance, kind="reminder").expiration.hour == hour
+
+
 @pytest.mark.parametrize("now", FOUR_TIMES)
 @pytest.mark.parametrize("lang, utterance", [
     ("en-US", "set an alarm on tuesdays apart from holidays at 9 am"),

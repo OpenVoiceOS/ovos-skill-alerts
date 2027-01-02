@@ -28,6 +28,7 @@
 
 import datetime as dt
 import re
+from itertools import pairwise
 from time import time
 from typing import Optional, Iterable, List, Union, Tuple, Any, Set
 from uuid import uuid4
@@ -662,6 +663,25 @@ def _clock_of_named_days(request: str, lang: str, wall: dt.datetime) -> Optional
     return dt.time(rule.byhour[0], *(rule.byminute or ())[:1])
 
 
+def _has_second_clock(request: str, lang: str, wall: dt.datetime, repeats: bool) -> bool:
+    """Whether a repeat has more than one clock time: "every tuesday at 8 and at 20".
+
+    "On tuesdays at 8 to prepare for the meeting at 10" has one.
+    :param repeats: a repeat was read. "On tuesdays" with two hours is read as none
+    """
+    code = lang.split("-")[0].lower()
+    if not repeats:
+        found = extract_recurrence(request, code, wall)
+        if not found or not isinstance(found.recurrence, Recurrence) \
+                or len(found.recurrence.byhour) < 2:
+            return False
+    clocks = [mention.char_span for mention in _dated_mentions(request, code, wall)
+              if not _is_whole_days(mention.span)]
+    between = [request[end:start] for (_, end), (start, _) in pairwise(clocks)]
+    return any(voc_match(words, "and", lang) and not _without(
+        _without(words, "and", lang), "answer_time_words", lang).strip() for words in between)
+
+
 def build_alert_from_intent(message: Message) -> Optional[Alert]:
     """
     Parses alert parameters from an intent message and constructs an Alert object.
@@ -702,6 +722,11 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
     # a repeating alert whose time is over waits for its next day by itself
     alert_time = parse_alert_time_from_message(message, tokens, timezone, anchor_time,
                                                new_entry=not repeat, alert_type=alert_type)
+    # an alert rings at one clock time of its days, so the skill asks which one
+    asks_for_time = not tokens.counted_from_now and _has_second_clock(
+        message.data["utterance"].lower(), lang, _wall_clock(anchor_time), bool(repeat))
+    if asks_for_time:
+        alert_time = None
     clock = None
     if repeat_days and not tokens.counted_from_now:
         clock = _clock_of_named_days(message.data["utterance"].lower(), lang, _wall_clock(anchor_time))
@@ -714,7 +739,7 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
     until = parse_end_condition_from_message(message, tokens, timezone, alert_time or anchor_time)
     data["audio_file"] = parse_audio_file_from_message(message, tokens)
 
-    if tokens.extracted_length and not until:
+    if tokens.extracted_length and alert_time and not until:
         until = add_elapsed(alert_time, tokens.extracted_length)
     if isinstance(until, (dt.timedelta, relativedelta,)):
         until = (alert_time or anchor_time) + until
@@ -723,7 +748,7 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
         # stopwatch timer
         alert_time = anchor_time
         data["context"]["stopwatch_mode"] = True
-    elif alert_time is None:
+    elif alert_time is None and not asks_for_time:
         if repeat_interval:
             alert_time = add_elapsed(anchor_time, repeat_interval)
         elif until:
@@ -1787,7 +1812,8 @@ def _split_day(text: str, lang: str, wall: dt.datetime
     if day:
         start, end = day.start_datetime, day.end_datetime
     else:
-        days = {span.start_datetime.date() for span in dated}
+        days = {wall.date() if _is_night_of_today(span, text, lang)
+                else span.start_datetime.date() for span in dated}
         start = dt.datetime.combine(min(days, default=wall), dt.time())
         # no alert is on two days
         end = start + dt.timedelta(days=len(days) == 1)
@@ -1796,6 +1822,13 @@ def _split_day(text: str, lang: str, wall: dt.datetime
            <= _INSTANT for span in dated):
         start, end = end, end + _NIGHT
     return (start, end), rests or [text]
+
+
+def _is_night_of_today(span: DateSpan, text: str, lang: str) -> bool:
+    """Whether a night is that of today and starts after midnight: da "i nat"."""
+    times = span.start_datetime.time(), span.end_datetime.time()
+    return times[0] == dt.time() and times in _day_parts(lang.split("-")[0].lower()) \
+        and voc_match(text, "today", lang)
 
 
 def _names_day(text: str, lang: str, wall: dt.datetime) -> bool:
