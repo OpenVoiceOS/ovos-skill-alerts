@@ -30,6 +30,7 @@ def skill(tmp_path_factory):
                        alerts_path=str(tmp_path_factory.mktemp("alerts")))
     yield skill
     skill.shutdown()
+    skill.default_shutdown()
 
 
 def _as_heard(answer, lang):
