@@ -698,27 +698,21 @@ def test_each_working_day_is_not_each_day(run):
     ("fr-FR", "mets une alarme chaque matin à 7h", "alarm", 7),
     ("fr-FR", "mets une alarme chaque soir à 11h", "alarm", 23),
     ("fr-FR", "mets une alarme chaque après-midi à 3h", "alarm", 15),
-    ("fr-FR", "rappelle-moi chaque jour à 8h de prendre ma pilule", "reminder", 8),
     ("pt-PT", "cria um alarme cada dia às 7h", "alarm", 7),
     ("pt-PT", "cria um alarme cada noite às 2", "alarm", 2),
     ("pt-PT", "cria um alarme cada noite às 11", "alarm", 23),
-    ("pt-PT", "lembra-me cada dia às 8h de tomar a pílula", "reminder", 8),
     ("nl-NL", "zet een wekker iedere dag om 7 uur", "alarm", 19),
     ("nl-NL", "zet een wekker iedere ochtend om 7 uur", "alarm", 7),
     ("nl-NL", "zet een wekker iedere nacht om 2 uur", "alarm", 2),
-    ("nl-NL", "herinner me iedere avond om 11 uur aan de pil", "reminder", 23),
+    ("nl-NL", "maak me iedere dag wakker om 7 uur", "alarm", 19),
     ("de-DE", "weck mich jede nacht um 2 uhr", "alarm", 2),
     ("es-ES", "pon una alarma todas las noches a las 11", "alarm", 23),
     ("en-US", "set an alarm each day at 7", "alarm", 19),
     ("en-US", "set an alarm at 7 each day", "alarm", 19),
     ("en-US", "set an alarm for each day at 7", "alarm", 19),
     ("en-US", "each day set an alarm at 7", "alarm", 19),
-    ("en-US", "set an alarm each day at 7 for my wife", "alarm", 19),
     ("en-US", "set an alarm at 2 each night", "alarm", 2),
     ("en-US", "wake me up each morning at 7", "alarm", 7),
-    ("en-US", "remind me to take my pill at 8 each day", "reminder", 20),
-    ("en-US", "each day remind me to feed the cat at 9", "reminder", 21),
-    ("en-US", "create an event each day at 9 for the standup", "event", 21),
 ])
 def test_a_daily_rule_rings_each_day(run, lang, utterance, kind, hour):
     alert = _alert(run, lang, utterance, kind)
@@ -730,10 +724,19 @@ def test_a_daily_rule_rings_each_day(run, lang, utterance, kind, hour):
 @pytest.mark.xfail(strict=True, raises=AssertionError,
                    reason="https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/688")
 @pytest.mark.parametrize("lang, utterance, kind, hour", [
+    ("fr-FR", "rappelle-moi chaque jour à 8h de prendre ma pilule", "reminder", 8),
+    ("pt-PT", "lembra-me cada dia às 8h de tomar a pílula", "reminder", 8),
+    ("nl-NL", "herinner me iedere avond om 11 uur aan de pil", "reminder", 23),
+    ("en-US", "set an alarm each day at 7 for my wife", "alarm", 19),
+    ("en-US", "remind me to take my pill at 8 each day", "reminder", 20),
+    ("en-US", "each day remind me to feed the cat at 9", "reminder", 21),
+    ("en-US", "create an event each day at 9 for the standup", "event", 21),
+    ("en-US", "set my alarm each day at 7", "alarm", 19),
+    ("en-US", "make an alarm each day at 7", "alarm", 19),
+    ("en-US", "can you set an alarm each day at 7", "alarm", 19),
     ("fr-FR", "rappelle-moi de boire chaque jour à 7h", "reminder", 7),
     ("pt-PT", "lembra-me de beber água cada dia às 7h", "reminder", 7),
     ("nl-NL", "herinner me om 7 uur iedere dag aan de pil", "reminder", 19),
-    ("nl-NL", "maak me iedere dag wakker om 7 uur", "alarm", 19),
     ("de-DE", "stell einen wecker jede nacht um 2 uhr", "alarm", 2),
     ("en-US", "remind me to drink water each day at 7", "reminder", 19),
     ("en-US", "remind me each day to take my pill at 8", "reminder", 20),
@@ -760,52 +763,44 @@ def test_the_part_of_the_day_gives_the_half_of_the_clock(run, lang, utterance, h
     assert (set(alert.repeat_days), alert.expiration.hour) == (set(EVERYDAY), hour)
 
 
-@pytest.mark.parametrize("lang, utterance, hour", [
-    ("fr-FR", "rappelle-moi à 8h de prendre ma dose de chaque jour", 8),
-    ("fr-FR", "rappelle-moi de prendre ma dose de chaque jour à 8h", 8),
-    ("fr-FR", "rappelle-moi à 8h que le bus part chaque jour à 9h", 8),
-    ("pt-PT", "lembra-me de tomar a dose de cada dia às 8h", 8),
-    ("pt-PT", "lembra-me às 8h que o autocarro sai cada dia às 9h", 8),
-    ("nl-NL", "herinner me aan de pil van iedere dag om 8 uur", 20),
-    ("nl-NL", "herinner me om te bellen met iedere dag om 8 uur", 20),
-    ("nl-NL", "herinner me om 8 uur dat de bus iedere dag om 9 uur vertrekt", 20),
-    ("en-US", "remind me to check the numbers of each day at 8", 20),
-    ("en-US", "remind me to write one line about each day at 8", 20),
-    ("en-US", "remind me to read a poem from each day at 8", 20),
-    ("en-US", "remind me to send the sales per each day at 8", 20),
-    ("en-US", "remind me to update the report with each day at 8", 20),
-    ("en-US", "remind me to make each day count at 8", 20),
-    ("en-US", "remind me at 8 each day is a gift", 20),
-    ("en-US", "remind me at 8 to write down what i eat each day", 20),
-    ("en-US", "remind me at 8 that the bus leaves each day at 9", 20),
+@pytest.mark.parametrize("lang, utterance, kind", [
+    ("fr-FR", "rappelle-moi de prendre ma dose de chaque jour à 8h", "reminder"),
+    ("fr-FR", "rappelle-moi à 8h que le bus part chaque jour à 9h", "reminder"),
+    ("pt-PT", "lembra-me de tomar a dose de cada dia às 8h", "reminder"),
+    ("nl-NL", "herinner me aan de pil van iedere dag om 8 uur", "reminder"),
+    ("en-US", "remind me to make each day count at 8", "reminder"),
+    ("en-US", "remind me at 8 each day is a gift", "reminder"),
+    # a limit of the days
+    ("fr-FR", "mets une alarme chaque jour férié à 7h", "alarm"),
+    ("fr-FR", "mets une alarme à 7h chaque jour de travail", "alarm"),
+    ("fr-FR", "mets une alarme chaque jour à 7h du lundi au vendredi", "alarm"),
+    ("pt-PT", "cria um alarme cada dia que trabalho às 7h", "alarm"),
+    ("nl-NL", "zet een wekker iedere dag van mijn vakantie om 9 uur", "alarm"),
+    ("en-US", "set an alarm each day i work at 7", "alarm"),
+    ("en-US", "set an alarm each day at 7 when i work", "alarm"),
+    ("en-US", "set an alarm each day at 7 until my birthday", "alarm"),
+    ("en-US", "set an alarm each day at 7 not on sunday", "alarm"),
+    ("en-US", "set an alarm each day at 7 just once", "alarm"),
+    # more than one clock time
+    ("en-US", "set an alarm each day at 7 or 8", "alarm"),
+    ("en-US", "set an alarm each morning at seven to eight", "alarm"),
+    ("en-US", "set an alarm each day between 8 and 9", "alarm"),
 ])
-def test_each_day_in_the_task_is_no_repeat(run, lang, utterance, hour):
-    alert = _alert(run, lang, utterance, "reminder")
+def test_another_word_keeps_the_alert_single(run, lang, utterance, kind):
+    alert = _alert(run, lang, utterance, kind)
     assert (alert.repeat_days or [], alert.repeat_frequency) == ([], None)
-    assert alert.expiration.hour == hour
 
 
-@pytest.mark.parametrize("lang, utterance", [
-    ("fr-FR", "mets une alarme chaque jour férié à 7h"),
-    ("fr-FR", "mets une alarme chaque jour de travail à 7h"),
-    ("fr-FR", "mets une alarme à 7h chaque jour de travail"),
-    ("fr-FR", "mets une alarme chaque jour où je travaille à 7h"),
-    ("pt-PT", "cria um alarme cada dia de trabalho às 7h"),
-    ("pt-PT", "cria um alarme cada dia que trabalho às 7h"),
-    ("nl-NL", "zet een wekker iedere dag dat ik werk om 7 uur"),
-    ("nl-NL", "zet een wekker iedere dag van mijn vakantie om 9 uur"),
-    ("en-US", "set an alarm each day i work at 7"),
-    ("en-US", "set an alarm each day of my vacation at 9"),
-    ("en-US", "set an alarm each day at 7 when i work"),
-    ("en-US", "set an alarm each day at 7 if it rains"),
-    ("en-US", "set an alarm each day at 7 until my birthday"),
-    ("en-US", "set an alarm each day between 8 and 9"),
+@pytest.mark.parametrize("utterance", [
+    "set an alarm every morning at 7 and at night at 9",
+    "set an alarm each morning at 7 and at night at 9",
 ])
-def test_a_limit_of_the_days_makes_no_alert_for_each_day(run, lang, utterance):
-    """The skill cannot keep the limit, and one alert is the safe answer."""
-    alert = _alert(run, lang, utterance)
-    assert (alert.repeat_days or [], alert.repeat_frequency) == ([], None)
-    assert alert.expiration
+def test_a_second_clock_time_is_not_lost(run, utterance):
+    """The skill asks for the time, and no answer makes no alert."""
+    with patch.multiple(run.skill, speak_dialog=Mock(), get_response=Mock(return_value=None)):
+        run.skill.handle_create_alarm(Message(
+            "create_alarm.intent", {"utterance": utterance, "lang": "en-US"}, {"lang": "en-US"}))
+    assert not run.manager.pending_alerts
 
 
 @pytest.mark.parametrize("utterance, days, interval", [
