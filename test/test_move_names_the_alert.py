@@ -59,7 +59,8 @@ def move(module_run):
                 expiration=when, alert_type=KINDS[kind], lang=lang,
                 alert_name=name or get_default_alert_name(when, KINDS[kind], lang=lang),
                 **dict(repeat))))
-        slots = slots or _templates(lang).calc_intent(utterance)["entities"]
+        if slots is None:
+            slots = _templates(lang).calc_intent(utterance)["entities"]
         speak, which = Mock(), Mock(side_effect=lambda alerts: [alerts[i] for i in pick])
         with patch.multiple(skill, speak_dialog=speak, _ask_which_by_time=which,
                             _display_alert=Mock(), ask_yesno=Mock(return_value="yes")):
@@ -261,10 +262,13 @@ def test_from_12_is_not_the_event_in_room_12(move, lang, name, hour):
                 lang=lang, kind="event") == ([_march(5, 15), _march(5, 17)], "moved")
 
 
+# the locales that do not take the number into the new time
+ROOM_IS_READ = ("fr-FR", "de-DE", "nl-NL", "sv-SE", "da-DK", "nb-NO", "gl-ES", "ca-ES", "it-IT",
+                "pl-PL", "ru-RU")
+
+
 @pytest.mark.parametrize("lang, name, room", [
-    (lang, name, room) for lang, name, room, _ in A_ROOM_AND_AN_HOUR if lang in (
-        "fr-FR", "de-DE", "nl-NL", "sv-SE", "da-DK", "nb-NO", "gl-ES", "ca-ES", "it-IT", "pl-PL",
-        "ru-RU")])
+    (lang, name, room) for lang, name, room, _ in A_ROOM_AND_AN_HOUR if lang in ROOM_IS_READ])
 def test_a_room_in_a_part_of_the_name(move, lang, name, room):
     assert move(room, (_march(5, 15), name), lang=lang, kind="event") == (
         [_march(5, 17)], "moved")
@@ -277,14 +281,17 @@ def test_an_apartment_is_no_hour(move, utterance):
                 (_march(5, 17), "take pills"), kind="reminder")[0][1] == _march(5, 17)
 
 
-@pytest.mark.parametrize("lang, utterance", [
+TIMERS = [
     ("en-US", "change my timer from 10 to 20 minutes"),
     ("de-DE", "ändere meinen Timer von 10 auf 20 Minuten"),
     ("es-ES", "cambia mi temporizador de 10 a 20 minutos"),
     ("fr-FR", "change mon minuteur de 10 à 20 minutes"),
     ("da-DK", "ændr min timer fra 10 til 20 minutter"),
     ("sv-SE", "ändra min timer från 10 till 20 minuter"),
-])
+]
+
+
+@pytest.mark.parametrize("lang, utterance", TIMERS)
 def test_a_timer_has_no_clock_time(move, lang, utterance):
     assert move(utterance, (_march(4, 22, 8), "pizza"), lang=lang, kind="timer")[1] == "moved"
 
@@ -331,6 +338,12 @@ def test_a_move_that_names_no_time_of_the_alarm(move, utterance, when):
     assert move(utterance, (_march(5, 9), "")) == ([when], "moved")
 
 
+def test_a_day_with_no_alarm_moves_nothing(move):
+    """The only alarm is today."""
+    assert move("move my alarm tomorrow to 8 am", (_march(4, 23), "")) == (
+        [_march(4, 23)], NONE_THERE)
+
+
 @pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#678")
 @pytest.mark.parametrize("lang, utterance", [
     ("en-US", "move my alarm from 7 to 8"),
@@ -350,3 +363,83 @@ def test_a_new_hour_that_is_not_read(move, lang, utterance):
 def test_a_move_by_a_length_names_the_alarm_too(move, stored, then, says):
     assert move("move my 7 am alarm an hour later", *((when, "") for when in _at(*stored))) == \
         (_at(*then), says)
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#678")
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "change my alarm to 8"),
+    ("kab", "beddel alarme-inu ɣer tmanya"),
+    ("nl-NL", "verplaats mijn alarm naar 8 uur"),
+    ("pt-BR", "mude o meu alarme para as 8"),
+    ("pt-BR", "mude o meu alarme para 8 horas"),
+])
+def test_a_new_hour_that_is_not_read_and_no_old_one(move, lang, utterance):
+    assert move(utterance, (_at("7:00")[0], ""), lang=lang, slots={}) == (_at("8:00"), "moved")
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#678")
+def test_a_norwegian_hour_behind_a_day(move):
+    assert move("flytt avtalen i morgen til klokka femten", (_at("7:00")[0], "trening"),
+                lang="nb-NO", kind="event", slots={}) == (_at("15:00"), "moved")
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#679")
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "change my 7 am alarm to 8 am"),
+    ("cs-CZ", "přesunout alarm z 7 hodin na 8 hodin"),
+    ("fi-FI", "siirrä hälytys seitsemästä kahdeksaan"),
+    ("hu-HU", "tedd át a riasztást 7 óráról 8 órára"),
+])
+def test_a_match_with_no_slots(move, lang, utterance):
+    assert move(utterance, *((when, "") for when in _at("7:00", "9:00")), lang=lang,
+                slots={}) == (_at("8:00", "9:00"), "moved")
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#687")
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "change the timer to 20 minutes"),
+    ("en-US", "move my 10 minute timer to 20 minutes"),
+    *TIMERS,
+])
+def test_a_timer_gets_its_new_length(move, lang, utterance):
+    """The timer starts now."""
+    assert move(utterance, (_march(4, 22, 10), "pizza"), lang=lang, kind="timer")[0] == \
+        [_march(4, 22, 20)]
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#691")
+@pytest.mark.parametrize("kind, utterance, name", [
+    ("reminder", "move the christmas reminder to 5 pm", "christmas planning"),
+    ("reminder", "move the monday reminder to 5 pm", "monday review"),
+    ("reminder", "move the morning reminder to 5 pm", "morning run"),
+    ("reminder", "move the reminder for 2 pizzas to 5 pm", "order pizza"),
+    ("event", "move the event for 7 to 5 pm", "dinner at 7"),
+])
+def test_a_time_in_a_part_of_the_name(move, kind, utterance, name):
+    assert move(utterance, (_march(5, 15), name), kind=kind) == ([_march(5, 17)], "moved")
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#692")
+@pytest.mark.parametrize("lang, kind, utterance, name, hour", [
+    ("en-US", "alarm", "move my alarm 2 to 8 am", "", 8),
+    *((lang, "event", room, name, 17) for lang, name, room, _ in A_ROOM_AND_AN_HOUR
+      if lang not in ROOM_IS_READ)])
+def test_a_number_in_front_of_the_new_time(move, lang, kind, utterance, name, hour):
+    assert move(utterance, (_march(5, 15), name), lang=lang, kind=kind) == (
+        [_march(5, hour)], "moved")
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#693")
+@pytest.mark.parametrize("lang, name, utterance", [
+    (lang, name, room) for lang, name, room, _ in A_ROOM_AND_AN_HOUR
+    if lang in ROOM_IS_READ and lang != "sv-SE"])
+def test_a_part_of_the_name_names_one_of_two_events(move, lang, name, utterance):
+    assert move(utterance, (_march(5, 15), name), (_march(5, 12), "sport"), lang=lang,
+                kind="event") == ([_march(5, 17), _march(5, 12)], "moved")
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#693")
+def test_a_part_of_the_name_names_one_of_two_reminders(move):
+    assert move("move my reminder from apartment 5 to 6 pm",
+                (_march(5, 15), "package from apartment 5"), (_march(5, 17), "take pills"),
+                kind="reminder") == ([_march(5, 18), _march(5, 17)], "moved")
