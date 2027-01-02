@@ -306,7 +306,7 @@ def test_a_task_with_a_negation_is_no_exception(run, lang, utterance):
 def test_two_clock_times_give_two_alerts(run):
     run.clock.move_to(AFTER)
     with patch.multiple(run.skill, speak_dialog=Mock(), _display_alert=Mock(),
-                        _update_homescreen=Mock()):
+                        _update_homescreen=Mock(), get_response=Mock(return_value=None)):
         run.skill.handle_create_alarm(Message(
             "create_alarm.intent", {"utterance": "set an alarm every tuesday at 8 am and 8 pm",
                                     "lang": "en-US"}, {"lang": "en-US"}))
