@@ -1438,8 +1438,8 @@ def split_move_request(message: Message, alerts: List[Alert]
     The ``time`` slot holds the new time. Each alert explains some of the other words: those
     in its name, and the times at which it rings. The alert that explains more than each
     other one is meant. A timer has no clock time: "change my timer from 10 to 20 minutes".
-    :returns: the alert, or the alerts to choose from. None when the request names no time
-        but the new one. The words that hold the new time. And whether the one alert can be
+    :returns: the alert, or the alerts to choose from: all when the request tells none. None
+        when it names no time but the new one. The words that hold the new time. And whether the one alert can be
         another than the user means: "my sales meeting at 3 pm" is not "team meeting"
     """
     lang = get_message_lang(message)
@@ -1452,8 +1452,8 @@ def split_move_request(message: Message, alerts: List[Alert]
         pattern = r"\s*".join(map(re.escape, slot.split()))
         return [found.span() for found in re.finditer(pattern, line) if pattern]
 
-    alerts = [alert for alert in alerts
-              if alert.alert_type != AlertType.TIMER and alert.expiration]
+    stored = [alert for alert in alerts if alert.expiration]
+    alerts = [alert for alert in stored if alert.alert_type != AlertType.TIMER]
     if not spans(target, request) or not alerts:
         return None, request, False
     first, last = spans(target, request)[-1]
@@ -1469,7 +1469,8 @@ def split_move_request(message: Message, alerts: List[Alert]
     slots = [(message.data.get(key) or "").lower() for key in ("old", "name", "schedkind")]
     wall = _wall_clock(dt.datetime.now(get_default_tz()))
     mentions, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))
-    numbers = [number for number in tag_numbers(text, code)
+    tagged = tag_numbers(text, code)
+    numbers = [number for number in tagged
                if number.value.isdigit() and 0 < int(number.value) <= 24
                # "the 12th" is a date. "My second event" and "the dentist one" have no time
                and (text[number.char_span[0]].isdigit()
@@ -1477,6 +1478,9 @@ def split_move_request(message: Message, alerts: List[Alert]
                # "7 am" is no "7"
                and not any(time.char_span[0] <= number.char_span[0]
                            and number.char_span[1] < time.char_span[1] for time in mentions)]
+    # "the other one", which is 1 pm for _resolve_requested_alert
+    says_one = any(number.value == "1" and number.kind is Kind.CARDINAL
+                   and Reason.ARTICLE not in number.reasons for number in tagged)
     # the slots leave out the "change" of the request, which can be in a name: "change filter"
     spoken = set(re.findall(r"\w+", " ".join(slots)))
     names = [spoken.intersection(re.findall(r"\w+", alert.alert_name.lower()))
@@ -1500,7 +1504,7 @@ def split_move_request(message: Message, alerts: List[Alert]
     stop = min((begin for begin, _ in around if begin >= last), default=None)
     # da "til klokken 8" alone is "until 8"
     new_time = ("_ " if start else "") + request[start:stop]
-    if not times:
+    if not times and not says_one:
         return None, new_time, False
 
     # a slot that goes too far holds words of the template: "at 7 am move it to 8 am"
@@ -1512,11 +1516,11 @@ def split_move_request(message: Message, alerts: List[Alert]
     # "room 12" and "at 12 main street" can be no hour
     unsure = [starts(number) for number in numbers] if unknown else []
     sure = set().union(*(starts(time) for time in times if starts(time) not in unsure))
-    if len(alerts) == 1 and not sure | explained[0]:
+    if len(stored) == 1 and not sure | explained[0]:
         return None, new_time, False
     best = [(alert, known) for alert, known in zip(alerts, explained)
             if known and not any(known < other for other in explained)]
-    found = [alert for alert, _ in best]
+    found = [alert for alert, _ in best] or stored
     whole = _named_in(text, found, lang)
     if not sure <= set().union(*(known for _, known in best)):
         found = []

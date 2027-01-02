@@ -485,7 +485,10 @@ class AlertSkill(ConversationalSkill):
                 message, anchor_time=alert.expiration)
             dialog = "alert_rescheduled"
 
-        if rescheduled_time is None:
+        # pt "das 15 horas para as 16 horas" is no move by 16 hours, and the skill does not say
+        # the new time
+        if rescheduled_time is None or named and isinstance(
+                rescheduled_time, (timedelta, relativedelta)):
             return self.speak_dialog("error_no_time", {"kind": spoken_type}, wait=True)
 
         once = True

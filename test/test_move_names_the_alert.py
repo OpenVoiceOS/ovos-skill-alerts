@@ -5,7 +5,9 @@ handler gets the slots of that match. The clock stands at Wednesday 4 March 2026
 22:00. An alert at "7:00" is one of Thursday.
 """
 import datetime as dt
+import json
 from functools import lru_cache
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
@@ -403,6 +405,58 @@ def test_one_and_second_are_no_hour(move, utterance):
         [_march(5, 13), _march(5, 17), _march(6, 2)], "moved")
 
 
+def test_the_dentist_one_is_not_the_event_at_1_pm(move):
+    assert move("move the dentist one to 5 pm", (_march(5, 13), "gym"), (_march(5, 15), "dentist"),
+                kind="event") == ([_march(5, 13), _march(5, 17)], "moved")
+
+
+@pytest.mark.parametrize("pick, then", [(0, [(5, 17), (5, 15)]), (1, [(5, 13), (5, 17)])])
+def test_the_other_one_gives_a_question(move, pick, then):
+    assert move("move the other one to 5 pm", (_march(5, 13), "gym"), (_march(5, 15), "dentist"),
+                kind="event", pick=[pick]) == ([_march(*when) for when in then], "moved")
+
+
+def test_the_other_one_of_one_event(move):
+    assert move("move the other one to 5 pm", (_march(5, 13), "gym"), kind="event") == (
+        [_march(5, 17)], "moved")
+
+
+def test_a_new_hour_that_is_read_as_a_length_moves_nothing(move):
+    """ "As 16 horas" is read as 16 hours, and the skill does not say the new time."""
+    assert move("muda o meu evento das 15 horas para as 16 horas", (_march(5, 15), "dentista"),
+                (_march(5, 13), "ginásio"), lang="pt-PT", kind="event",
+                question="dentista, três da tarde?") == (
+        [_march(5, 15), _march(5, 13)], "error_no_time")
+
+
+def _trained_moves():
+    rows = Path(__file__).parent / "trained_move_slots.jsonl"
+    for line in rows.read_text("utf-8").splitlines():
+        row = json.loads(line)
+        issue = f"OpenVoiceOS/ovos-skill-alerts#{row.get('issue')}"
+        yield pytest.param(row, id=row["utterance"], marks=[
+            pytest.mark.xfail(strict=True, reason=issue)] * ("issue" in row))
+
+
+@pytest.mark.parametrize("row", _trained_moves())
+def test_the_slots_of_a_trained_padatious(move, module_run, row):
+    """The slots are recorded: each training gives others. It is 10:00."""
+    def when(clock):
+        hour, minute = map(int, clock.split(":"))
+        return _march(4 if hour > 10 else 5, hour, minute)
+
+    module_run.clock.move_to(_march(4, 10))
+    try:
+        stored = [(when(clock), name) for clock, _, name in (
+            alert.partition(" ") for alert in row["stored"])]
+        then = [at for at, _ in stored]
+        then[row["moves"]] = when(row["to"])
+        assert move(row["utterance"], *stored, lang=row["lang"], kind=row["kind"],
+                    slots=row["slots"], question=row.get("question")) == (then, "moved")
+    finally:
+        module_run.clock.move_to(_march(4, 22))
+
+
 @pytest.mark.parametrize("other", [[], [(_march(5, 12), "lunch")]])
 def test_a_slot_that_holds_words_of_the_template(move, other):
     then, says = move("move the event for friday move it to monday", (_march(6, 15), "dentist"),
@@ -436,7 +490,8 @@ def test_the_verb_of_the_request_is_no_name(move):
 
 
 def test_7_am_is_not_7_pm(move):
-    assert move("change my 7 am alarm to 8 am", (_march(5, 19), "")) == ([_march(5, 19)], NONE_THERE)
+    assert move("change my 7 am alarm to 8 am", (_march(5, 19), "")) == (
+        [_march(5, 19)], NONE_THERE)
 
 
 @pytest.mark.parametrize("lang, utterance", [
@@ -637,11 +692,11 @@ def test_a_position_or_a_repeat_names_an_alarm(move, utterance, then):
         then, "moved")
 
 
-@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#708")
-def test_the_other_one_is_not_the_event_at_1_pm(move):
-    gym, dentist = (_march(5, 13), "gym"), (_march(5, 15), "dentist")
-    assert move("move the other one to 5 pm", gym, dentist, kind="event") == (
-        [_march(5, 13), _march(5, 15)], NONE_THERE)
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#712")
+def test_a_name_with_a_word_left_out(move):
+    assert move("move my feed the cats reminder to 5 pm", (_march(5, 12), "feed the 2 cats"),
+                (_march(5, 14), "gym"), kind="reminder") == (
+        [_march(5, 17), _march(5, 14)], "moved")
 
 
 @pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#701")
