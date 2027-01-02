@@ -81,6 +81,10 @@ The skill reads at most 10 alerts from a full list.
 
 ## Changes and cancels
 
+To move an alert, say the new time behind "to": "change my alarm to 8 am".
+When you have more than one, name the alert by its time or its day: "change my 7 am alarm to 8 am", "move my 3 pm event to 4 pm", "move my friday event to 5 pm".
+The skill moves nothing when no alert stands at that time. When two alerts stand there, it reads them and asks which one.
+
 When an alert repeats, a move asks "This is a repeating {type}. Do you want to reschedule them all?".
 Say "no" to move only the next one.
 

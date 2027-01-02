@@ -1,0 +1,238 @@
+"""A move that names its alert by a time: "change my 7 am alarm to 8 am".
+
+padacioso matches each sentence with the templates of its language, and the real
+handler gets the slots of that match. The clock stands at Wednesday 4 March 2026,
+22:00. An alert at "7:00" is one of Thursday.
+"""
+import datetime as dt
+from functools import lru_cache
+from unittest.mock import Mock, patch
+
+import pytest
+import time_machine
+from ovos_bus_client.message import Message
+from ovos_spec_tools.expansion import expand
+from padacioso import IntentContainer
+from test_known_intent_ties import LOCALES, _lines
+from test_move_to_a_past_time import Run, _march
+
+from ovos_skill_alerts.util import AlertType
+from ovos_skill_alerts.util.alert import Alert
+from ovos_skill_alerts.util.parse_utils import get_default_alert_name
+
+KINDS = {"alarm": AlertType.ALARM, "reminder": AlertType.REMINDER, "event": AlertType.EVENT}
+NONE_THERE = "error_no_scheduled_kind"
+
+
+@lru_cache
+def _templates(lang):
+    container = IntentContainer(fuzz=False)
+    vocs = {f.stem: _lines(f) for f in (LOCALES / lang / "vocab").glob("*.voc")}
+    for f in (LOCALES / lang / "entity").glob("*.entity"):
+        vocs[f.stem] = _lines(f)
+        container.add_entity(f.stem, vocs[f.stem])
+    container.add_intent("reschedule_alert", [
+        sample for line in _lines(LOCALES / lang / "intent" / "reschedule_alert.intent")
+        for sample in expand(line, vocs)])
+    return container
+
+
+@pytest.fixture(scope="module")
+def module_run(tmp_path_factory):
+    with time_machine.travel(_march(4, 22), tick=False) as clock:
+        run = Run(tmp_path_factory.mktemp("skill"), clock)
+        yield run
+        run.skill.shutdown()
+        run.skill.default_shutdown()
+
+
+@pytest.fixture
+def move(module_run):
+    """Store alerts, say a sentence, and give what stands then and what the skill says."""
+    skill, manager = module_run.skill, module_run.manager
+    idents = []
+
+    def _move(utterance, *stored, lang="en-US", kind="alarm", pick=(), slots=None):
+        for when, name, *repeat in stored:
+            idents.append(manager.add_alert(Alert.create(
+                expiration=when, alert_type=KINDS[kind], lang=lang,
+                alert_name=name or get_default_alert_name(when, KINDS[kind], lang=lang),
+                **dict(repeat))))
+        slots = slots or _templates(lang).calc_intent(utterance)["entities"]
+        speak, which = Mock(), Mock(side_effect=lambda alerts: [alerts[i] for i in pick])
+        with patch.multiple(skill, speak_dialog=speak, _ask_which_by_time=which,
+                            _display_alert=Mock(), ask_yesno=Mock(return_value="yes")):
+            skill.handle_reschedule_alert(Message(
+                "reschedule_alert.intent", {"utterance": utterance, "lang": lang, **slots},
+                {"lang": lang}))
+        speak.assert_called_once()
+        dialog = speak.call_args[0][0]
+        assert which.called == bool(pick)
+        return [manager.pending_alerts[ident].expiration for ident in idents], \
+            "moved" if dialog.startswith("alert_rescheduled") else dialog
+
+    yield _move
+    for ident in idents:
+        manager.rm_alert(ident)
+
+
+def _at(*clocks, day=5):
+    return [_march(day, *map(int, clock.split(":"))) for clock in clocks]
+
+
+IN_EACH_LANGUAGE = [
+    ("en-US", "change my 7 am alarm to 8 am"),
+    ("en-US", "change my alarm from 7 am to 8 am"),
+    ("en-US", "from 7 am to 8 am move my alarm"),
+    ("en-US", "the alarm at 7 am move it to 8 am"),
+    ("en-US", "can you move my 7 am alarm to 8 am"),
+    ("en-US", "move my alarm from seven to eight in the morning"),
+    ("en-US", "change the 7 o'clock alarm to 8 am"),
+    ("ca-ES", "canvia la alarma de les 7 a les 8"),
+    ("da-DK", "flyt min alarm fra klokken 7 til klokken 8"),
+    ("de-DE", "verschiebe meinen Wecker von 7 Uhr auf 8 Uhr"),
+    ("de-DE", "ändere den 7 Uhr Wecker auf 8 Uhr"),
+    ("es-CO", "mueve la alarma de las siete a las ocho"),
+    ("es-ES", "cambia mi alarma de las 7 a las 8"),
+    ("fa-IR", "من ساعت هفت هشدار حرکت به ساعت هشت"),
+    ("fr-FR", "déplace mon alarme de 7 heures à 8 heures"),
+    ("gl-ES", "cambia a alarma das 7 ás 8"),
+    ("it-IT", "sposta la sveglia dalle 7 alle 8"),
+    ("nb-NO", "flytt min alarm fra klokken 7 til klokken 8"),
+    ("pl-PL", "przesuń mój alarm od 7 rano do 8 rano"),
+    ("pt-BR", "mova o meu alarme das sete da manhã para as oito da manhã"),
+    ("pt-PT", "muda o alarme das 7 da manhã para as 8 da manhã"),
+    ("ru-RU", "перенеси мой будильник с 7 утра на 8 утра"),
+    ("sv-SE", "flytta min alarm från klockan 7 till klockan 8"),
+]
+
+
+@pytest.mark.parametrize("lang, utterance", IN_EACH_LANGUAGE)
+@pytest.mark.parametrize("stored, then, says", [
+    (["7:00"], ["8:00"], "moved"),
+    (["7:00", "9:00"], ["8:00", "9:00"], "moved"),
+    (["9:00", "7:00"], ["9:00", "8:00"], "moved"),
+    (["9:00"], ["9:00"], NONE_THERE),
+])
+def test_the_time_in_front_of_the_target_names_the_alarm(
+        move, lang, utterance, stored, then, says):
+    assert move(utterance, *((when, "") for when in _at(*stored)), lang=lang) == (_at(*then), says)
+
+
+@pytest.mark.parametrize("utterance, slots", [
+    ("change my 7 am alarm to 8 am", {"old": "7 am alarm to 8 am", "time": "8 am"}),
+    ("the alarm at 7 am move it to 8 am",
+     {"schedkind": "alarm", "old": "at 7 am move it to 8 am", "time": "8 am"}),
+    ("move my alarm from 7 to 8 am",
+     {"schedkind": "alarm", "old": "from 7 to 8 am", "time": "8 am"}),
+])
+@pytest.mark.parametrize("stored, then, says", [
+    (["7:00", "9:00"], ["8:00", "9:00"], "moved"), (["9:00"], ["9:00"], NONE_THERE)])
+def test_padatious_fills_the_slot_of_the_old_time_too_far(
+        move, utterance, slots, stored, then, says):
+    assert move(utterance, *((when, "") for when in _at(*stored)), slots=slots) == \
+        (_at(*then), says)
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "move my alarm from 7 to 8"),
+    ("pt-PT", "muda o alarme das 7 para as 8"),
+    ("pt-BR", "mova o meu alarme das sete para as oito"),
+    ("eu-ES", "aldatu 7ko alarma eta jarri 8etarako"),
+    ("kab", "err alarme ad yili ɣef tmanya deg umkan n sebɛa"),
+])
+def test_an_hour_with_no_word_of_a_time_names_the_alarm_too(move, lang, utterance):
+    assert move(utterance, *((when, "") for when in _at("9:00")), lang=lang) == \
+        (_at("9:00"), NONE_THERE)
+
+
+@pytest.mark.parametrize("kind", ["reminder", "event"])
+@pytest.mark.parametrize("utterance, stored, then, says", [
+    ("move my 3 pm {} to 4 pm", ["15:00 gym"], ["16:00"], "moved"),
+    ("move my 3 pm {} to 4 pm", ["15:00 gym", "17:00 dentist"], ["16:00", "17:00"], "moved"),
+    ("move my 3 pm {} to 4 pm", ["17:00 gym"], ["17:00"], NONE_THERE),
+    # the name and the time name one alert together
+    ("move my 3 pm dentist {} to 4 pm", ["15:00 gym", "15:00 dentist"], ["15:00", "16:00"],
+     "moved"),
+    ("move my 3 pm dentist {} to 4 pm", ["15:00 gym", "17:00 dentist"], ["15:00", "17:00"],
+     NONE_THERE),
+    # a number in a name is no time
+    ("move the {} for 2 pizzas to 8 am", ["7:00 2 pizzas"], ["8:00"], "moved"),
+    ("move the 7 am pills {} to 8 am", ["9:00 7 am pills"], ["8:00"], "moved"),
+])
+def test_a_reminder_and_an_event(move, kind, utterance, stored, then, says):
+    alerts = [(_at(clock)[0], name) for clock, name in (row.split(" ", 1) for row in stored)]
+    assert move(utterance.format(kind), *alerts, kind=kind) == (_at(*then), says)
+
+
+@pytest.mark.parametrize("utterance, then", [
+    ("move my event from monday to tuesday at 4 pm", [_march(10, 16), _march(6, 15)]),
+    ("move my friday event to 5 pm", [_march(9, 15), _march(6, 17)]),
+    ("move my event at 3 pm on friday to 5 pm", [_march(9, 15), _march(6, 17)]),
+    ("move my saturday event to 5 pm", [_march(9, 15), _march(6, 15)]),
+])
+def test_a_day_names_the_event(move, utterance, then):
+    """One event is on Monday 9 March, the other on Friday 6 March."""
+    stored = [_march(9, 15), _march(6, 15)]
+    assert move(utterance, *zip(stored, ("gym", "dentist")), kind="event") == \
+        (then, "moved" if then != stored else NONE_THERE)
+
+
+@pytest.mark.parametrize("utterance, stored, pick, then", [
+    ("change the 7:30 alarm to 9 pm", ["7:30", "19:30"], [1], ["7:30", "21:00"]),
+    ("move my alarm from 8 to 9:30 am", ["8:00", "20:00"], [0], ["9:30", "20:00"]),
+])
+def test_two_alarms_at_the_time_give_a_question(move, utterance, stored, pick, then):
+    assert move(utterance, *((when, "") for when in _at(*stored)), pick=pick) == \
+        (_at(*then), "moved")
+
+
+@pytest.mark.parametrize("utterance, stored, then", [
+    ("change my 7 pm alarm to 8 pm", ["7:00", "19:00"], ["7:00", "20:00"]),
+    ("move my morning alarm to 8 am", ["19:00", "7:00"], ["19:00", "8:00"]),
+    ("move my evening alarm to 8 pm", ["7:00", "19:00"], ["7:00", "20:00"]),
+])
+def test_the_half_and_the_part_of_the_day_name_the_alarm(move, utterance, stored, then):
+    assert move(utterance, *((when, "") for when in _at(*stored))) == (_at(*then), "moved")
+
+
+def test_a_daily_alarm_is_named_by_its_time_on_any_day(move):
+    daily = ("repeat_frequency", dt.timedelta(days=1))
+    assert move("move my alarm from 7 am on friday to 8 am", (_at("7:00")[0], "", daily)) == \
+        (_at("8:00"), "moved")
+
+
+@pytest.mark.parametrize("utterance, when", [
+    ("change my alarm to 8 am", _march(5, 8)),
+    ("move my next alarm to 8 am", _march(5, 8)),
+    ("move my alarm to 8 am tomorrow", _march(5, 8)),
+    ("move my alarm to friday at 10", _march(6, 10)),
+    ("move my alarm to tomorrow", _march(5, 0)),
+    ("move my alarm an hour later", _march(5, 10)),
+    ("move my alarm to an hour later", _march(5, 10)),
+    ("postpone my alarm for 10 minutes", _march(5, 9, 10)),
+    ("move my next alarm by 10 minutes earlier", _march(5, 8, 50)),
+])
+def test_a_move_that_names_no_time_of_the_alarm(move, utterance, when):
+    assert move(utterance, (_march(5, 9), "")) == ([when], "moved")
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#678")
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "move my alarm from 7 to 8"),
+    ("kab", "err alarme ad yili ɣef tmanya deg umkan n sebɛa"),
+    ("nl-NL", "verplaats mijn wekker van 7 uur naar 8 uur"),
+    ("pt-BR", "mova o meu alarme das sete para as oito"),
+    ("pt-PT", "muda o alarme das 7 para as 8"),
+])
+def test_a_new_hour_that_is_not_read(move, lang, utterance):
+    assert move(utterance, *((when, "") for when in _at("7:00")), lang=lang) == \
+        (_at("8:00"), "moved")
+
+
+@pytest.mark.xfail(strict=True, reason="OpenVoiceOS/ovos-skill-alerts#679")
+@pytest.mark.parametrize("stored, then, says", [
+    (["9:00"], ["9:00"], NONE_THERE), (["7:00", "9:00"], ["8:00", "9:00"], "moved")])
+def test_a_move_by_a_length_names_the_alarm_too(move, stored, then, says):
+    assert move("move my 7 am alarm an hour later", *((when, "") for when in _at(*stored))) == \
+        (_at(*then), says)

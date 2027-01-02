@@ -30,6 +30,7 @@ def _rescheduled_to(utterance, expiration):
                          alert_type=AlertType.EVENT)
     skill = SimpleNamespace(
         lang="en-US",
+        _get_alerts_list=Mock(return_value=[alert]),
         _resolve_requested_alert=Mock(return_value=alert),
         alert_manager=SimpleNamespace(reschedule_alert=Mock(return_value=alert)),
         _display_alert=Mock(), speak_dialog=Mock(), ask_yesno=Mock(),

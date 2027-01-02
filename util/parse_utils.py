@@ -1398,6 +1398,70 @@ def parse_relative_time_from_message(message: Message,
     return None
 
 
+def split_move_request(message: Message, alerts: List[Alert]
+                       ) -> Tuple[Optional[List[Alert]], str]:
+    """
+    Split "change my 7 am alarm to 8 am" into the alerts at 7 am and "_ alarm to 8 am".
+
+    The ``time`` slot holds the new time. A clock time, a day or a part of the day
+    in the words around it names the alert.
+    :returns: the alerts that stand there, or None when those words name no such
+        time, and the words that hold the new time
+    """
+    lang = get_message_lang(message)
+    code = lang.split("-")[0].lower()
+    request = message.data.get("utterance", "").lower()
+    target = (message.data.get("time") or "").lower()
+    first = request.rfind(target) if target else -1
+    if first < 0:
+        return None, request
+    last = first + len(target)
+    named = _named_in(request, alerts, lang)
+    text = _without_names(request, named)
+    text = text[:first] + " " * len(target) + text[last:]
+    wall = _wall_clock(dt.datetime.now(get_default_tz()))
+    mentions, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))
+    # "from 7 to": a number with no word of a time is an hour at the end of a slot, and
+    # one word in front of the target
+    slots = [(message.data.get(slot) or "").lower() for slot in ("old", "name", "schedkind")]
+    hours = [] if mentions else [
+        number for number in _unread_numbers(text, text, code)
+        if any(slot and text[:number.char_span[1]].endswith(slot) for slot in slots)
+        or len(text[number.char_span[1]:first].split()) == 1]
+    around = [found.span() for found in re.finditer("_+", text)] \
+        + [mention.char_span for mention in mentions + hours]
+    start = max((end for _, end in around if end <= first), default=0)
+    words = request[start:min((begin for begin, _ in around if begin >= last), default=None)]
+    if start:
+        # da "til klokken 8" alone is "until 8"
+        words = f"_ {words}"
+    if not mentions and not hours:
+        return None, words
+    return [alert for alert in named or alerts if alert.expiration
+            and all(_is_at_mention(alert, mention, later, text, lang, wall) for mention in mentions)
+            and all(_is_at_number(alert, number, text) for number in hours)], words
+
+
+def _is_at_mention(alert: Alert, mention: TimeMention, later: List[TimeMention], text: str,
+                   lang: str, wall: dt.datetime) -> bool:
+    """Whether ``alert`` stands at a time that a text names.
+
+    :param later: the times of ``text`` read 12 hours later. They give the other half
+        of the day of "half past six"
+    """
+    start, end = mention.span.start_datetime, mention.span.end_datetime
+    time = _wall_clock(alert.expiration)
+    if _is_whole_days(mention.span):
+        return alert.has_repeat or start <= time < end
+    if _names_day(text[slice(*mention.char_span)], lang, wall) \
+            and not alert.has_repeat and time.date() != start.date():
+        return False
+    if end - start > _INSTANT:
+        return _fits_part_of_day(time, mention.span)
+    return bool(_at_clock([alert], [start, *(
+        other.span.start_datetime for other in later if other.char_span == mention.char_span)]))
+
+
 def parse_timeframe_from_message(message: Message,
                                  tokens: Optional[Tokens] = None,
                                  timezone: Optional[dt.tzinfo] = None):

@@ -72,6 +72,7 @@ from ovos_skill_alerts.util.parse_utils import (
     parse_alert_name_from_message,
     parse_timedelta_from_message,
     parse_relative_time_from_message,
+    split_move_request,
     parse_timeframe_from_message,
     alerts_at_requested_clock,
     has_exception,
@@ -456,7 +457,14 @@ class AlertSkill(ConversationalSkill):
         :param message: Message associated with request
         """
         alert_type, spoken_type = get_alert_type_from_intent(message)
-        alert = self._resolve_requested_alert(message, alert_type)
+        named, new_time = split_move_request(message, self._get_alerts_list(alert_type))
+        if named is None:
+            alert = self._resolve_requested_alert(message, alert_type)
+        else:
+            if len(named) > 1:
+                named = self._ask_which_by_time(named)
+            alert = named[0] if named else None
+        message.data["utterance"] = new_time
 
         if alert is None:
             return self.speak_dialog("error_no_scheduled_kind",
