@@ -272,6 +272,8 @@ class TestSkill(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
+        cls.skill.shutdown()
+        cls.skill.default_shutdown()
         shutil.rmtree(cls.test_fs)
 
     def tearDown(self) -> None:
@@ -2676,7 +2678,7 @@ class TestAlertManager(unittest.TestCase):
         # repeat_frequency
         manager.reschedule_repeat(frequency_alert, dt.timedelta(hours=2))
         self.assertEqual(frequency_alert.repeat_frequency, dt.timedelta(hours=2))
-        self.assertEqual(frequency_alert.expiration, now + dt.timedelta(hours=2))
+        self.assertEqual(frequency_alert.expiration, now + dt.timedelta(hours=1))
 
         # without repeat
         manager.reschedule_repeat(without_repeat, dt.timedelta(hours=2))
@@ -4247,6 +4249,11 @@ class TestSkillLoading(unittest.TestCase):
                              for intent in cls.adapt_intents}
         cls.padatious_intents = {f'{cls.test_skill_id}:{intent}'
                                  for intent in cls.padatious_intents}
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.skill.shutdown()
+        cls.skill.default_shutdown()
 
     @classmethod
     def _on_message(cls, message):

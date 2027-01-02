@@ -75,9 +75,10 @@ class Run:
         return speak.call_args[0]
 
     def rings_by(self, when):
+        # an alert and a ring put the next schedule on the sending thread of the skill
+        self.skill._scheduler_requests_sent()
         self.clock.move_to(when)
         self.service.tick()
-        # a ring puts its next schedule on the sending thread of the skill
         self.skill._scheduler_requests_sent()
         return len(self.rang)
 
@@ -88,6 +89,7 @@ def run(tmp_path):
         run = Run(tmp_path, clock)
         yield run
         run.skill.shutdown()
+        run.skill.default_shutdown()
 
 
 @pytest.mark.parametrize("kind, noun", [
@@ -199,6 +201,7 @@ def night(tmp_path, request):
         run = Run(tmp_path, clock)
         yield run
         run.skill.shutdown()
+        run.skill.default_shutdown()
 
 
 def _utc(*when):

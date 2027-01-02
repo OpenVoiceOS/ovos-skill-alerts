@@ -1,5 +1,69 @@
 # Changelog
 
+## [0.14.17a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.17a3) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.17a2...0.14.17a3)
+
+**Merged pull requests:**
+
+- test: wait for the handler and boot each golden language once [\#672](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/672) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.14.17a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.17a2) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.17a1...0.14.17a2)
+
+**Merged pull requests:**
+
+- test: tear down each alert skill in full [\#669](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/669) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.14.17a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.17a1) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.16a1...0.14.17a1)
+
+**Merged pull requests:**
+
+- fix: a daily alarm rings each day in every locale [\#609](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/609) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.14.16a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.16a1) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.15a3...0.14.16a1)
+
+**Merged pull requests:**
+
+- fix: an alert on named weekdays repeats in plain words [\#648](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/648) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.14.15a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.15a3) (2027-01-01)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.15a2...0.14.15a3)
+
+**Merged pull requests:**
+
+- fix: a clock time in the request wins over a length of time [\#641](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/641) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.14.15a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.15a2) (2027-01-01)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.15a1...0.14.15a2)
+
+**Merged pull requests:**
+
+- fix: a spoken change of the repeat days is stored [\#633](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/633) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.14.15a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.15a1) (2027-01-01)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.14a1...0.14.15a1)
+
+**Merged pull requests:**
+
+- fix: a repeating alert rings first on one of its days [\#628](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/628) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.14.14a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.14a1) (2027-01-01)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.13a2...0.14.14a1)
+
+**Merged pull requests:**
+
+- fix: a new alert from a clock range that has started takes the next day [\#620](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/620) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.13a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.13a2) (2026-12-31)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.13a1...0.14.13a2)
@@ -286,7 +350,6 @@
 
 - fix: ask which alarm gets the media when several ring at the requested time [\#461](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/461) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 - fix: take the alert type from the intent, not from message.data [\#458](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/458) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
-- fix: pass the utterance first to voc\_match in three handlers [\#454](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/454) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.54a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.54a1) (2026-10-28)
 
@@ -316,25 +379,13 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.51a1...0.12.52a1)
 
-**Merged pull requests:**
-
-- fix: creating an alarm with media never changes another alarm [\#450](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/450) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.12.51a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.51a1) (2026-10-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.50a1...0.12.51a1)
 
-**Merged pull requests:**
-
-- fix\(locale\): drop dead vocabulary files [\#453](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/453) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
-
 ## [0.12.50a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.50a1) (2026-10-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.49a3...0.12.50a1)
-
-**Merged pull requests:**
-
-- fix: one owner for shared alerts sentences, no crash changing alarm media [\#449](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/449) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.12.49a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.49a3) (2026-10-22)
 
@@ -890,15 +941,15 @@
 
 ## [0.3.0a4](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a4) (2026-08-12)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a2...0.3.0a4)
-
-## [0.3.0a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a2) (2026-08-11)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a3...0.3.0a2)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a3...0.3.0a4)
 
 ## [0.3.0a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a3) (2026-08-11)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a1...0.3.0a3)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a2...0.3.0a3)
+
+## [0.3.0a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a2) (2026-08-11)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.3.0a1...0.3.0a2)
 
 ## [0.3.0a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.3.0a1) (2026-08-11)
 
@@ -1014,15 +1065,15 @@
 
 ## [0.1.23](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.23) (2025-03-16)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.23a2...0.1.23)
-
-## [0.1.23a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.23a2) (2025-03-16)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.23a1...0.1.23a2)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.23a1...0.1.23)
 
 ## [0.1.23a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.23a1) (2025-03-16)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.22...0.1.23a1)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.23a2...0.1.23a1)
+
+## [0.1.23a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.23a2) (2025-03-16)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.22...0.1.23a2)
 
 ## [0.1.22](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.22) (2025-03-15)
 

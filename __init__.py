@@ -32,6 +32,7 @@ import time
 from contextvars import ContextVar
 from copy import deepcopy
 from datetime import datetime, timedelta
+from functools import partial
 from threading import RLock
 from typing import List, Optional
 
@@ -67,13 +68,14 @@ from ovos_skill_alerts.util.parse_utils import (
     add_elapsed,
     tokenize_utterance,
     build_alert_from_intent,
+    first_repeat,
     parse_alert_name_from_message,
     parse_timedelta_from_message,
     parse_relative_time_from_message,
     parse_timeframe_from_message,
     alerts_at_requested_clock,
-    alerts_at_unread_clock,
     has_exception,
+    means_no_alert_at_clock,
     alerts_in_answer,
     has_chosen_name,
     parse_alert_name_and_time_from_message,
@@ -324,12 +326,13 @@ class AlertSkill(ConversationalSkill):
         alarm = build_alert_from_intent(message)
         if alarm.expiration is None:
             time_ = self.get_response(
-                "alarm_ask_time", validator=validate_dt_or_delta, num_retries=0
+                "alarm_ask_time", num_retries=0,
+                validator=partial(validate_dt_or_delta, alert=alarm)
             )
             if isinstance(time_, datetime):
-                alarm.expiration = time_
+                alarm.move(time_)
             elif isinstance(time_, timedelta):
-                alarm.expiration = add_elapsed(alarm.created, time_)
+                alarm.move(add_elapsed(alarm.created, time_))
             else:
                 self.speak_dialog("error_no_time", {"kind": "alarm"}, wait=True)
                 return
@@ -394,13 +397,14 @@ class AlertSkill(ConversationalSkill):
 
         if alert.expiration is None:
             time_ = self.get_response(
-                "reminder_ask_time", validator=validate_dt_or_delta, num_retries=0
+                "reminder_ask_time", num_retries=0,
+                validator=partial(validate_dt_or_delta, alert=alert)
             )
             #if response and response != "no":
             if isinstance(time_, datetime):
-                alert.expiration = time_
+                alert.move(time_)
             elif isinstance(time_, timedelta):
-                alert.expiration = add_elapsed(alert.created, time_)
+                alert.move(add_elapsed(alert.created, time_))
             # will be handled as todo entry
             else:
                 alert.alert_type = AlertType.TODO
@@ -481,11 +485,15 @@ class AlertSkill(ConversationalSkill):
         if not all_day:
             if isinstance(rescheduled_time, (timedelta, relativedelta)):
                 rescheduled_time = alert.expiration + rescheduled_time
+            elif not once:
+                rescheduled_time = first_repeat(rescheduled_time, alert.repeat_days,
+                                                message.data["utterance"], self.lang)
             # a copy tells when the moved alert rings, before the stored one changes
             moved = deepcopy(alert)
             if once:
                 moved.remove_repeat()
-            moved.expiration = rescheduled_time
+            moved.is_all_day = False
+            moved.move(rescheduled_time)
             next_ring = moved.expiration
             if next_ring is None:
                 return self.speak_dialog("alert_expiration_past", wait=True)
@@ -580,11 +588,10 @@ class AlertSkill(ConversationalSkill):
         elif is_repeat:
             repeat = parse_repeat_from_message(message)
             if repeat:
-                if self.alert_manager.reschedule_repeat(alert, repeat):
-                    dialog_data = get_alert_dialog_data(alert, self.lang)
-                    self.speak_dialog("alert_rescheduled_repeat", dialog_data)
-                else:
-                    pass
+                if self.alert_manager.reschedule_repeat(alert, repeat) is None:
+                    return self.speak_dialog("alert_repeat_after_end")
+                dialog_data = get_alert_dialog_data(alert, self.lang)
+                self.speak_dialog("alert_rescheduled_repeat", dialog_data)
             else:
                 self.speak_dialog("error_no_repeat", {"kind": spoken_type})
         else:
@@ -839,12 +846,14 @@ class AlertSkill(ConversationalSkill):
         if alerts and has_exception(message, alerts):
             self.speak_dialog("error_nothing_to_cancel", wait=True)
             return
-        # an alert asked for by its clock time is never another alert
-        by_clock = alerts and not (begin and end)
+        # an alarm asked for by its clock time is never another alarm. The kind
+        # is ALL for a word that alarm.voc does not have: da "alarmen"
         at_clock, half_is_open = alerts_at_requested_clock(message, alerts) \
-            if by_clock else (None, False)
-        if by_clock and at_clock is None:
-            at_clock = alerts_at_unread_clock(message, alerts)
+            if alerts and alert_type in (AlertType.ALARM, AlertType.ALL) and not (begin and end) \
+            else (None, False)
+        if alerts and at_clock is None and not (begin and end) \
+                and means_no_alert_at_clock(message, alerts):
+            at_clock = []
         if at_clock is not None:
             alerts = at_clock
             if not alerts:

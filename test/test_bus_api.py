@@ -26,6 +26,7 @@ def skill():
     s._update_homescreen = Mock()
     yield s
     s.shutdown()
+    s.default_shutdown()
 
 
 def ask(skill, msg_type, data):
