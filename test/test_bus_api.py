@@ -10,11 +10,13 @@ import tempfile
 from unittest.mock import Mock
 
 import pytest
+import time_machine
 from ovos_bus_client.message import Message
 from ovos_utils.fakebus import FakeBus
 
 from ovos_skill_alerts import AlertSkill
 from ovos_skill_alerts.util import AlertType
+from ovos_skill_alerts.util.parse_utils import has_default_name
 
 
 @pytest.fixture
@@ -61,6 +63,21 @@ def test_a_timer_by_duration_gets_a_default_name(skill):
     assert alert.alert_type == AlertType.TIMER and alert.alert_name
     left = (alert.expiration - dt.datetime.now(alert.expiration.tzinfo)).total_seconds()
     assert 590 < left <= 600
+
+
+@pytest.mark.parametrize("second", [0.0, 0.4, 0.999999])
+@pytest.mark.parametrize("duration, name", [
+    (45, "forty-five seconds timer"), (600, "ten minutes timer"), (7200, "two hours timer")])
+def test_the_default_name_of_a_timer_is_its_whole_length(skill, second, duration, name):
+    """The clock goes on while the skill works."""
+    start = dt.datetime(2026, 3, 4, 10, tzinfo=dt.timezone.utc) + dt.timedelta(seconds=second)
+    with time_machine.travel(start, tick=True):
+        r = ask(skill, "ovos.alerts.create", {"alert_type": "timer", "duration": duration,
+                                              "lang": "en-US"})
+        alert = skill.alert_manager.get_alert(r["ident"])
+        assert alert.alert_name == name
+        assert has_default_name(alert, "en-US")
+        skill.alert_manager.rm_alert(r["ident"])
 
 
 def test_a_weekly_alarm(skill):
