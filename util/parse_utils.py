@@ -1431,7 +1431,7 @@ def parse_relative_time_from_message(message: Message,
 
 
 def split_move_request(message: Message, alerts: List[Alert]
-                       ) -> Tuple[Optional[List[Alert]], str]:
+                       ) -> Tuple[Optional[List[Alert]], str, bool]:
     """
     Split "change my 7 am alarm to 8 am" into the alerts at 7 am and "_ alarm to 8 am".
 
@@ -1439,7 +1439,8 @@ def split_move_request(message: Message, alerts: List[Alert]
     in its name, and the times at which it rings. The alert that explains more than each
     other one is meant. A timer has no clock time: "change my timer from 10 to 20 minutes".
     :returns: the alert, or the alerts to choose from. None when the request names no time
-        but the new one. And the words that hold the new time
+        but the new one. The words that hold the new time. And whether the one alert can be
+        another than the user means: "my sales meeting at 3 pm" is not "team meeting"
     """
     lang = get_message_lang(message)
     code = lang.split("-")[0].lower()
@@ -1449,7 +1450,7 @@ def split_move_request(message: Message, alerts: List[Alert]
     alerts = [alert for alert in alerts
               if alert.alert_type != AlertType.TIMER and alert.expiration]
     if first < 0 or not alerts:
-        return None, request
+        return None, request, False
     last = first + len(target)
     text = request[:first] + " " * len(target) + request[last:]
     fillers = {word for resource in _MOVE_FILLERS for phrase in get_words_list(resource, lang)
@@ -1465,7 +1466,9 @@ def split_move_request(message: Message, alerts: List[Alert]
     mentions, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))
     numbers = [number for number in tag_numbers(text, code)
                if number.value.isdigit() and 0 < int(number.value) <= 24
-               and Reason.ARTICLE not in number.reasons
+               # "the 12th" is a date. "My second event" and "the dentist one" have no time
+               and (text[number.char_span[0]].isdigit()
+                    or number.kind is Kind.CARDINAL and number.value != "1")
                # "7 am" is no "7"
                and not any(time.char_span[0] <= number.char_span[0]
                            and number.char_span[1] < time.char_span[1] for time in mentions)]
@@ -1483,36 +1486,38 @@ def split_move_request(message: Message, alerts: List[Alert]
     times = mentions + numbers
     timed = set().union(*map(starts, times))
 
+    # the slot of the new time can hold words of another one
+    whole_slots = [slot for slot in slots if slot and target not in slot]
     around = [time.char_span for time in times] \
-        + [(start, start + len(words[start])) for start in named]
+        + [(start, start + len(words[start])) for start in named] \
+        + [found.span() for slot in whole_slots for found in re.finditer(re.escape(slot), text)]
     start = max((end for _, end in around if end <= first), default=0)
     stop = min((begin for begin, _ in around if begin >= last), default=None)
     # da "til klokken 8" alone is "until 8"
     new_time = ("_ " if start else "") + request[start:stop]
     if not times:
-        return None, new_time
+        return None, new_time, False
 
     # a slot that goes too far holds words of the template: "at 7 am move it to 8 am"
-    said = " ".join(slot for slot in slots if target not in slot)
+    template = re.findall(r"\w+", re.sub(r"\{.*?\}", "", " ".join(
+        get_words_list("reschedule_alert.intent", lang))))
+    said = " ".join(whole_slots)
     unknown = any(re.search(rf"\b{word}\b(?!['’])", said) for start, word in words.items()
-                  if start not in timed | named)
+                  if start not in timed | named and word not in template)
     # "room 12" and "at 12 main street" can be no hour
     unsure = [starts(number) for number in numbers] if unknown else []
     sure = set().union(*(starts(time) for time in times if starts(time) not in unsure))
-    if len(alerts) == 1 and not sure:
-        return None, new_time
+    if len(alerts) == 1 and not sure | explained[0]:
+        return None, new_time, False
     best = [(alert, known) for alert, known in zip(alerts, explained)
             if known and not any(known < other for other in explained)]
     found = [alert for alert, _ in best]
+    whole = _named_in(text, found, lang)
     if not sure <= set().union(*(known for _, known in best)):
         found = []
-    elif unknown and not any(known & named for _, known in best):
-        # "my dentist event at 7 am" is not the gym at 7 am
-        found = alerts if len(alerts) > 1 else []
-    elif all(known == best[0][1] for _, known in best):
-        whole = _named_in(text, found, lang)
-        found = whole if len(whole) == 1 else found
-    return found, new_time
+    elif len(whole) == 1 and all(known == best[0][1] for _, known in best):
+        found = whole
+    return found, new_time, unknown and not whole
 
 
 # the words of a request to move an alert that tell nothing about the alert

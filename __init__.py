@@ -459,12 +459,15 @@ class AlertSkill(ConversationalSkill):
         :param message: Message associated with request
         """
         alert_type, spoken_type = get_alert_type_from_intent(message)
-        named, new_time = split_move_request(message, self._get_alerts_list(alert_type))
+        named, new_time, in_doubt = split_move_request(message, self._get_alerts_list(alert_type))
         if named is None:
             alert = self._resolve_requested_alert(message, alert_type)
         else:
             if len(named) > 1:
                 named = self._ask_which_by_time(named)
+            elif named and in_doubt and named[0].alert_type != AlertType.ALARM \
+                    and self.ask_yesno(f"{self._spoken_option(named[0], named)}?") != "yes":
+                return
             alert = named[0] if named else None
         message.data["utterance"] = new_time
 
