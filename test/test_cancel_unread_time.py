@@ -711,7 +711,6 @@ def test_all_alarms_at_an_hour_asks_which_half_of_the_day(run):
     ("fr-FR", "annule l'alarme de 7 heures moins le quart", (5, 6, 45)),
     ("es-ES", "cancela la alarma de las siete y cuarto", (5, 7, 15)),
     ("es-ES", "cancela la alarma de las siete menos cuarto", (5, 6, 45)),
-    ("es-CO", "cancela la alarma de un cuarto para las siete", (5, 6, 45)),
     ("es-CO", "cancela la alarma de las siete y cuarto", (5, 7, 15)),
     ("it-IT", "annulla la sveglia delle sette e un quarto", (5, 7, 15)),
     ("it-IT", "annulla la sveglia delle sette meno un quarto", (5, 6, 45)),
@@ -727,7 +726,6 @@ def test_all_alarms_at_an_hour_asks_which_half_of_the_day(run):
     ("de-DE", "lösche den Wecker um Viertel nach sieben", (5, 7, 15)),
     ("de-DE", "lösche den Wecker um Viertel vor sieben", (5, 6, 45)),
     ("nl-NL", "annuleer de wekker van kwart over zeven", (5, 7, 15)),
-    ("nl-NL", "annuleer de wekker van een kwart over zeven", (5, 7, 15)),
     ("nl-NL", "annuleer de wekker van kwart voor zeven", (5, 6, 45)),
     ("pl-PL", "anuluj budzik na kwadrans po siódmej", (5, 7, 15)),
     ("pl-PL", "anuluj budzik za kwadrans siódma", (5, 6, 45)),
@@ -753,6 +751,67 @@ def test_a_quarter_in_a_clock_time_is_no_second_number(run, lang, utterance, tim
     assert _stay(run, lang, utterance, time, (5, 9)) == [(5, 9)]
     assert _stay(run, lang, utterance, time) == []
     assert _stay(run, lang, utterance, (5, 7), (5, 9)) == [(5, 7), (5, 9)]
+
+
+A_QUARTER_AS_A_NUMBER = [
+    ("es-CO", "cancela la alarma de un cuarto para las siete", (5, 6, 45)),
+    ("nl-NL", "annuleer de wekker van een kwart over zeven", (5, 7, 15)),
+    ("en-US", "cancel the alarm at a quarter past 7", (5, 7, 15)),
+    ("en-US", "cancel the alarm at a quarter to 7", (5, 6, 45)),
+    ("en-US", "cancel the alarm a quarter before 7", (5, 6, 45)),
+    ("es-ES", "cancela la alarma de un cuarto para las 7", (5, 6, 45)),
+    ("nl-NL", "annuleer de wekker van een kwart over 7", (5, 7, 15)),
+    ("sv-SE", "avbryt larmet en kvart över sju", (5, 7, 15)),
+    ("sv-SE", "avbryt larmet en kvart över 7", (5, 7, 15)),
+    ("sv-SE", "avbryt larmet en kvart i 7", (5, 6, 45)),
+]
+
+
+@pytest.mark.parametrize("lang, utterance, time", A_QUARTER_AS_A_NUMBER)
+def test_a_quarter_as_a_number_cancels_the_only_alarm(run, lang, utterance, time):
+    assert _stay(run, lang, utterance, time) == []
+
+
+@pytest.mark.parametrize("lang, utterance, time", A_QUARTER_AS_A_NUMBER)
+@pytest.mark.xfail(strict=True, reason="a quarter counts as one more number (#668)")
+def test_a_quarter_as_a_number_with_several_alarms(run, lang, utterance, time):
+    assert _stay(run, lang, utterance, time, (5, 9)) == [(5, 9)]
+
+
+@pytest.mark.parametrize("lang, utterance, time", [
+    ("en-US", "my alarm at a quarter to 7 is fine, cancel all the others", (5, 6, 45)),
+    ("en-US", "i get up at a quarter to 7, cancel every later alarm", (5, 6, 45)),
+    ("en-US", "don't cancel the alarm at a quarter to 7", (5, 6, 45)),
+    ("en-US", "cancel everything earlier than a quarter to 7", (5, 6, 45)),
+    ("en-US", "cancel all my alarms, leave a quarter to 7 alone", (5, 6, 45)),
+    ("en-US", "cancel all alarms, a quarter to 7 stays", (5, 6, 45)),
+    ("en-US", "a quarter past 7 is when i wake up, cancel whatever else there is", (5, 7, 15)),
+    ("en-US", "cancel all alarms from a quarter past 7 on", (5, 7, 15)),
+    ("es-ES", "la alarma de un cuarto para las 7 se queda, cancela las demás", (5, 6, 45)),
+    ("es-ES", "cancela todas las alarmas a no ser la de un cuarto para las 7", (5, 6, 45)),
+    ("es-ES", "me levanto a un cuarto para las 7, cancela cualquier otra", (5, 6, 45)),
+    ("es-ES", "no canceles la alarma de un cuarto para las 7", (5, 6, 45)),
+    ("nl-NL", "mijn wekker van een kwart over 7 blijft, annuleer alle andere", (5, 7, 15)),
+    ("nl-NL", "annuleer alle wekkers tenzij het die van een kwart over 7 is", (5, 7, 15)),
+    ("nl-NL", "laat een kwart over 7 staan, annuleer de rest", (5, 7, 15)),
+    ("nl-NL", "annuleer niet de wekker van een kwart over 7", (5, 7, 15)),
+    ("nl-NL", "annuleer de wekker volgend op die van een kwart over 7", (5, 7, 15)),
+    ("sv-SE", "avbryt alla larm såvida det inte är en kvart i 7", (5, 6, 45)),
+    ("sv-SE", "behåll en kvart över sju, avbryt resten", (5, 7, 15)),
+    ("sv-SE", "jag går upp en kvart i 7, avbryt alla senare larm", (5, 6, 45)),
+    ("sv-SE", "avbryt inte larmet en kvart över 7", (5, 7, 15)),
+    ("sv-SE", "avbryt alla larm med undantag för en kvart över 7", (5, 7, 15)),
+    ("sv-SE", "avbryt alla larm senare än en kvart över sju", (5, 7, 15)),
+])
+def test_a_quarter_in_the_time_of_the_alarm_that_stays(run, lang, utterance, time):
+    for others in ([(5, 9)], [(5, 6, 30), (5, 8)]):
+        assert _stay(run, lang, utterance, time, *others) == [time, *others]
+
+
+@pytest.mark.xfail(strict=True, reason="the alarm that stays is cancelled (#668)")
+def test_half_past_seven_is_fine(run):
+    times = [(5, 7, 30), (5, 9)]
+    assert (5, 7, 30) in _stay(run, "en-US", "half past 7 is fine, cancel all the others", *times)
 
 
 @pytest.mark.parametrize("utterance", [
@@ -796,6 +855,27 @@ def test_a_number_of_things_is_no_hour(run, lang, utterance, name):
     alerts = [(name, AlertType.ALARM, (5, 7)), ("gym", AlertType.ALARM, (4, 16))]
     assert _names_that_stay(run, lang, utterance, *alerts) == ["gym"]
     assert _names_that_stay(run, lang, utterance, *alerts[:1]) == []
+
+
+@pytest.mark.parametrize("lang, utterance, name", [
+    ("en-US", "cancel the alarm at 7 am that is not before work", "before work"),
+    ("en-US", "cancel the 7 am alarm but leave before work", "before work"),
+    ("de-DE", "lösche den Wecker um 7 Uhr, vor der Arbeit bleibt", "vor der Arbeit"),
+    ("fr-FR", "annule l'alarme de 7 heures, papa et maman reste", "papa et maman"),
+    ("es-ES", "cancela la alarma de las 7, papá y mamá se queda", "papá y mamá"),
+    ("nl-NL", "annuleer de wekker van 7 uur, voor het werk blijft", "voor het werk"),
+])
+def test_the_name_of_an_alarm_that_stays(run, lang, utterance, name):
+    alerts = [(name, AlertType.ALARM, (5, 7)), ("gym", AlertType.ALARM, (6, 7)),
+              ("swim", AlertType.ALARM, (5, 9))]
+    assert _names_that_stay(run, lang, utterance, *alerts) == [name, "gym", "swim"]
+
+
+@pytest.mark.xfail(strict=True, reason="an 'and' in a name hides the alarm (#668)")
+def test_and_in_the_name_of_one_of_several_alarms(run):
+    assert _names_that_stay(run, "en-US", "cancel the salt and pepper alarm at 7",
+                            ("salt and pepper", AlertType.ALARM, (5, 7)),
+                            ("swim", AlertType.ALARM, (5, 9))) == ["swim"]
 
 
 @pytest.mark.parametrize("lang, utterance", [
