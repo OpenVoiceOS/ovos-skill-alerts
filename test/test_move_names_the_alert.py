@@ -16,11 +16,12 @@ from padacioso import IntentContainer
 from test_known_intent_ties import LOCALES, _lines
 from test_move_to_a_past_time import Run, _march
 
-from ovos_skill_alerts.util import AlertType
+from ovos_skill_alerts.util import AlertType, Weekdays
 from ovos_skill_alerts.util.alert import Alert
 from ovos_skill_alerts.util.parse_utils import get_default_alert_name
 
-KINDS = {"alarm": AlertType.ALARM, "reminder": AlertType.REMINDER, "event": AlertType.EVENT}
+KINDS = {"alarm": AlertType.ALARM, "reminder": AlertType.REMINDER, "event": AlertType.EVENT,
+         "timer": AlertType.TIMER}
 NONE_THERE = "error_no_scheduled_kind"
 
 
@@ -79,6 +80,9 @@ def move(module_run):
 def _at(*clocks, day=5):
     return [_march(day, *map(int, clock.split(":"))) for clock in clocks]
 
+
+MONDAY = (_march(9, 7), "", ("repeat_days", {Weekdays.MON}))
+FRIDAY = (_march(6, 7), "", ("repeat_days", {Weekdays.FRI}))
 
 IN_EACH_LANGUAGE = [
     ("en-US", "change my 7 am alarm to 8 am"),
@@ -194,6 +198,53 @@ def test_two_alarms_at_the_time_give_a_question(move, utterance, stored, pick, t
 ])
 def test_the_half_and_the_part_of_the_day_name_the_alarm(move, utterance, stored, then):
     assert move(utterance, *((when, "") for when in _at(*stored))) == (_at(*then), "moved")
+
+
+@pytest.mark.parametrize("lang, kind, utterance, when", [
+    ("en-US", "event", "move the event for route 66 to 5 pm", "17:00"),
+    ("en-US", "event", "move the event for room 101 to 8 am", "8:00"),
+    ("en-US", "event", "move the event for flight 747 to 8 am", "8:00"),
+    ("en-US", "event", "move the event for room 12 to 8 am", "8:00"),
+    ("da-DK", "alarm", "flyt min alarm værelse 101 til klokken 17", "17:00"),
+    ("it-IT", "alarm", "sposta la sveglia stanza 101 alle 17", "17:00"),
+    ("it-IT", "alarm", "sposta la sveglia stanza 12 alle 17", "17:00"),
+])
+def test_a_number_that_is_no_hour(move, lang, kind, utterance, when):
+    assert move(utterance, (_at("15:00")[0], "gym"), lang=lang, kind=kind) == (_at(when), "moved")
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "change my timer from 10 to 20 minutes"),
+    ("de-DE", "ändere meinen Timer von 10 auf 20 Minuten"),
+    ("es-ES", "cambia mi temporizador de 10 a 20 minutos"),
+    ("fr-FR", "change mon minuteur de 10 à 20 minutes"),
+    ("da-DK", "ændr min timer fra 10 til 20 minutter"),
+    ("sv-SE", "ändra min timer från 10 till 20 minuter"),
+])
+def test_a_timer_gets_its_new_length(move, lang, utterance):
+    assert move(utterance, (_march(4, 22, 8), "pizza"), lang=lang, kind="timer") == \
+        ([_march(4, 22, 20)], "moved")
+
+
+@pytest.mark.parametrize("utterance", [
+    "move my friday alarm to 8 am", "change my friday 7 am alarm to 8 am"])
+@pytest.mark.parametrize("stored, then, says", [
+    ([MONDAY], [_march(9, 7)], NONE_THERE),
+    ([MONDAY, FRIDAY], [_march(9, 7), _march(6, 8)], "moved"),
+    ([FRIDAY, MONDAY], [_march(6, 8), _march(9, 7)], "moved"),
+])
+def test_a_weekly_alarm_is_named_by_the_days_on_which_it_rings(
+        move, utterance, stored, then, says):
+    assert move(utterance, *stored) == (then, says)
+
+
+@pytest.mark.parametrize("utterance, hour, then, says", [
+    ("move my event on friday at 3 to 5 pm", 15, 17, "moved"),
+    ("move my event on friday at 3 to 5 pm", 3, 17, "moved"),
+    ("move my event on friday at 3 am to 5 pm", 15, 15, NONE_THERE),
+])
+def test_an_hour_on_a_day_is_in_either_half_of_the_day(move, utterance, hour, then, says):
+    assert move(utterance, (_march(6, hour), "gym"), kind="event") == ([_march(6, then)], says)
 
 
 def test_a_daily_alarm_is_named_by_its_time_on_any_day(move):

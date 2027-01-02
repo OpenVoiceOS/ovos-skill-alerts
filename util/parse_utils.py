@@ -1404,7 +1404,8 @@ def split_move_request(message: Message, alerts: List[Alert]
     Split "change my 7 am alarm to 8 am" into the alerts at 7 am and "_ alarm to 8 am".
 
     The ``time`` slot holds the new time. A clock time, a day or a part of the day
-    in the words around it names the alert.
+    in the words around it names the alert. A user does not know the end of a timer
+    as a clock time: "change my timer from 10 to 20 minutes".
     :returns: the alerts that stand there, or None when those words name no such
         time, and the words that hold the new time
     """
@@ -1413,21 +1414,29 @@ def split_move_request(message: Message, alerts: List[Alert]
     request = message.data.get("utterance", "").lower()
     target = (message.data.get("time") or "").lower()
     first = request.rfind(target) if target else -1
-    if first < 0:
+    named = _named_in(request, alerts, lang)
+    alerts = [alert for alert in named or alerts if alert.alert_type != AlertType.TIMER]
+    if first < 0 or not alerts:
         return None, request
     last = first + len(target)
-    named = _named_in(request, alerts, lang)
     text = _without_names(request, named)
     text = text[:first] + " " * len(target) + text[last:]
     wall = _wall_clock(dt.datetime.now(get_default_tz()))
     mentions, later = (_dated_mentions(text, code, anchor) for anchor in _anchors(wall))
-    # "from 7 to": a number with no word of a time is an hour at the end of a slot, and
-    # one word in front of the target
-    slots = [(message.data.get(slot) or "").lower() for slot in ("old", "name", "schedkind")]
-    hours = [] if mentions else [
-        number for number in _unread_numbers(text, text, code)
-        if any(slot and text[:number.char_span[1]].endswith(slot) for slot in slots)
-        or len(text[number.char_span[1]:first].split()) == 1]
+    old, *slots = ((message.data.get(slot) or "").lower() for slot in ("old", "name", "schedkind"))
+
+    def is_hour(number: NumberMention) -> bool:
+        """ "from 7 to", pt "das 7 para as", but not "room 12 to" and "for 2 pizzas to"."""
+        said, end = text[slice(*number.char_span)], number.char_span[1]
+        if not number.value.isdigit() or int(number.value) > 24:
+            return False
+        is_next = len(text[end:first].split()) == 1
+        # padatious: old = "from 7 to 8 am"
+        return old == said or is_next and bool(re.match(rf"(\w+ )?{re.escape(said)}\b", old)) \
+            or (is_next or any(slot and text[:end].endswith(slot) for slot in slots)) \
+            and _stands_as_hour(text[:end], text[:end], number.char_span, lang, wall)
+
+    hours = [] if mentions else list(filter(is_hour, _unread_numbers(text, text, code)))
     around = [found.span() for found in re.finditer("_+", text)] \
         + [mention.char_span for mention in mentions + hours]
     start = max((end for _, end in around if end <= first), default=0)
@@ -1437,7 +1446,7 @@ def split_move_request(message: Message, alerts: List[Alert]
         words = f"_ {words}"
     if not mentions and not hours:
         return None, words
-    return [alert for alert in named or alerts if alert.expiration
+    return [alert for alert in alerts if alert.expiration
             and all(_is_at_mention(alert, mention, later, text, lang, wall) for mention in mentions)
             and all(_is_at_number(alert, number, text) for number in hours)], words
 
@@ -1450,16 +1459,29 @@ def _is_at_mention(alert: Alert, mention: TimeMention, later: List[TimeMention],
         of the day of "half past six"
     """
     start, end = mention.span.start_datetime, mention.span.end_datetime
-    time = _wall_clock(alert.expiration)
     if _is_whole_days(mention.span):
-        return alert.has_repeat or start <= time < end
-    if _names_day(text[slice(*mention.char_span)], lang, wall) \
-            and not alert.has_repeat and time.date() != start.date():
+        return _rings_within(alert, start, end)
+    said = text[slice(*mention.char_span)]
+    rests = _split_day(said, lang, wall)[1]
+    midnight = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    if rests and not _rings_within(alert, midnight, midnight + dt.timedelta(days=1)):
         return False
     if end - start > _INSTANT:
-        return _fits_part_of_day(time, mention.span)
-    return bool(_at_clock([alert], [start, *(
-        other.span.start_datetime for other in later if other.char_span == mention.char_span)]))
+        return _fits_part_of_day(_wall_clock(alert.expiration), mention.span)
+    times = [start, *(other.span.start_datetime for other in later
+                      if other.char_span == mention.char_span)]
+    # "friday at 3" is 3 am for chronologia
+    return bool(_at_clock([alert], times)) or any(
+        _at_time_of_day(rest, [alert], lang, wall, either_half=True) for rest in rests)
+
+
+def _rings_within(alert: Alert, start: dt.datetime, end: dt.datetime) -> bool:
+    """Whether ``alert`` rings on one of the days from ``start`` to ``end``. One that
+    repeats after a length of time counts on each day."""
+    if alert.repeat_days:
+        return any(Weekdays((start + dt.timedelta(days=day)).weekday()) in alert.repeat_days
+                   for day in range(min((end - start).days, 7)))
+    return alert.has_repeat or start <= _wall_clock(alert.expiration) < end
 
 
 def parse_timeframe_from_message(message: Message,
