@@ -689,3 +689,56 @@ def test_the_daily_alarm_of_two_is_cancelled(run, lang, daily, once, cancel):
 def test_each_working_day_is_not_each_day(run):
     days, _ = _create(run, "es-ES", "pon una alarma cada día laborable a las 7:00")
     assert days == set(WEEKDAYS)
+
+
+# no word of everyday.voc: chronologia reads the daily rule
+@pytest.mark.parametrize("lang, utterance, kind, name", [
+    ("fr-FR", "mets une alarme chaque jour à 7h", "alarm", None),
+    ("fr-FR", "mets une alarme à 7h chaque jour", "alarm", None),
+    ("fr-FR", "mets une alarme chaque matin à 7h", "alarm", None),
+    ("fr-FR", "rappelle-moi de boire chaque jour à 7h", "reminder", "boire"),
+    ("pt-PT", "cria um alarme cada dia às 7h", "alarm", None),
+    ("pt-PT", "lembra-me de beber água cada dia às 7h", "reminder", "beber água"),
+    ("nl-NL", "zet een wekker iedere dag om 7 uur", "alarm", None),
+    ("nl-NL", "herinner me om 7 uur iedere dag aan de pil", "reminder", "pil"),
+    ("en-US", "set an alarm each day at 7", "alarm", None),
+    ("en-US", "set an alarm at 7 each day", "alarm", None),
+    ("en-US", "remind me to drink water each day at 7", "reminder", "drink water"),
+    ("en-US", "wake me up each morning at 7", "alarm", None),
+])
+def test_a_daily_rule_rings_each_day(run, lang, utterance, kind, name):
+    alert = _alert(run, lang, utterance, kind)
+    assert set(alert.repeat_days or []) == set(EVERYDAY)
+    assert alert.expiration.hour in (7, 19)
+    assert name is None or name in alert.alert_name
+
+
+@pytest.mark.parametrize("lang, utterance", [
+    ("fr-FR", "rappelle-moi à 8h de prendre ma dose de chaque jour"),
+    ("fr-FR", "rappelle-moi de prendre ma dose de chaque jour à 8h"),
+    ("fr-FR", "rappelle-moi à 8h que le bus part chaque jour à 9h"),
+    ("pt-PT", "lembra-me de tomar a dose de cada dia às 8h"),
+    ("pt-PT", "lembra-me às 8h que o autocarro sai cada dia às 9h"),
+    ("nl-NL", "herinner me aan de pil van iedere dag om 8 uur"),
+    ("nl-NL", "herinner me om 8 uur dat de bus iedere dag om 9 uur vertrekt"),
+    ("en-US", "remind me to check the numbers of each day at 8"),
+    ("en-US", "remind me at 8 to write down what i eat each day"),
+    ("en-US", "remind me at 8 that the bus leaves each day at 9"),
+])
+def test_each_day_in_the_task_is_no_repeat(run, lang, utterance):
+    alert = _alert(run, lang, utterance, "reminder")
+    assert (alert.repeat_days or [], alert.repeat_frequency) == ([], None)
+    assert alert.expiration.hour in (8, 20)
+
+
+@pytest.mark.parametrize("utterance, days, interval", [
+    ("set an alarm every 3 days at 7", ONCE, dt.timedelta(days=3)),
+    ("set an alarm each weekday at 7", WEEKDAYS, None),
+    # the alert cannot hold the whole rule
+    ("set an alarm each day at 7 until june", ONCE, None),
+    ("set an alarm each day at 7 except friday", ONCE, None),
+    ("set an alarm each day in june at 7", ONCE, None),
+])
+def test_another_rule_than_each_day(run, utterance, days, interval):
+    alert = _alert(run, "en-US", utterance)
+    assert (set(alert.repeat_days or []), alert.repeat_frequency) == (set(days), interval)

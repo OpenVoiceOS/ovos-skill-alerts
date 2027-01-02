@@ -847,7 +847,8 @@ def _other_words(front: str, lang: str, wall: dt.datetime, *resources: str) -> s
 
 
 def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[Weekdays]:
-    """The days of a weekly rule, such as "on tuesdays" or fr "tous les mardis".
+    """The days of a weekly rule, such as "on tuesdays" or fr "tous les mardis", or of a
+    daily one: fr "chaque jour".
 
     Its words leave the tokens, and its clock time stays. No days when:
 
@@ -858,13 +859,14 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
     - other words stand between a clock time and the day: "at 6 pm call the sundays club"
     - the day is in a clause: "because we close on sundays at 9 am". A language with no
       ``clause.voc`` has no other words in front of the day at all
+    - "each day" belongs to the task: fr "prendre ma dose de chaque jour à 8h"
     """
     code, now = lang.split("-")[0].lower(), _wall_clock(dt.datetime.now(get_default_tz()))
     found = extract_recurrence(text, code, now)
     if not found or not isinstance(found.recurrence, Recurrence):
         return []
     rule = found.recurrence
-    if rule.freq != "WEEKLY" or rule.interval != 1 or rule.is_bounded or rule.bymonth \
+    if rule.freq not in ("DAILY", "WEEKLY") or rule.interval != 1 or rule.is_bounded or rule.bymonth \
             or _dated_mentions(found.remainder, code, now) \
             or len(rule.byhour) > 1 or voc_match(found.remainder, "exception", lang) \
             or extract_recurrence(found.remainder, code, now):
@@ -877,7 +879,10 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
         words, rest = words[1:], rest[1:]
     said = " ".join(words[:words.index(rest[0])] if rest and rest[0] in words else words)
     whole = extract_recurrence(said, code, now)
-    if not whole or whole.recurrence.byday != rule.byday or voc_match(said, "single_day", lang):
+    if not whole or (whole.recurrence.freq, whole.recurrence.byday) != (rule.freq, rule.byday) \
+            or voc_match(said, "single_day", lang):
+        return []
+    if rule.freq == "DAILY" and front and voc_match(front[-1], "answer_time_words", lang):
         return []
     if len(rule.byday) > 1:
         # "on mondays" of "on mondays and fridays" is a rule, "on monday" is not
@@ -903,6 +908,8 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
         clock = [(_split_day(words, lang, now)[1] or [words])[0] for words in clock]
     for i, token in enumerate(tokens or []):
         tokens[i] = token.replace(said, " ".join(clock)).strip()
+    if rule.freq == "DAILY":
+        return list(EVERYDAY)
     return [Weekdays(day) for _, day in rule.byday]
 
 
