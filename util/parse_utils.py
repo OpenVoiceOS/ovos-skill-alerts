@@ -663,23 +663,26 @@ def _clock_of_named_days(request: str, lang: str, wall: dt.datetime) -> Optional
     return dt.time(rule.byhour[0], *(rule.byminute or ())[:1])
 
 
-def _has_second_clock(request: str, lang: str, wall: dt.datetime, repeats: bool) -> bool:
+def _has_second_clock(request: str, lang: str, wall: dt.datetime) -> bool:
     """Whether a repeat has more than one clock time: "every tuesday at 8 and at 20".
 
-    "On tuesdays at 8 to prepare for the meeting at 10" has one.
-    :param repeats: a repeat was read. "On tuesdays" with two hours is read as none
+    "Every tuesday at 8 about the trains at 9 and at 10" has one.
     """
     code = lang.split("-")[0].lower()
-    if not repeats:
-        found = extract_recurrence(request, code, wall)
-        if not found or not isinstance(found.recurrence, Recurrence) \
-                or len(found.recurrence.byhour) < 2:
-            return False
+    found = extract_recurrence(request, code, wall)
+    if found:
+        return isinstance(found.recurrence, Recurrence) and len(found.recurrence.byhour) > 1
+    # no rule holds "at 7:00 and at 7:30". Without the second clock it is one
     clocks = [mention.char_span for mention in _dated_mentions(request, code, wall)
               if not _is_whole_days(mention.span)]
-    between = [request[end:start] for (_, end), (start, _) in pairwise(clocks)]
-    return any(voc_match(words, "and", lang) and not _without(
-        _without(words, "and", lang), "answer_time_words", lang).strip() for words in between)
+    for (_, end), (start, stop) in pairwise(clocks):
+        words = request[end:start]
+        if voc_match(words, "and", lang) and not _without(
+                _without(words, "and", lang), "answer_time_words", lang).strip():
+            found = extract_recurrence(request[:end] + request[stop:], code, wall)
+            return bool(found) and isinstance(found.recurrence, Recurrence) \
+                and bool(found.recurrence.byhour)
+    return False
 
 
 def build_alert_from_intent(message: Message) -> Optional[Alert]:
@@ -724,7 +727,7 @@ def build_alert_from_intent(message: Message) -> Optional[Alert]:
                                                new_entry=not repeat, alert_type=alert_type)
     # an alert rings at one clock time of its days, so the skill asks which one
     asks_for_time = not tokens.counted_from_now and _has_second_clock(
-        message.data["utterance"].lower(), lang, _wall_clock(anchor_time), bool(repeat))
+        message.data["utterance"].lower(), lang, _wall_clock(anchor_time))
     if asks_for_time:
         alert_time = None
     clock = None
@@ -878,8 +881,8 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
 
     - the days are single ones: "on saturday and sunday", pt "à terça"
     - the text has another time or rule: "on friday at 6 pm call the sundays club"
-    - the alert would lose a part of the rule: an end, a month, a second clock time or an
-      exception, as in "on tuesdays until june" and "on tuesdays except holidays"
+    - the alert would lose a part of the rule: an end, a month or an exception, as in
+      "on tuesdays until june" and "on tuesdays except holidays"
     - other words stand between a clock time and the day: "at 6 pm call the sundays club"
     - the day is in a clause: "because we close on sundays at 9 am". A language with no
       ``clause.voc`` has no other words in front of the day at all
@@ -891,7 +894,7 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
     rule = found.recurrence
     if rule.freq != "WEEKLY" or rule.interval != 1 or rule.is_bounded or rule.bymonth \
             or _dated_mentions(found.remainder, code, now) \
-            or len(rule.byhour) > 1 or voc_match(found.remainder, "exception", lang) \
+            or voc_match(found.remainder, "exception", lang) \
             or extract_recurrence(found.remainder, code, now):
         return []
     # the first words that are not in the remainder
@@ -1914,16 +1917,23 @@ def _list_number(answer: str, lang: str) -> Optional[int]:
     return int(chosen[0].value)
 
 
-def validate_dt_or_delta(response: str, alert: Optional[Alert] = None
-                         ) -> Union[dt.datetime, dt.timedelta, str]:
+def validate_dt_or_delta(response: str, alert: Optional[Alert] = None, request: str = ""
+                         ) -> Union[dt.datetime, dt.timedelta, str, None]:
     """
     Validates if the sentence contains a datetime or duration
     :param alert: the new alert that the time is for. A clock time gives its first repeat day
+    :param request: the request for ``alert``. When its repeat has two clock times, only
+        an answer with one clock time is valid
     """
     message = dig_for_message()  # used inside get_response
     lang = get_message_lang(message) if message else get_default_lang()
     if voc_match(response, "no", lang):
         return "no"
+    if request:
+        wall = _wall_clock(alert.created)
+        if _has_second_clock(request.lower(), lang, wall) \
+                and not _read_clock_time(response, lang, wall):
+            return None
     new_entry = not (alert and alert.has_repeat)
     found = alert and alert.alert_type in (AlertType.REMINDER, AlertType.EVENT) \
         and _read_new_time(response, lang, alert.created, new_entry,

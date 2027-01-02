@@ -209,14 +209,67 @@ def test_a_rule_with_two_clocks_asks_for_the_time(run, kind, lang, utterance, no
     assert not [alert for alert in run.manager.pending_alerts.values() if alert.expiration]
 
 
-@pytest.mark.parametrize("utterance, hour", [
-    ("remind me every day at 8 am about the 3 pm meeting", 8),
-    ("remind me every day at 8 am to eat and to call ben about the 3 pm meeting", 8),
-    ("remind me on tuesdays at 8 am to prepare for the meeting at 10 am", 8),
-    ("remind me at 6 pm every tuesday that the pool is open at 8 and at 20", 18),
+@pytest.mark.parametrize("lang, utterance, hour", [
+    ("en-US", "remind me every day at 8 am about the 3 pm meeting", 8),
+    ("en-US", "remind me every day at 8 am to eat and to call ben about the 3 pm meeting", 8),
+    ("en-US", "remind me on tuesdays at 8 am to prepare for the meeting at 10 am", 8),
+    ("en-US", "remind me at 6 pm every tuesday that the pool is open at 8 and at 20", 18),
+    ("en-US", "remind me every day at 6 am about the trains at 7 am and 8 am", 6),
+    ("en-US", "remind me every day at 6 am about the trains at 9:15 and 10:15", 6),
+    ("en-US", "remind me every day at 8 am about the 3 pm and 4 pm meetings", 8),
+    ("en-US", "remind me every day at 8 am to feed the cat at 9 am and at 6 pm", 8),
+    ("en-US", "remind me every day at 8 am to feed the cat in the morning and in the evening", 8),
+    ("en-US", "remind me every 2 days at 8 am about the trains at 9 am and 10 am", 8),
+    ("de-DE", "erinnere mich jeden tag um 7 uhr daran dass der laden um 8 uhr und um 9 uhr "
+              "öffnet", 7),
+    ("fr-FR", "rappelle-moi tous les jours à 7h que le bus part à 8h et à 9h", 7),
+    ("pt-PT", "lembra-me todos os dias às 7h das reuniões das 15h e das 16h", 7),
 ])
-def test_a_clock_of_the_thing_is_no_second_clock(run, utterance, hour):
-    assert _create(run, AFTER, utterance, kind="reminder").expiration.hour == hour
+def test_a_clock_of_the_thing_is_no_second_clock(run, lang, utterance, hour):
+    alert = _create(run, AFTER, utterance, lang, "reminder")
+    assert (alert.expiration.hour, alert.expiration.minute) == (hour, 0)
+
+
+@pytest.mark.parametrize("lang, utterance, answer, hour", [
+    ("en-US", "set an alarm every tuesday at 8 am and at 8 pm", "at 8 am", 8),
+    ("en-US", "set an alarm every tuesday at 8 am and at 8 pm", "8 in the evening", 20),
+    ("en-US", "set an alarm every tuesday at 8 am and at 8 pm", "every tuesday at 8 am", 8),
+    ("es-ES", "pon una alarma los martes a las 8 y a las 20", "a las 8 de la mañana", 8),
+    ("es-ES", "pon una alarma los martes a las 8 y a las 20", "a las 20", 20),
+    ("fr-FR", "mets une alarme chaque mardi à 7h et à 21h", "à 7h", 7),
+    ("de-DE", "stelle einen wecker jeden dienstag um 8 uhr und um 20 uhr", "um 20 uhr", 20),
+    ("en-US", "set an alarm on tuesdays at 8 am and 8 pm", "8 pm", 20),
+    ("de-DE", "erinnere mich dienstags um 8 und um 20 uhr an die pille", "um 20 uhr", 20),
+    ("fr-FR", "mets une alarme les mardis à 8h et à 20h", "à 8h", 8),
+    ("pt-PT", "cria um alarme às terças às 8h e às 20h", "às 20h", 20),
+])
+def test_the_answer_gives_the_time_and_the_repeat_stays(run, lang, utterance, answer, hour):
+    alert = _create(run, _march(4, 8), utterance, lang, answer=answer)
+    assert set(alert.repeat_days) == {Weekdays.TUE}
+    assert _rings(alert) == _at(hour, 10, 17, 24)
+
+
+@pytest.mark.parametrize("lang, utterance, answer", [
+    ("en-US", "set an alarm every tuesday at 8 am and at 8 pm", "at 8 am and at 8 pm"),
+    ("en-US", "set an alarm every tuesday at 8 am and at 8 pm",
+     "set an alarm every tuesday at 8 am and at 8 pm"),
+    ("en-US", "set an alarm every tuesday at 8 am and at 8 pm", "every tuesday"),
+    ("en-US", "set an alarm every tuesday at 8 am and at 8 pm", "the morning one"),
+    ("en-US", "set an alarm every tuesday at 8 and at 20", "both"),
+    ("en-US", "set an alarm every tuesday at 7:00 and at 7:30", "at 7:00 and at 7:30"),
+    ("de-DE", "stelle einen wecker jeden dienstag um 8 uhr und um 20 uhr",
+     "um 8 uhr und um 20 uhr"),
+    ("es-ES", "pon una alarma los martes a las 8 y a las 20", "a las 8 y a las 20"),
+])
+def test_an_answer_without_one_clock_sets_nothing(run, lang, utterance, answer):
+    run.clock.move_to(AFTER)
+    with patch.multiple(run.skill, speak_dialog=Mock(),
+                        get_response=lambda *_, validator, **__: validator(answer)):
+        run.skill.handle_create_alarm(Message(
+            "create_alarm.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
+        run.skill.speak_dialog.assert_called_once_with(
+            "error_no_time", {"kind": "alarm"}, wait=True)
+    assert not run.manager.pending_alerts
 
 
 @pytest.mark.parametrize("now", FOUR_TIMES)
@@ -230,11 +283,6 @@ def test_a_clock_of_the_thing_is_no_second_clock(run, utterance, hour):
     ("it-IT", "metti una sveglia tutti i martedì eccetto i festivi alle 9"),
     ("nl-NL", "zet een wekker iedere dinsdag behalve op feestdagen om 9 uur"),
     ("pt-PT", "cria um alarme às terças menos nos feriados às 9"),
-    # two clock times
-    ("en-US", "set an alarm on tuesdays at 8 am and 8 pm"),
-    ("de-DE", "erinnere mich dienstags um 8 und um 20 uhr an die pille"),
-    ("fr-FR", "mets une alarme les mardis à 8h et à 20h"),
-    ("pt-PT", "cria um alarme às terças às 8 e às 20"),
 ])
 def test_a_plural_gives_no_repeat_that_loses_a_part(run, lang, utterance, now):
     assert not _create(run, now, utterance, lang, answer="9:00").has_repeat
