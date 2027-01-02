@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.18a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.18a1) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.17a3...0.14.18a1)
+
+**Merged pull requests:**
+
+- fix: a clock time that is not read cancels no other alarm [\#603](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/603) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.17a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.17a3) (2027-01-02)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.17a2...0.14.17a3)
@@ -349,7 +357,6 @@
 **Merged pull requests:**
 
 - fix: ask which alarm gets the media when several ring at the requested time [\#461](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/461) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
-- fix: take the alert type from the intent, not from message.data [\#458](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/458) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.54a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.54a1) (2026-10-28)
 
@@ -370,10 +377,6 @@
 ## [0.12.53a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.53a1) (2026-10-24)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.52a1...0.12.53a1)
-
-**Merged pull requests:**
-
-- fix: an alarm that repeats counts as ringing at its repeat times [\#459](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/459) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.52a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.52a1) (2026-10-23)
 
