@@ -1,0 +1,9 @@
+# A locale has this file when a purpose stands before its noun: "eguneroko alarma kentzeko gogorarazpen bat" is a
+# reminder to remove the daily alarm. The words behind a phrase of everyday_alert.voc then always count.
+# Only the presence of this file counts. Its words are the purposes in create_reminder.intent
+joateko
+hartzeko
+paseatzeko
+begiratzeko
+deitzeko
+ureztatzeko
