@@ -89,6 +89,7 @@ def run(tmp_path):
         run = Run(tmp_path, clock)
         yield run
         run.skill.shutdown()
+        run.skill.default_shutdown()
 
 
 @pytest.mark.parametrize("kind, noun", [
@@ -200,6 +201,7 @@ def night(tmp_path, request):
         run = Run(tmp_path, clock)
         yield run
         run.skill.shutdown()
+        run.skill.default_shutdown()
 
 
 def _utc(*when):

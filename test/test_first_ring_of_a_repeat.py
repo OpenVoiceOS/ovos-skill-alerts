@@ -24,6 +24,7 @@ def module_run(tmp_path_factory):
         run = Run(tmp_path_factory.mktemp("skill"), clock)
         yield run
         run.skill.shutdown()
+        run.skill.default_shutdown()
         run.service.shutdown()
 
 

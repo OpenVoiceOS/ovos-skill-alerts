@@ -63,6 +63,7 @@ def heard(tmp_path, monkeypatch):
 
         yield _heard
         run.skill.shutdown()
+        run.skill.default_shutdown()
         run.service.shutdown()
 
 

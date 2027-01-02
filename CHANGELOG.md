@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.17a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.17a2) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.17a1...0.14.17a2)
+
+**Merged pull requests:**
+
+- test: tear down each alert skill in full [\#669](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/669) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.17a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.17a1) (2027-01-02)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.16a1...0.14.17a1)
@@ -334,7 +342,6 @@
 
 - fix: ask which alarm gets the media when several ring at the requested time [\#461](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/461) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 - fix: take the alert type from the intent, not from message.data [\#458](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/458) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
-- fix: pass the utterance first to voc\_match in three handlers [\#454](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/454) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.54a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.54a1) (2026-10-28)
 
