@@ -191,6 +191,7 @@ def test_a_rule_that_the_alert_cannot_keep_asks_for_the_time(run, lang, utteranc
     ("alarm", "fr-FR", "mets une alarme chaque jour à 7h et à 21h"),
     ("alarm", "de-DE", "stelle einen wecker jeden dienstag um 8 uhr und um 20 uhr"),
     ("alarm", "pt-PT", "cria um alarme todos os dias às 8h e às 20h"),
+    ("alarm", "de-DE", "stelle einen wecker jeden tag um 7:15 uhr und um 20:30 uhr"),
     ("reminder", "en-US", "remind me every tuesday at 8 am and at 8 pm to take the pill"),
     ("reminder", "en-US", "remind me every two days at 8 am and at 8 pm to take the pill"),
     ("reminder", "en-US", "remind me every tuesday at 8 and at 20 until june to take the pill"),
@@ -220,6 +221,7 @@ def test_a_rule_with_two_clocks_asks_for_the_time(run, kind, lang, utterance, no
     ("en-US", "remind me every day at 8 am to feed the cat at 9 am and at 6 pm", 8),
     ("en-US", "remind me every day at 8 am to feed the cat in the morning and in the evening", 8),
     ("en-US", "remind me every 2 days at 8 am about the trains at 9 am and 10 am", 8),
+    ("en-US", "remind me every day at 8 am that the pool is open at 8 pm and 9 pm", 8),
     ("de-DE", "erinnere mich jeden tag um 7 uhr daran dass der laden um 8 uhr und um 9 uhr "
               "öffnet", 7),
     ("fr-FR", "rappelle-moi tous les jours à 7h que le bus part à 8h et à 9h", 7),
@@ -248,6 +250,46 @@ def test_the_answer_gives_the_time_and_the_repeat_stays(run, lang, utterance, an
     alert = _create(run, _march(4, 8), utterance, lang, answer=answer)
     assert set(alert.repeat_days) == {Weekdays.TUE}
     assert _rings(alert) == _at(hour, 10, 17, 24)
+
+
+# one request with two clock times and one with none, on the 4th at 8:00
+@pytest.mark.parametrize("lang, utterances, answer, hour", [
+    ("nl-NL", ("zet een wekker elke dinsdag om 8 uur en om 20 uur", "zet een wekker elke dinsdag"),
+     "20 uur", 20),
+    ("nl-NL", ("zet een wekker elke dinsdag om 8 uur en om 20 uur", "zet een wekker elke dinsdag"),
+     "acht uur 's ochtends", 8),
+    ("fr-FR", ("mets une alarme chaque mardi à 7h et à 21h", "mets une alarme chaque mardi"),
+     "sept heures", 7),
+    ("fr-FR", ("mets une alarme chaque mardi à 7h et à 21h", "mets une alarme chaque mardi"),
+     "21 heures", 21),
+    ("es-ES", ("pon una alarma los martes a las 8 y a las 20", "pon una alarma todos los martes"),
+     "las 20 horas", 20),
+    ("pt-PT", ("cria um alarme às terças às 8h e às 20h", "cria um alarme todas as terças"),
+     "às 20 horas", 20),
+    ("it-IT", ("metti una sveglia tutti i martedì alle 8:00 e alle 20:00",
+               "metti una sveglia tutti i martedì"), "ore 20", 20),
+    ("ca-ES", ("posa una alarma cada dimarts a les 8 i a les 20", "posa una alarma cada dimarts"),
+     "les 20 hores", 20),
+    ("gl-ES", ("pon unha alarma cada martes ás 8 e ás 20", "pon unha alarma cada martes"),
+     "ás 20 horas", 20),
+])
+@pytest.mark.parametrize("which", [0, 1])
+def test_an_hour_in_the_answer_is_no_length(run, lang, utterances, answer, hour, which):
+    alert = _create(run, _march(4, 8), utterances[which], lang, answer=answer)
+    assert _rings(alert) == _at(hour, 10, 17, 24)
+
+
+@pytest.mark.parametrize("lang, utterance, answer, hour, minute", [
+    ("en-US", "set an alarm", "in 20 minutes", 13, 24),
+    ("nl-NL", "zet een wekker", "over 20 minuten", 13, 24),
+    ("nl-NL", "zet een wekker", "over acht uur", 21, 4),
+    ("fr-FR", "mets une alarme", "dans sept heures", 20, 4),
+    ("es-ES", "pon una alarma", "en 8 horas", 21, 4),
+])
+def test_a_length_in_the_answer_counts_from_now(run, lang, utterance, answer, hour, minute):
+    alert = _create(run, AFTER, utterance, lang, answer=answer)
+    assert (alert.expiration.day, alert.expiration.hour, alert.expiration.minute) \
+        == (3, hour, minute)
 
 
 @pytest.mark.parametrize("lang, utterance, answer", [

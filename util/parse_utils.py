@@ -670,21 +670,20 @@ def _has_second_clock(request: str, lang: str, wall: dt.datetime) -> bool:
     """
     code = lang.split("-")[0].lower()
     found = extract_recurrence(request, code, wall)
-    if found:
-        return isinstance(found.recurrence, Recurrence) and len(found.recurrence.byhour) > 1
-    # no rule holds "at 7:00 and at 7:30". Without the second clock it is one, at the first
-    clocks = [mention for mention in _dated_mentions(request, code, wall)
+    if found and isinstance(found.recurrence, Recurrence) and len(found.recurrence.byhour) > 1:
+        return True
+    # no rule holds "at 7:00 and at 7:30". Without the second clock it is one, and takes the
+    # last word of the first clock from the remainder
+    clocks = [mention.char_span for mention in _dated_mentions(request, code, wall)
               if not _is_whole_days(mention.span)]
-    for first, second in pairwise(clocks):
-        end, (start, stop) = first.char_span[1], second.char_span
+    for (_, end), (start, stop) in pairwise(clocks):
         words = request[end:start]
         if voc_match(words, "and", lang) and not _without(
                 _without(words, "and", lang), "answer_time_words", lang).strip():
             found = extract_recurrence(request[:end] + request[stop:], code, wall)
-            # the rule is at 7:00 or at 19:00, as the mention
             return bool(found) and isinstance(found.recurrence, Recurrence) \
-                and [hour % 12 for hour in found.recurrence.byhour] \
-                == [first.span.start_datetime.hour % 12]
+                and bool(found.recurrence.byhour) \
+                and request[:end].split()[-1] not in found.remainder.split()
     return False
 
 
@@ -1932,10 +1931,14 @@ def validate_dt_or_delta(response: str, alert: Optional[Alert] = None, request: 
     lang = get_message_lang(message) if message else get_default_lang()
     if voc_match(response, "no", lang):
         return "no"
-    if request:
+    if alert:
         wall = _wall_clock(alert.created)
-        if _has_second_clock(request.lower(), lang, wall) \
-                and not _read_clock_time(response, lang, wall):
+        # nl "acht uur" and fr "sept heures" are a length too
+        clock = _read_clock_time(response, lang, wall)
+        if clock:
+            return first_repeat(clock[0][0].replace(tzinfo=alert.created.tzinfo),
+                                alert.repeat_days, response, lang)
+        if _has_second_clock(request.lower(), lang, wall):
             return None
     new_entry = not (alert and alert.has_repeat)
     found = alert and alert.alert_type in (AlertType.REMINDER, AlertType.EVENT) \
