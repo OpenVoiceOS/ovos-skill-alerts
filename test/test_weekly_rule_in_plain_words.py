@@ -210,6 +210,26 @@ def test_a_rule_with_two_clocks_asks_for_the_time(run, kind, lang, utterance, no
     assert not [alert for alert in run.manager.pending_alerts.values() if alert.expiration]
 
 
+@pytest.mark.parametrize("lang, utterance", [
+    ("en-US", "remind me every day at 7:15 and at 20:30 about the tuesday meeting"),
+    pytest.param("en-US", "remind me every day at 7:15 and at 20:30 starting tomorrow",
+                 marks=pytest.mark.xfail(
+                     strict=True, raises=AssertionError,
+                     reason="https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/695")),
+    ("fr-FR", "rappelle-moi tous les jours à 7h15 et à 7h45 pour le rapport de vendredi"),
+    ("it-IT", "ricordami ogni giorno alle 7:15 e alle 7:45 per il rapporto di venerdì"),
+    ("pt-PT", "lembra-me todos os dias às 7:15 e às 7:45 para o relatório de sexta"),
+])
+def test_a_day_behind_two_clocks_hides_none_of_them(run, lang, utterance):
+    run.clock.move_to(AFTER)
+    with patch.multiple(run.skill, speak_dialog=Mock(), ask_for_prenotification=Mock(),
+                        get_response=Mock(return_value=None)):
+        run.skill.handle_create_reminder(Message(
+            "create_reminder.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
+        asked = [call.args[0] for call in run.skill.get_response.call_args_list]
+    assert "reminder_ask_time" in asked
+
+
 @pytest.mark.xfail(strict=True, raises=AssertionError,
                    reason="https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/680")
 @pytest.mark.parametrize("kind, lang, utterance, hours", [
