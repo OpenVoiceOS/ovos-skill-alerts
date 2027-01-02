@@ -1505,11 +1505,14 @@ def means_no_alert_at_clock(message: Message, alerts: List[Alert]) -> bool:
     "945 am", or "the reminder at 7 pm" with one at 16:00.
 
     False selects no alert, it only leaves the request to the other rules. A length
-    ("in two hours"), a day, a part of the day and a name are no clock time. With a
-    timer, a number is a time only when it can be no length: fr "un quart d'heure".
+    ("in two hours"), a day, a part of the day and a name are no clock time. A user
+    does not know the end of a timer as a clock time, so a timer never counts.
     """
+    if any(alert.alert_type == AlertType.TIMER for alert in alerts):
+        return False
     lang = get_message_lang(message)
     code = lang.split("-")[0].lower()
+    are_alarms = all(alert.alert_type == AlertType.ALARM for alert in alerts)
     utterance = message.data.get("utterance", "").lower()
     named = _named_in(utterance, alerts, lang)
     text = _without_names(utterance, named)
@@ -1542,8 +1545,14 @@ def means_no_alert_at_clock(message: Message, alerts: List[Alert]) -> bool:
             if _stands_as_hour(text, rest, number.char_span, lang, wall)]
     if not hours:
         return False
-    if any(alert.alert_type == AlertType.TIMER for alert in alerts) \
-            and (not clocks or extract_durations(text, code)):
+    if not are_alarms and not clocks and extract_durations(text, code):
+        # an event has a length too: nl "een half uur", fr "une demi-heure"
+        return False
+    if not are_alarms and unread and unread[0].char_span[1] < hours[0][0] \
+            and not _without(_without(text[unread[0].char_span[1]:hours[0][0]], "until", lang),
+                             "answer_time_words", lang).strip() \
+            and any(_is_at_number(alert, unread[0], text) for alert in alerts):
+        # an event from one hour to another: de "von 4 bis 6"
         return False
     if _is_time_of_others(text, rest, hours[0], unread, lang):
         return True
@@ -1556,21 +1565,24 @@ def means_no_alert_at_clock(message: Message, alerts: List[Alert]) -> bool:
         return True
     if not clocks:
         # an hour, a day or "voor 7": with several alerts the number picks none
-        is_meant = len(alerts) == len(unread) == 1 and _is_at_number(alerts[0], unread[0], text)
+        is_meant = len(alerts) == len(unread) == 1 and _is_at_number(alerts[0], unread[0], text) \
+            if are_alarms else any(_is_at_number(alert, number, text)
+                                   for alert in alerts for number in unread)
         return not is_meant
     (clock, starts), *others = clocks
     start, end = clock.span.start_datetime, clock.span.end_datetime
     if end - start > _INSTANT:
-        is_meant = any(alert.expiration and start <= _wall_clock(alert.expiration) < end
-                       for alert in alerts)
-        return not is_meant
+        said = [_wall_clock(alert.expiration) for alert in alerts if alert.expiration]
+        # an event "from 4:00 to 6:00" can be in either half of the day
+        return not any(start <= time < end for time in said) and (
+            are_alarms or not any((time - start) % half < end - start < half for time in said))
     meant = _at_clock(alerts, [start, *starts])
     if not meant:
         return True
     if len(meant) > 1:
         # a plain time of two alarms never comes here. Of two reminders at one clock
         # time the other rules can ask which one is meant
-        return all(alert.alert_type == AlertType.ALARM for alert in alerts) \
+        return are_alarms \
             or len({(alert.expiration.hour, alert.expiration.minute) for alert in meant}) > 1
     # "at 7 am or at 9 am", and "at 1 or 2" in either half of the day
     times = [mention.span.start_datetime for mention, _ in others]
@@ -1600,7 +1612,7 @@ def _is_time_of_others(text: str, rest: str, hour: Tuple[int, int],
     verbs = [end for _, end in words("answer_cancel", text)]
 
     def has_only_kinds(said: str) -> bool:
-        for kind in ("answer_time_words", "alarm", "timer", "reminder", "event"):
+        for kind in ("answer_time_words", "alarm", "reminder", "event"):
             said = _without(said, kind, lang)
         return not said.strip()
 
