@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.21a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.21a2) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.21a1...0.14.21a2)
+
+**Merged pull requests:**
+
+- test: a repeat that loses a clock time in silence, as strict xfails [\#699](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/699) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.21a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.21a1) (2027-01-02)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.20a1...0.14.21a1)
@@ -345,10 +353,6 @@
 ## [0.12.58a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.58a3) (2026-11-16)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.58a2...0.12.58a3)
-
-**Merged pull requests:**
-
-- build: move packaging to pyproject.toml [\#466](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/466) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.58a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.58a2) (2026-11-16)
 
