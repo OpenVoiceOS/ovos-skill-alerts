@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.22a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.22a1) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.21a2...0.14.22a1)
+
+**Merged pull requests:**
+
+- fix: a daily rule without a word of everyday.voc repeats [\#689](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/689) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.21a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.21a2) (2027-01-02)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.21a1...0.14.21a2)
@@ -381,10 +389,6 @@
 ## [0.12.54a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.54a1) (2026-10-28)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.53a2...0.12.54a1)
-
-**Merged pull requests:**
-
-- fix\(test\): record the cs-CZ media alarm tie [\#468](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/468) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.53a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.53a2) (2026-10-28)
 
