@@ -75,7 +75,7 @@ from ovos_skill_alerts.util.parse_utils import (
     parse_timeframe_from_message,
     alerts_at_requested_clock,
     has_exception,
-    means_no_alert_at_unread_clock,
+    means_no_alert_at_clock,
     alerts_in_answer,
     has_chosen_name,
     parse_alert_name_and_time_from_message,
@@ -848,13 +848,11 @@ class AlertSkill(ConversationalSkill):
             return
         # an alarm asked for by its clock time is never another alarm. The kind
         # is ALL for a word that alarm.voc does not have: da "alarmen"
-        by_clock = alerts and alert_type in (AlertType.ALARM, AlertType.ALL) and not (begin and end)
         at_clock, half_is_open = alerts_at_requested_clock(message, alerts) \
-            if by_clock else (None, False)
-        # the length of a timer can look like a time: fr "un quart d'heure"
-        if by_clock and at_clock is None \
-                and all(alert.alert_type == AlertType.ALARM for alert in alerts) \
-                and means_no_alert_at_unread_clock(message, alerts):
+            if alerts and alert_type in (AlertType.ALARM, AlertType.ALL) and not (begin and end) \
+            else (None, False)
+        if alerts and at_clock is None and not (begin and end) \
+                and means_no_alert_at_clock(message, alerts):
             at_clock = []
         if at_clock is not None:
             alerts = at_clock
@@ -1671,24 +1669,27 @@ class AlertSkill(ConversationalSkill):
                                 context=dict(related_to=parent.ident), lang=lang)
 
         expiration = when("expiration")
+        # the name of a timer is its length from "created", and an expiration has whole seconds
+        now = datetime.now(tz).replace(microsecond=0)
         if alert_type == AlertType.TIMER and data.get("duration") is not None:
             duration = timedelta(seconds=float(data["duration"]))
             if duration <= timedelta(0):
                 raise ValueError("expiration is in the past")
-            expiration = add_elapsed(datetime.now(tz), duration)
+            expiration = add_elapsed(now, duration)
         if expiration is None:
             raise ValueError("expiration (or duration, for a timer) is needed")
         repeat_days = {Weekdays(int(d)) for d in data.get("repeat_days") or []} or None
         pre = data.get("prenotification")
         alert = Alert.create(
             expiration=expiration,
-            alert_name=name or get_default_alert_name(expiration, alert_type, tz, lang=lang),
+            alert_name=name or get_default_alert_name(expiration, alert_type, tz, now, lang),
             alert_type=alert_type,
             dav_type=DAVType.VTODO if alert_type == AlertType.REMINDER else DAVType.VEVENT,
             repeat_days=repeat_days,
             repeat_frequency=int(data["repeat_frequency"]) if data.get("repeat_frequency") else None,
             until=when("until"),
             prenotification=-abs(int(pre)) if pre else None,
+            context={"created": now.timestamp()},
             message_context=message.context, lang=lang, timezone=tz)
         if alert.expiration is None:
             raise ValueError("expiration is in the past")

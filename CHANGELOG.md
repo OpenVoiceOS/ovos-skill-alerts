@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.14.20a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.20a1) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.19a1...0.14.20a1)
+
+**Merged pull requests:**
+
+- fix: a timer from another skill is named by its whole length [\#683](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/683) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.14.19a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.19a1) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.18a1...0.14.19a1)
+
+**Merged pull requests:**
+
+- fix: the time of a request is compared with reminders and events too [\#675](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/675) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.18a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.18a1) (2027-01-02)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.17a3...0.14.18a1)
@@ -346,17 +362,9 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.55a1...0.12.56a1)
 
-**Merged pull requests:**
-
-- fix: count hour and minute offsets as elapsed time across a DST change [\#463](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/463) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
-
 ## [0.12.55a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.55a1) (2026-10-28)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.54a1...0.12.55a1)
-
-**Merged pull requests:**
-
-- fix: ask which alarm gets the media when several ring at the requested time [\#461](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/461) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.54a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.54a1) (2026-10-28)
 
@@ -369,10 +377,6 @@
 ## [0.12.53a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.53a2) (2026-10-28)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.53a1...0.12.53a2)
-
-**Merged pull requests:**
-
-- test: run the end2end suite on the m2v prototype pipeline [\#462](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/462) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.53a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.53a1) (2026-10-24)
 
@@ -1088,15 +1092,15 @@
 
 ## [0.1.21](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.21) (2025-03-04)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.21a4...0.1.21)
-
-## [0.1.21a4](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.21a4) (2025-03-04)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.21a3...0.1.21a4)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.21a3...0.1.21)
 
 ## [0.1.21a3](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.21a3) (2025-03-04)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.21a2...0.1.21a3)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.21a4...0.1.21a3)
+
+## [0.1.21a4](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.21a4) (2025-03-04)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.1.21a2...0.1.21a4)
 
 ## [0.1.21a2](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.1.21a2) (2025-03-04)
 
