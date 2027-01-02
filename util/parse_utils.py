@@ -285,7 +285,8 @@ def _read_clock_time(text: str, lang: str, wall: dt.datetime
     is_open = (time.minute, abs(time.hour - later.hour)) == (later.minute, 12)
     if not (is_open or time.time() == later.time()) \
             or any(voc_match(rest, joiner, lang) for joiner in ("and", "until", "before_after")) \
-            or _unread_numbers(text, rest, code):
+            or any(rest[number.char_span[0]] != " " and number.value.strip("0")
+                   and Reason.ARTICLE not in number.reasons for number in tag_numbers(text, code)):
         return None
     if not is_open:
         return [time], rest
@@ -1498,17 +1499,13 @@ def has_exception(message: Message, alerts: List[Alert]) -> bool:
     return voc_match(_without_names(text, _named_in(text, alerts, lang)), "except", lang)
 
 
-def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[List[Alert]]:
+def means_no_alert_at_unread_clock(message: Message, alerts: List[Alert]) -> bool:
     """
-    Keep the alerts at the clock time of a request in which
-    ``alerts_at_requested_clock`` reads no single one: "after 7 pm", "945 am".
+    Whether the clock time of a request means none of ``alerts``, for a request in
+    which ``alerts_at_requested_clock`` reads no single time: "after 7 pm", "945 am".
 
-    With a bound, an "and" or one more number in the request, the time can be that
-    of an alert that stays. Such a request selects no alert here.
-
-    :returns: the alerts, an empty list when the request means none of them, or
-        None when this function does not decide. A length ("in two hours"), a
-        day, a part of the day and a name are no clock time.
+    False selects no alert, it only leaves the request to the other rules. A length
+    ("in two hours"), a day, a part of the day and a name are no clock time.
     """
     lang = get_message_lang(message)
     code = lang.split("-")[0].lower()
@@ -1543,38 +1540,34 @@ def alerts_at_unread_clock(message: Message, alerts: List[Alert]) -> Optional[Li
         or [number.char_span for number in unread
             if _stands_as_hour(text, rest, number.char_span, lang, wall)]
     if not hours:
-        return None
+        return False
     if _is_time_of_others(text, rest, hours[0], unread, lang):
-        return []
+        return True
     if len(alerts) == 1 and _is_at_hour_and_minutes(alerts[0], text, rest, code):
-        return None
+        return False
     # nl "7 uur 30", sv "sju trettio": the number is the minutes. "The 7 am one" has none
     last = hours[0][1]
     if clocks and any(number.char_span[0] >= last and number.value != "1"
                       and not text[last:number.char_span[0]].strip() for number in unread):
-        return []
+        return True
     if not clocks:
         # an hour, a day or "voor 7": with several alerts the number picks none
         is_meant = len(alerts) == len(unread) == 1 and _is_at_number(alerts[0], unread[0], text)
-        return None if is_meant else []
+        return not is_meant
     (clock, starts), *others = clocks
     start, end = clock.span.start_datetime, clock.span.end_datetime
     if end - start > _INSTANT:
         is_meant = any(alert.expiration and start <= _wall_clock(alert.expiration) < end
                        for alert in alerts)
-        return None if is_meant else []
+        return not is_meant
     meant = _at_clock(alerts, [start, *starts])
     if len(meant) != 1:
-        return []
+        return True
     # "at 7 am or at 9 am", and "at 1 or 2" in either half of the day
     times = [mention.span.start_datetime for mention, _ in others]
-    if _at_clock(alerts, times + [time + half for time in times]) or any(
-            _is_at_number(alert, number, text) for alert in alerts if alert not in meant
-            for number in unread if not _is_day_number(number, text)):
-        return []
-    is_clear = not others and not unread and not any(
-        voc_match(rest, joiner, lang) for joiner in ("and", "until", "before_after"))
-    return meant if is_clear else None
+    return bool(_at_clock(alerts, times + [time + half for time in times])) or any(
+        _is_at_number(alert, number, text) for alert in alerts if alert not in meant
+        for number in unread if not _is_day_number(number, text))
 
 
 def _is_time_of_others(text: str, rest: str, hour: Tuple[int, int],
