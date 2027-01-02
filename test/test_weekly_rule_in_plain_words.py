@@ -252,6 +252,16 @@ def test_the_answer_gives_the_time_and_the_repeat_stays(run, lang, utterance, an
     assert _rings(alert) == _at(hour, 10, 17, 24)
 
 
+# the 9th is a Monday
+@pytest.mark.parametrize("utterance, kind", [
+    ("pon una alarma los lunes a las 8 y los martes a las 9", "alarm"),
+    ("recuérdame los lunes a las 8 y los miércoles a las 10 ir a clase", "reminder"),
+])
+def test_a_second_repeat_is_no_second_clock(run, utterance, kind):
+    alert = _create(run, AFTER, utterance, "es-ES", kind)
+    assert (alert.expiration.day, alert.expiration.hour) == (9, 8)
+
+
 # one request with two clock times and one with none, on the 4th at 8:00
 @pytest.mark.parametrize("lang, utterances, answer, hour", [
     ("nl-NL", ("zet een wekker elke dinsdag om 8 uur en om 20 uur", "zet een wekker elke dinsdag"),

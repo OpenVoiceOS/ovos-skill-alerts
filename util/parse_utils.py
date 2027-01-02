@@ -666,7 +666,8 @@ def _clock_of_named_days(request: str, lang: str, wall: dt.datetime) -> Optional
 def _has_second_clock(request: str, lang: str, wall: dt.datetime) -> bool:
     """Whether a repeat has more than one clock time: "every tuesday at 8 and at 20".
 
-    "Every tuesday at 8 about the trains at 9 and at 10" has one.
+    "Every tuesday at 8 about the trains at 9 and at 10" has one, and "every day at 8 and on
+    friday at 9" is two repeats.
     """
     code = lang.split("-")[0].lower()
     found = extract_recurrence(request, code, wall)
@@ -679,7 +680,8 @@ def _has_second_clock(request: str, lang: str, wall: dt.datetime) -> bool:
     for (_, end), (start, stop) in pairwise(clocks):
         words = request[end:start]
         if voc_match(words, "and", lang) and not _without(
-                _without(words, "and", lang), "answer_time_words", lang).strip():
+                _without(words, "and", lang), "answer_time_words", lang).strip() \
+                and not _names_day(request[start:stop], lang, wall):
             found = extract_recurrence(request[:end] + request[stop:], code, wall)
             return bool(found) and isinstance(found.recurrence, Recurrence) \
                 and bool(found.recurrence.byhour) \
