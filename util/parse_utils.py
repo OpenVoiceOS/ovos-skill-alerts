@@ -43,7 +43,7 @@ from chronologia import DAY_PARTS, DateSpan, DurationMention, Recurrence, TimeMe
 from chronologia.spoken import UnsupportedForm
 from chronologia.written import written_date
 from numtag import Kind, NumberMention, Reason, tag_numbers
-from ovos_skill_alerts.util import AlertPriority, Weekdays, AlertType, DAVType, LOCAL_USER
+from ovos_skill_alerts.util import AlertPriority, Weekdays, AlertType, DAVType, EVERYDAY, LOCAL_USER
 from ovos_skill_alerts.util.alert import Alert
 from ovos_skill_alerts.util.config import use_24h_format, find_resource_file, get_date_format, get_session_tz
 from ovos_skill_alerts.util.locale import (
@@ -833,15 +833,14 @@ def _read_weekday(word: str, lang: str) -> Optional[Weekdays]:
 
 
 def _other_words(front: str, lang: str, wall: dt.datetime, *resources: str) -> str:
-    """The words in front of a repeat that do not ask for an alert: not "please set an"
-    and not a time.
-
-    :param resources: more word lists to leave out
-    """
+    """The words in front of a repeat without times, "please" and the words of ``resources``."""
+    endings = "|".join(get_words_list("time_ending.voc", lang))
     for mention in extract_timespans(front, lang.split("-")[0].lower(), wall):
         first, last = mention.char_span
+        # eu "9:00etan" and "9:00 etan"
+        last += len(re.match(rf"\w+| (?:{endings})\b|", front[last:])[0])
         front = front[:first] + " " * (last - first) + front[last:]
-    for resource in ("create", "courtesy", "wake") + resources:
+    for resource in ("courtesy",) + resources:
         front = _without(front, resource, lang)
     return front if any(char.isalnum() for char in front) else ""
 
@@ -895,7 +894,7 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
         if front[-size:-1] == phrase.split():
             front = front[:-size]
     others = _other_words(" ".join(front), lang, now,
-                          "request_words", "alarm", "alert", "reminder", "event")
+                          "create", "wake", "request_words", "alarm", "alert", "reminder", "event")
     if others and (not get_words_list("clause.voc", lang) or voc_match(others, "clause", lang)):
         return []
     if len(rule.byday) > 1:
@@ -904,6 +903,30 @@ def _read_repeat_days(text: str, lang: str, tokens: Optional[Tokens]) -> List[We
     for i, token in enumerate(tokens or []):
         tokens[i] = token.replace(said, " ".join(clock)).strip()
     return [Weekdays(day) for _, day in rule.byday]
+
+
+def _is_daily_alert(text: str, lang: str, wall: dt.datetime) -> bool:
+    """Whether the request makes a "daily alarm".
+
+    In front of the phrase may stand one word that creates or wakes, a time, courtesy and
+    the words of ``daily_request.voc``. Another word there, or a second one that creates,
+    can name another alert: "remind me at 9 to turn off the daily alarm". With no word that
+    creates in front, the words behind the phrase count too: "the daily alarm must go off at 9".
+    They always count in a language with ``purpose_first.voc``.
+    A day and a length from now are the time of one ring.
+    """
+    phrases = "|".join(re.escape(phrase) for phrase in get_words_list("everyday_alert.voc", lang))
+    found = phrases and re.search(rf"(?i)\b(?:{phrases})\b", text)
+    if not found:
+        return False
+    words = [" ".join(re.findall(r"[\w'-]+", _other_words(*part))).lower() for part in (
+        (text[:found.start()], lang, wall, "daily_request"),
+        (text[found.end():], lang, wall, "daily_request", "daily_time"))]
+    creates = get_words_list("daily_create.voc", lang)
+    return (words[0] in creates and not get_words_list("purpose_first.voc", lang)
+            or " ".join(words).strip() in ["", *creates, *get_words_list("wake.voc", lang)]) \
+        and not _names_day(text, lang, wall) \
+        and not extract_durations(text, lang.split("-")[0].lower(), anchor=wall)
 
 
 def parse_repeat_from_message(message: Message,
@@ -992,7 +1015,13 @@ def parse_repeat_from_message(message: Message,
                 if token.strip():
                     tokens.insert(repeat_index, token.strip())
                     repeat_index += 1
-    return repeat_days or _read_repeat_days(utt.lower(), lang, tokens)
+    # the days of "a daily alarm on mondays" are the mondays
+    repeat_days = repeat_days or _read_repeat_days(
+        _without(utt.lower(), "everyday_alert", lang), lang, tokens)
+    if not repeat_days and _is_daily_alert(
+            utt, lang, _wall_clock(dt.datetime.now(get_session_tz(message)))):
+        return list(EVERYDAY)
+    return repeat_days
 
 
 def parse_end_condition_from_message(message: Message,

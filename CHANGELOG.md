@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.17a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.17a1) (2027-01-02)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.16a1...0.14.17a1)
+
+**Merged pull requests:**
+
+- fix: a daily alarm rings each day in every locale [\#609](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/609) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.16a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.14.16a1) (2027-01-02)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.14.15a3...0.14.16a1)
@@ -359,10 +367,6 @@
 ## [0.12.51a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.51a1) (2026-10-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-skill-alerts/compare/0.12.50a1...0.12.51a1)
-
-**Merged pull requests:**
-
-- fix\(locale\): drop dead vocabulary files [\#453](https://github.com/OpenVoiceOS/ovos-skill-alerts/pull/453) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [0.12.50a1](https://github.com/OpenVoiceOS/ovos-skill-alerts/tree/0.12.50a1) (2026-10-23)
 
