@@ -617,7 +617,6 @@ def test_a_daily_alarm_keeps_its_part_of_the_day(run, lang, utterance, hour):
     assert (stored.hour, stored.minute) == (hour, 0)
 
 
-@pytest.mark.xfail(strict=True, reason="\"gaueko\" does not set the half of the day (TigreGotico/chronologia#2073)")
 def test_a_basque_evening_before_nine_in_the_morning(run):
     now = dt.datetime.now(get_default_tz())
     run.clock.move_to(now.replace(hour=8))

@@ -210,6 +210,26 @@ def test_a_rule_with_two_clocks_asks_for_the_time(run, kind, lang, utterance, no
     assert not [alert for alert in run.manager.pending_alerts.values() if alert.expiration]
 
 
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="https://github.com/OpenVoiceOS/ovos-skill-alerts/issues/680")
+@pytest.mark.parametrize("kind, lang, utterance, hours", [
+    ("alarm", "en-US", "set an alarm on friday at 8 am and at 8 pm", [8, 20]),
+    ("alarm", "fr-FR", "mets une alarme vendredi à 7h et à 21h", [7, 21]),
+    ("reminder", "en-US", "remind me on friday at 8 am and at 8 pm to take the pill", [8, 20]),
+    ("reminder", "es-ES", "recuérdame el viernes a las 8 y a las 20 tomar la pastilla", [8, 20]),
+])
+def test_one_day_with_two_clocks(run, kind, lang, utterance, hours):
+    """It makes an alert for each clock, or none when the answer to the question is empty."""
+    run.clock.move_to(AFTER)
+    with patch.multiple(run.skill, speak_dialog=Mock(),
+                        get_response=Mock(return_value=None)):
+        getattr(run.skill, f"handle_create_{kind}")(Message(
+            f"create_{kind}.intent", {"utterance": utterance, "lang": lang}, {"lang": lang}))
+    times = sorted(alert.expiration.replace(tzinfo=None)
+                   for alert in run.manager.pending_alerts.values() if alert.expiration)
+    assert times in ([], [dt.datetime(2026, 3, 6, hour) for hour in hours])
+
+
 @pytest.mark.parametrize("lang, utterance, hour", [
     ("en-US", "remind me every day at 8 am about the 3 pm meeting", 8),
     ("en-US", "remind me every day at 8 am to eat and to call ben about the 3 pm meeting", 8),
@@ -564,16 +584,16 @@ def test_the_part_of_the_day_of_a_plural(run, lang, utterance, time, days, now, 
 
 
 @pytest.mark.parametrize("lang, utterance, day", [
-    pytest.param(*row, marks=pytest.mark.xfail(strict=True, reason=CHRONOLOGIA)) for row in [
-        ("en-US", "remind me on friday nights at 10 pm to lock up", (6, 22, 0)),
-        ("en-US", "wake me up on monday mornings at 7 am", (9, 7, 0)),
-        ("de-DE", "erinnere mich jeden freitagabend um 9 an den müll", (6, 21, 0)),
-        ("sv-SE", "påminn mig varje fredagskväll klockan 10 att låsa", (6, 22, 0)),
-        ("nl-NL", "herinner me elke vrijdagmiddag om 3 uur aan de koffie", (6, 15, 0)),
-        ("es-ES", "recuérdame cada viernes noche a las 10 cerrar", (6, 22, 0)),
-        ("gl-ES", "pon unha alarma cada venres noite ás 10", (6, 22, 0)),
-    ]])
-def test_a_part_of_the_day_that_chronologia_does_not_read(run, lang, utterance, day):
+    ("en-US", "remind me on friday nights at 10 pm to lock up", (6, 22, 0)),
+    ("en-US", "wake me up on monday mornings at 7 am", (9, 7, 0)),
+    ("de-DE", "erinnere mich jeden freitagabend um 9 an den müll", (6, 21, 0)),
+    pytest.param("sv-SE", "påminn mig varje fredagskväll klockan 10 att låsa", (6, 22, 0),
+                 marks=pytest.mark.xfail(strict=True, reason=CHRONOLOGIA)),
+    ("nl-NL", "herinner me elke vrijdagmiddag om 3 uur aan de koffie", (6, 15, 0)),
+    ("es-ES", "recuérdame cada viernes noche a las 10 cerrar", (6, 22, 0)),
+    ("gl-ES", "pon unha alarma cada venres noite ás 10", (6, 22, 0)),
+])
+def test_a_weekday_and_a_part_of_the_day(run, lang, utterance, day):
     alert = _create(run, AFTER, utterance, lang, "reminder")
     assert alert.has_repeat
     assert _rings(alert, 1) == [day]

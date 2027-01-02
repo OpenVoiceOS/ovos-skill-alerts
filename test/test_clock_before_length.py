@@ -495,9 +495,7 @@ def test_a_first_day_before_the_repeat(run):
 
 
 @pytest.mark.parametrize("lang, utterance", [
-    pytest.param("de-DE", "stelle einen Wecker jeden Montagmorgen um 7 Uhr",
-                 marks=pytest.mark.xfail(strict=True, reason="a weekday and a part of the day "
-                                                             "in one word (#639)")),
+    ("de-DE", "stelle einen Wecker jeden Montagmorgen um 7 Uhr"),
     ("nl-NL", "zet een wekker elke maandagochtend om 7 uur"),
 ])
 def test_a_weekday_with_a_part_of_the_day_in_one_word(run, lang, utterance):

@@ -242,10 +242,12 @@ def test_a_rule_that_is_not_weekly(run, utterance, rings):
     assert _rings(_create(run, AFTER, utterance)) == rings
 
 
-@pytest.mark.xfail(strict=True, reason="a start day is taken as the first ring (#626)")
+START_DAY = pytest.mark.xfail(strict=True, reason="a start day is taken as the first ring (#626)")
+
+
 @pytest.mark.parametrize("utterance, days", [
-    ("set an alarm every tuesday at 9 am starting tomorrow", (10, 17, 24)),
-    ("set an alarm every friday at 9 am from march 18", (20, 27, 34)),
+    pytest.param("set an alarm every tuesday at 9 am starting tomorrow", (10, 17, 24), marks=START_DAY),
+    pytest.param("set an alarm every friday at 9 am from march 18", (20, 27, 34), marks=START_DAY),
     ("set an alarm daily at 9 am starting friday", (6, 7, 8)),
 ])
 def test_a_start_day(run, utterance, days):

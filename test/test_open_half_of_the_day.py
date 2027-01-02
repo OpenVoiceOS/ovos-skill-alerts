@@ -69,6 +69,7 @@ def test_an_hour_of_the_24_hour_clock_is_the_morning(lang, request_text):
     ("fr-FR", "12:00", "annule l'alarme de midi ce soir"),
     ("it-IT", "12:00", "cancella la sveglia di mezzogiorno stasera"),
     ("de-DE", "12:00", "lösche den wecker um 12 uhr mittags heute abend"),
+    ("da-DK", "12:00", "slet alarmen klokken 12 middag i aften"),
     ("nl-NL", "12:00", "annuleer het alarm van 12 uur 's middags vanavond"),
     ("ca-ES", "12:00", "cancel·la l'alarma del migdia aquest vespre"),
     ("gl-ES", "12:00", "cancela a alarma do mediodía esta noite"),
@@ -86,7 +87,6 @@ def test_a_noon_beside_a_part_of_the_day_is_no_midnight(lang, noon, request_text
 @pytest.mark.parametrize("lang, request_text", [
     pytest.param("sv-SE", "avbryt larmet klockan 12 på dagen ikväll", marks=pytest.mark.xfail(
         strict=True, reason="it is read as midnight: TigreGotico/chronologia#2518")),
-    ("da-DK", "slet alarmen klokken 12 middag i aften"),
     ("nb-NO", "avbryt alarmen klokken 12 på dagen i kveld"),
 ])
 def test_a_twelve_with_two_parts_of_the_day_is_a_question(lang, request_text):
