@@ -85,6 +85,12 @@ When an alert repeats, a move asks "This is a repeating {type}. Do you want to r
 Say "no" to move only the next one.
 
 To cancel one alarm, say its time: "cancel the alarm at half past six in the evening". With the half of the day, the skill cancels only an alarm at that time, and nothing when none stands there. "Half past six" alone selects the alarm at that time in the morning or in the evening. When there is more than one, the skill reads the times and asks which one. Answer with a time ("half past six in the evening"), a part of the day ("the evening one"), a number of the list ("the second one") or "both". "Cancel" before the answer is fine: "cancel the evening one". Any other answer cancels nothing, and so does an answer with one more word: "keep the evening one", "what's the weather tomorrow". The name of an alarm is not an answer. When a word can be both an hour and "both", as "las dos" for alarms at two o'clock, name the part of the day.
+Say only the time, with no second clause or number: a word such as "before", "after", "until" or "and", or one more number, can hide the alarm that you mean.
+The skill then cancels nothing, or only an alarm at the time that you said: "go and cancel my alarm at 7" cancels nothing when several alarms are stored, and "cancel the alarms after 7 pm" cancels nothing.
+Name one clock time in each request. "Cancel the alarm at 7 or at 9" cancels nothing when an alarm stands at each time, and so does "cancel the 7 am alarm, I'll get up at 7:30". "Cancel the alarms at 7 am and 9 am" is read as a period, and can cancel an alarm between the two times.
+Do not use a range of hours, "between 7 and 8", or "before 7 tomorrow": the skill does not read these limits, and can cancel an alarm outside them.
+The skill cannot leave an alert out: "cancel all alarms except the one at 7 am" cancels nothing.
+Do not use "leave" or "keep" for this: "cancel all my alarms, leave the 7 am one" cancels the alarm at 7 am.
 To cancel the alerts of a period, name the day: "cancel the alarms on saturday".
 Read [Known limits](troubleshooting.md) before you use "cancel all".
 
